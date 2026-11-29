@@ -466,13 +466,13 @@ export default function TravelHeroScene({ bgImage, render3DTerrain = false, show
       <div 
         className="absolute inset-0 pointer-events-none"
         style={{
-          background: 'radial-gradient(ellipse at 50% 35%, transparent 40%, rgba(11, 16, 13, 0.45) 80%, rgba(11, 16, 13, 0.8) 100%)'
+          background: 'radial-gradient(ellipse at 50% 35%, transparent 50%, rgba(11, 16, 13, 0.25) 85%, rgba(11, 16, 13, 0.5) 100%)'
         }}
       />
       <div 
         className="absolute bottom-0 inset-x-0 h-40 pointer-events-none"
         style={{
-          background: 'linear-gradient(to top, #0B100D 20%, rgba(11, 16, 13, 0.4) 60%, transparent 100%)'
+          background: 'linear-gradient(to top, #0B100D 10%, rgba(11, 16, 13, 0.25) 60%, transparent 100%)'
         }}
       />
     </div>
