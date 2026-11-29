@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import BackgroundVideo from '../components/home/BackgroundVideo';
 import HeroSection from '../components/home/HeroSection';
 import JourneySearch from '../components/home/JourneySearch';
 import DestinationSection from '../components/home/DestinationSection';
@@ -18,12 +19,21 @@ export default function HomePage() {
   };
 
   return (
-    <main className="w-full bg-[#0B100D] overflow-x-hidden">
+    <main className="relative w-full bg-[#0B100D] overflow-x-hidden min-h-screen">
+      {/* 0. Full-bleed Living Background Video Layer (Fixed behind the Landing Page) */}
+      <BackgroundVideo 
+        fixed={true} 
+        videoSrc="/videos/video_1.mp4" 
+        poster="https://images.unsplash.com/photo-1426604966848-d7adac402bff?auto=format&fit=crop&w=2560&q=90"
+      />
+
       {/* 1. Luminous 3D Alpine Hero Floating Frame (Yosemite Reference) */}
-      <HeroSection onSearchSelect={handleSelectDestination} />
+      <div className="relative z-10">
+        <HeroSection onSearchSelect={handleSelectDestination} />
+      </div>
 
       {/* 2. Precision Multimodal Search Section */}
-      <section id="search-section" className="py-12 sm:py-16 bg-[#0B100D] relative z-10 border-t border-white/5">
+      <section id="search-section" className="py-12 sm:py-16 bg-[#0B100D]/92 backdrop-blur-md relative z-10 border-t border-white/10">
         <Container>
           <div className="max-w-5xl mx-auto">
             <div className="text-center mb-8">
@@ -40,19 +50,29 @@ export default function HomePage() {
       </section>
 
       {/* 3. Curated Destinations with 3D Spring-Physics Perspective Tilt Cards */}
-      <DestinationSection onSelectDestination={handleSelectDestination} />
+      <div className="relative z-10 bg-[#0B100D]/85 backdrop-blur-md">
+        <DestinationSection onSelectDestination={handleSelectDestination} />
+      </div>
 
       {/* 4. Interactive 3D Multimodal Globe Section with Live Transit Telemetry */}
-      <Globe3DSection />
+      <div className="relative z-10 bg-[#0B100D]/90 backdrop-blur-md">
+        <Globe3DSection />
+      </div>
 
       {/* 5. TravelIQ AI Concierge Interactive Chat Preview */}
-      <AIConciergePreview />
+      <div className="relative z-10 bg-[#0B100D]/85 backdrop-blur-md">
+        <AIConciergePreview />
+      </div>
 
       {/* 6. Core Platform Architecture Capabilities */}
-      <FeaturesSection />
+      <div className="relative z-10 bg-[#0B100D]/90 backdrop-blur-md">
+        <FeaturesSection />
+      </div>
 
       {/* 7. Closing Call to Action Section */}
-      <CTASection />
+      <div className="relative z-10 bg-[#0B100D]/95 backdrop-blur-md">
+        <CTASection />
+      </div>
     </main>
   );
 }

@@ -372,7 +372,7 @@ function CinematicCameraRig() {
  * and high-resolution Yosemite-inspired backing depth.
  * ════════════════════════════════════════════════════════════════════════════
  */
-export default function TravelHeroScene({ bgImage }) {
+export default function TravelHeroScene({ bgImage, render3DTerrain = false, showPhotoBacking = false }) {
   const [webGlAvailable, setWebGlAvailable] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
 
@@ -396,17 +396,19 @@ export default function TravelHeroScene({ bgImage }) {
   }, []);
 
   return (
-    <div className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none select-none bg-[#0B100D]">
-      {/* 1. High-Resolution Yosemite Valley Photographic Depth Backing Layer (Crisp Daylight Atmosphere) */}
-      <div 
-        className="absolute inset-0 w-full h-full bg-cover bg-center transition-all duration-1000 scale-105"
-        style={{
-          backgroundImage: `url('${activeBg}')`,
-          opacity: 0.88,
-          filter: 'saturate(1.05) brightness(0.92)'
-        }}
-        aria-hidden="true"
-      />
+    <div className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none select-none bg-transparent">
+      {/* 1. Optional Photographic Depth Backing Layer (only when video is not present) */}
+      {showPhotoBacking && (
+        <div 
+          className="absolute inset-0 w-full h-full bg-cover bg-center transition-all duration-1000 scale-105"
+          style={{
+            backgroundImage: `url('${activeBg}')`,
+            opacity: 0.88,
+            filter: 'saturate(1.05) brightness(0.92)'
+          }}
+          aria-hidden="true"
+        />
+      )}
 
       {/* 2. Interactive 3D WebGL Canvas Viewport */}
       {webGlAvailable && !reducedMotion && (
@@ -445,8 +447,12 @@ export default function TravelHeroScene({ bgImage }) {
             <CinematicCameraRig />
 
             <Suspense fallback={null}>
-              <GraniteMountainPeaks />
-              <ForegroundPineCanopy />
+              {render3DTerrain && (
+                <>
+                  <GraniteMountainPeaks />
+                  <ForegroundPineCanopy />
+                </>
+              )}
               <MountainRouteTrail />
               <DistantAircraft />
               <SoaringBirds />
