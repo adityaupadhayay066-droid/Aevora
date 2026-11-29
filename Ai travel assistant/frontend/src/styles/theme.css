@@ -9,55 +9,94 @@
     --color-sage: #91B39A;
     --color-muted-green: #6F8D76;
     --color-text-primary: #F1F3ED;
-    --color-text-secondary: #A6B1A7;
+    --color-text-secondary: #D4DDD6;
+    --color-text-muted: #8F9E93;
     --color-gold: #C4A77D;
     --color-border: rgba(255, 255, 255, 0.10);
     --font-display: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-editorial: 'DM Serif Display', Georgia, serif;
     --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   }
 }
 
-/* Custom font utilities */
+/* Typography discipline */
 .font-display {
   font-family: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
-}
-
-.font-editorial {
-  font-family: 'DM Serif Display', Georgia, serif;
+  letter-spacing: -0.025em;
 }
 
 .font-sans {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
-.font-condensed {
-  font-family: 'Oswald', 'Manrope', -apple-system, sans-serif;
-  letter-spacing: -0.01em;
+/* Surface Discipline: Refined dark forest surfaces with subtle borders and no excessive glow */
+.surface-card {
+  background-color: #17221A;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 1rem; /* rounded-2xl */
 }
 
-/* Luminous Glowing Viewport Frame (Exact Match to Yosemite Mountain Reference) */
-.luminous-viewport-frame {
-  border-radius: 36px;
-  border: 1.5px solid rgba(255, 255, 255, 0.45);
-  background: rgba(11, 16, 13, 0.22);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow: 
-    0 0 0 1px rgba(255, 255, 255, 0.18),
-    0 0 40px 3px rgba(255, 255, 255, 0.35),
-    inset 0 0 28px rgba(255, 255, 255, 0.08),
-    0 35px 90px -10px rgba(0, 0, 0, 0.75);
+.surface-elevated {
+  background-color: #1D2A21;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 1rem;
 }
 
-@media (min-width: 640px) {
-  .luminous-viewport-frame {
-    border-radius: 44px;
-  }
+.glass-nav {
+  background: rgba(17, 26, 20, 0.88);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.10);
 }
 
-/* Translucent Dark Luxury Glass Surfaces */
-.glass-panel {
+.glass-input {
+  background: #111A14;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #F1F3ED;
+  border-radius: 0.75rem; /* rounded-xl */
+  font-family: 'Inter', sans-serif;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.glass-input:focus {
+  outline: none;
+  border-color: #C4A77D;
+  background-color: #17221A;
+}
+
+.glass-input::placeholder {
+  color: #6F8D76;
+}
+
+/* Button variants */
+.btn-forest {
+  background-color: #315B40;
+  color: #F1F3ED;
+  font-family: 'Inter', sans-serif;
+  font-weight: 500;
+  border-radius: 0.75rem; /* rounded-xl */
+  border: 1px solid rgba(145, 179, 154, 0.30);
+  transition: all 0.2s ease;
+}
+
+.btn-forest:hover {
+  background-color: #3b6d4d;
+  border-color: rgba(145, 179, 154, 0.50);
+}
+
+.btn-ghost-dark {
+  background-color: rgba(255, 255, 255, 0.05);
+  color: #F1F3ED;
+  font-family: 'Inter', sans-serif;
+  font-weight: 500;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  transition: all 0.2s ease;
+}
+
+.btn-ghost-dark:hover {
+  background-color: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.20);
+}
   background: rgba(17, 26, 20, 0.65);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);

@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { 
-  Sparkles, Menu, X, ArrowRight, ArrowUpRight, 
-  ChevronDown, LogOut, User as UserIcon, Compass 
+  Menu, X, ArrowRight, ArrowUpRight, 
+  ChevronDown, LogOut, User as UserIcon, Compass, Sparkles
 } from 'lucide-react';
 import { useScrollState } from '../../hooks/useScrollState';
 import { useAuth } from '../../context/AuthContext';
@@ -45,109 +45,105 @@ export default function Navbar() {
   const navLinks = [
     { name: 'Explore', path: '/explore' },
     { name: 'Destinations', path: '/destinations' },
-    { name: 'Route Explorer', path: '/explore' },
-    { name: 'AI Concierge', path: '/ai-assistant' },
+    { name: 'Route Map', path: '/explore' },
+    { name: 'About', path: '/about' },
   ];
 
   const isActive = (path) => location.pathname === path;
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 px-4 sm:px-6 pointer-events-none">
-      {/* Floating Centered Pill Navigation Surface (Single unified topbar across app) */}
-      <div className="max-w-6xl mx-auto mt-3 sm:mt-4 pointer-events-auto">
+    <header className="sticky top-0 left-0 right-0 z-50 w-full transition-all duration-300">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 pb-2">
         <nav
-          aria-label="TravelIQ Navigation"
-          className={`rounded-full transition-all duration-300 px-5 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between border ${
+          aria-label="TravelIQ Main Navigation"
+          className={`rounded-2xl transition-all duration-300 px-5 sm:px-6 py-3 flex items-center justify-between border ${
             isScrolled
-              ? 'bg-[#111A14]/95 backdrop-blur-2xl border-white/14 shadow-[0_16px_36px_-10px_rgba(0,0,0,0.85)]'
-              : 'bg-[#111A14]/80 backdrop-blur-xl border-white/10 shadow-[0_12px_30px_-10px_rgba(0,0,0,0.6)]'
+              ? 'bg-[#111A14]/95 backdrop-blur-md border-white/12 shadow-lg'
+              : 'bg-[#111A14]/85 backdrop-blur-md border-white/10'
           }`}
         >
-          {/* Left: TravelIQ Logo & Custom Brand Symbol */}
+          {/* Brand Logo & Name */}
           <Link
             to="/"
-            className="flex items-center gap-3 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C4A77D] rounded-full"
+            className="flex items-center gap-3 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C4A77D] rounded-lg"
           >
-            {/* Custom Brand Symbol: Mountain Peak with Golden Meridian Node */}
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#17221A] to-[#0B100D] border border-white/15 flex items-center justify-center shadow-md group-hover:border-[#C4A77D]/60 transition-colors">
+            <div className="w-8 h-8 rounded-lg bg-[#17221A] border border-white/15 flex items-center justify-center transition-colors group-hover:border-[#91B39A]/60">
               <svg
-                className="w-4.5 h-4.5 text-[#C4A77D] transition-transform duration-300 group-hover:scale-110"
+                className="w-4.5 h-4.5 text-[#C4A77D]"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="2.2"
+                strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               >
-                <polygon points="12 2 19 21 12 17 5 21 12 2" fill="rgba(196, 167, 125, 0.18)" />
+                <polygon points="12 2 19 21 12 17 5 21 12 2" fill="rgba(196, 167, 125, 0.20)" />
                 <circle cx="12" cy="11" r="1.5" fill="#91B39A" stroke="none" />
               </svg>
             </div>
-
-            {/* TravelIQ Wordmark */}
-            <div className="flex flex-col">
-              <span className="font-display font-extrabold text-lg text-[#F1F3ED] tracking-tight group-hover:text-white transition-colors">
-                Travel<span className="text-[#C4A77D]">IQ</span>
-              </span>
-            </div>
+            <span className="font-display font-semibold text-lg text-[#F1F3ED] tracking-tight">
+              Travel<span className="text-[#C4A77D]">IQ</span>
+            </span>
           </Link>
 
-          {/* Center: Clean Desktop Navigation Links */}
-          <div className="hidden md:flex items-center gap-1 lg:gap-2">
+          {/* Primary Nav Links (gap-7 horizontal discipline) */}
+          <div className="hidden md:flex items-center gap-7">
             {navLinks.map((link) => {
               const active = isActive(link.path);
               return (
                 <Link
                   key={link.name}
                   to={link.path}
-                  className={`px-3.5 py-1.5 rounded-full text-xs lg:text-sm font-medium transition-all duration-200 relative ${
+                  className={`text-sm font-medium transition-colors relative py-1 ${
                     active
-                      ? 'text-[#F1F3ED] bg-white/8 shadow-inner'
-                      : 'text-[#A6B1A7] hover:text-[#F1F3ED] hover:bg-white/5'
+                      ? 'text-[#F1F3ED] font-semibold'
+                      : 'text-[#D4DDD6] hover:text-white'
                   }`}
                 >
                   {link.name}
                   {active && (
-                    <span className="absolute bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-[#C4A77D]" />
+                    <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#C4A77D] rounded-full" />
                   )}
                 </Link>
               );
             })}
-          </div>
 
-          {/* Right: Actions (AI Assistant + Real Auth State) */}
-          <div className="hidden md:flex items-center gap-3">
-            {/* AI Assistant Pill */}
+            {/* AI Assistant - Understated Secondary Trigger */}
             <Link
               to="/ai-assistant"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#17221A]/70 hover:bg-[#1D2A21] text-[#91B39A] hover:text-[#F1F3ED] border border-white/10 hover:border-[#91B39A]/40 transition-all duration-200 shadow-sm"
+              className="inline-flex items-center gap-1.5 text-xs text-[#8F9E93] hover:text-[#C4A77D] transition-colors py-1 pl-1 border-l border-white/10"
+              title="TravelIQ AI Travel Assistant"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#C4A77D]" />
               <span>AI Assistant</span>
             </Link>
+          </div>
 
-            {/* Real Logged-In User State */}
+          {/* Right: Real Auth State / Action Button */}
+          <div className="hidden md:flex items-center gap-3">
             {isAuthenticated && user ? (
               <div className="relative" ref={userMenuRef}>
                 <button
                   type="button"
                   onClick={() => setUserMenuOpen(!userMenuOpen)}
-                  className="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full bg-[#17221A] hover:bg-[#1D2A21] border border-white/12 hover:border-[#C4A77D]/40 transition-all text-xs font-medium cursor-pointer"
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#17221A] hover:bg-[#1D2A21] border border-white/10 hover:border-white/20 transition-all text-xs font-medium cursor-pointer"
                   aria-expanded={userMenuOpen}
                 >
-                  <div className="w-6 h-6 rounded-full bg-[#315B40] text-[#F1F3ED] font-bold text-[11px] flex items-center justify-center border border-white/20">
+                  <div className="w-6 h-6 rounded-lg bg-[#315B40] text-white font-semibold text-xs flex items-center justify-center shrink-0">
                     {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
                   </div>
-                  <span className="text-[#F1F3ED] max-w-[100px] truncate">{user.name || user.email}</span>
-                  <ChevronDown className="w-3 h-3 text-[#A6B1A7]" />
+                  <span className="text-[#F1F3ED] max-w-[180px] truncate text-left font-sans">
+                    {user.name || user.email}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 text-[#8F9E93] shrink-0" />
                 </button>
 
-                {/* Real User Dropdown Menu */}
+                {/* Dropdown Menu */}
                 {userMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-[#111A14]/95 backdrop-blur-2xl border border-white/15 p-3 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
-                    <div className="px-3 py-2 border-b border-white/10 mb-2">
-                      <p className="text-xs font-semibold text-[#F1F3ED] truncate">{user.name || 'Member'}</p>
-                      <p className="text-[11px] text-[#A6B1A7] truncate font-mono">{user.email}</p>
+                  <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-[#17221A] border border-white/12 p-2 shadow-2xl z-50 animate-in fade-in duration-150">
+                    <div className="px-3 py-2.5 border-b border-white/10 mb-1">
+                      <p className="text-xs font-semibold text-white truncate">{user.name || 'Account'}</p>
+                      <p className="text-[11px] text-[#8F9E93] truncate font-mono mt-0.5">{user.email}</p>
                       {user.role && (
                         <span className="inline-block mt-1.5 text-[9px] uppercase tracking-wider px-2 py-0.5 rounded bg-white/5 border border-white/10 text-[#C4A77D] font-mono">
                           {user.role}
@@ -157,17 +153,17 @@ export default function Navbar() {
                     <Link
                       to="/profile"
                       onClick={() => setUserMenuOpen(false)}
-                      className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-[#A6B1A7] hover:text-[#F1F3ED] hover:bg-white/5 transition-colors"
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#D4DDD6] hover:text-white hover:bg-white/5 transition-colors"
                     >
-                      <UserIcon className="w-3.5 h-3.5 text-[#C4A77D]" />
+                      <UserIcon className="w-4 h-4 text-[#C4A77D]" />
                       <span>Account Profile</span>
                     </Link>
                     <Link
                       to="/plan"
                       onClick={() => setUserMenuOpen(false)}
-                      className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-[#A6B1A7] hover:text-[#F1F3ED] hover:bg-white/5 transition-colors"
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#D4DDD6] hover:text-white hover:bg-white/5 transition-colors"
                     >
-                      <Compass className="w-3.5 h-3.5 text-[#91B39A]" />
+                      <Compass className="w-4 h-4 text-[#91B39A]" />
                       <span>My Itineraries</span>
                     </Link>
                     <button
@@ -176,9 +172,9 @@ export default function Navbar() {
                         setUserMenuOpen(false);
                         logout();
                       }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors mt-1 cursor-pointer"
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors mt-1 cursor-pointer"
                     >
-                      <LogOut className="w-3.5 h-3.5" />
+                      <LogOut className="w-4 h-4" />
                       <span>Log Out</span>
                     </button>
                   </div>
@@ -186,18 +182,15 @@ export default function Navbar() {
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                {/* Real Log In Link */}
                 <Link
                   to="/login"
-                  className="px-3.5 py-1.5 rounded-full text-xs lg:text-sm font-medium text-[#A6B1A7] hover:text-[#F1F3ED] hover:bg-white/5 transition-colors"
+                  className="px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium text-[#D4DDD6] hover:text-white transition-colors"
                 >
                   Log In
                 </Link>
-
-                {/* Real Get Started Button */}
                 <Link
                   to="/login?mode=register"
-                  className="btn-forest inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs lg:text-sm font-semibold tracking-wide shadow-md hover:shadow-lg"
+                  className="btn-forest inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm shadow-sm"
                 >
                   <span>Get Started</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -206,20 +199,13 @@ export default function Navbar() {
             )}
           </div>
 
-          {/* Mobile Toggle Button */}
+          {/* Mobile Menu Trigger */}
           <div className="flex md:hidden items-center gap-2">
-            <Link
-              to="/ai-assistant"
-              className="p-2 rounded-full bg-[#17221A] border border-white/10 text-[#C4A77D]"
-              aria-label="AI Concierge"
-            >
-              <Sparkles className="w-4 h-4" />
-            </Link>
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-full bg-white/5 border border-white/10 text-[#F1F3ED] hover:bg-white/10 transition-colors"
-              aria-label={mobileMenuOpen ? 'Close Menu' : 'Open Menu'}
-              aria-expanded={mobileMenuOpen}
+              className="p-2 rounded-xl bg-white/5 border border-white/10 text-white"
+              aria-label={mobileMenuOpen ? 'Close Navigation Menu' : 'Open Navigation Menu'}
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -229,53 +215,42 @@ export default function Navbar() {
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 top-[70px] z-40 bg-[#0B100D]/95 backdrop-blur-2xl md:hidden px-4 py-6 border-t border-white/10 overflow-y-auto animate-in fade-in duration-200 pointer-events-auto">
-          <div className="flex flex-col gap-3 max-w-sm mx-auto">
+        <div className="fixed inset-x-4 top-20 z-50 bg-[#17221A] border border-white/12 rounded-2xl p-5 shadow-2xl md:hidden animate-in fade-in duration-200">
+          <div className="flex flex-col gap-2">
             {isAuthenticated && user && (
               <Link
                 to="/profile"
                 onClick={() => setMobileMenuOpen(false)}
-                className="p-4 rounded-2xl bg-[#17221A] border border-white/10 mb-2 block hover:border-[#C4A77D]/40 transition-colors"
+                className="p-3 rounded-xl bg-[#1D2A21] border border-white/10 mb-2 flex items-center justify-between"
               >
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-semibold text-[#F1F3ED]">{user.name}</p>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#C4A77D]" />
+                <div>
+                  <p className="text-sm font-medium text-white">{user.name}</p>
+                  <p className="text-xs text-[#8F9E93] font-mono">{user.email}</p>
                 </div>
-                <p className="text-xs text-[#A6B1A7] font-mono">{user.email}</p>
-                <span className="inline-block mt-2 text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-white/5 text-[#C4A77D]">
-                  {user.role || 'Member'} • View Profile
-                </span>
+                <ArrowUpRight className="w-4 h-4 text-[#C4A77D]" />
               </Link>
             )}
 
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6F8D76] px-3 mb-1">
-              TravelIQ Navigation
-            </div>
             {navLinks.map((link) => (
               <Link
                 key={link.name}
                 to={link.path}
-                className="flex items-center justify-between p-3.5 rounded-2xl bg-[#17221A]/60 border border-white/5 text-sm font-medium text-[#F1F3ED] hover:bg-[#1D2A21] hover:border-white/10 transition-colors"
+                className="flex items-center justify-between p-3 rounded-xl text-sm font-medium text-[#D4DDD6] hover:text-white hover:bg-white/5 transition-colors"
               >
                 <span>{link.name}</span>
-                <ArrowUpRight className="w-4 h-4 text-[#A6B1A7]" />
+                <ArrowUpRight className="w-4 h-4 text-[#8F9E93]" />
               </Link>
             ))}
 
-            <div className="h-[1px] bg-white/10 my-2" />
-
             <Link
               to="/ai-assistant"
-              className="flex items-center justify-between p-3.5 rounded-2xl bg-[#17221A] border border-[#C4A77D]/30 text-sm font-medium text-[#F1F3ED]"
+              className="flex items-center gap-2 p-3 rounded-xl text-sm font-medium text-[#91B39A] hover:bg-white/5 transition-colors"
             >
-              <span className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[#C4A77D]" />
-                AI Travel Concierge
-              </span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#C4A77D]/15 text-[#C4A77D]">
-                Active
-              </span>
+              <Sparkles className="w-4 h-4 text-[#C4A77D]" />
+              <span>AI Assistant</span>
             </Link>
+
+            <div className="h-[1px] bg-white/10 my-2" />
 
             {isAuthenticated ? (
               <button
@@ -284,27 +259,26 @@ export default function Navbar() {
                   setMobileMenuOpen(false);
                   logout();
                 }}
-                className="w-full text-center py-3 rounded-full text-xs font-semibold text-rose-400 bg-rose-500/10 border border-rose-500/20 mt-2 cursor-pointer"
+                className="w-full text-center py-2.5 rounded-xl text-xs font-medium text-rose-400 bg-rose-500/10 border border-rose-500/20"
               >
                 Log Out
               </button>
             ) : (
-              <>
+              <div className="flex flex-col gap-2">
                 <Link
                   to="/login"
-                  className="btn-ghost-glass text-center py-3 rounded-full text-xs font-medium mt-2"
+                  className="btn-ghost-dark text-center py-2.5 text-xs font-medium"
                 >
                   Log In
                 </Link>
-
                 <Link
                   to="/login?mode=register"
-                  className="btn-forest text-center py-3 rounded-full text-xs font-semibold flex items-center justify-center gap-2 shadow-lg"
+                  className="btn-forest text-center py-2.5 text-xs font-medium flex items-center justify-center gap-2"
                 >
                   <span>Get Started</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
-              </>
+              </div>
             )}
           </div>
         </div>
