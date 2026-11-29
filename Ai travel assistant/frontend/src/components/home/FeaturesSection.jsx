@@ -26,7 +26,7 @@ export default function FeaturesSection() {
     {
       icon: Sparkles,
       title: 'AI Travel Assistance',
-      description: 'Conversational travel concierges powered by grounded RAG pipelines with zero hallucination guarantee against official timetables.',
+      description: 'Conversational journey planning grounded against verified transit timetables, live transfer buffers, and authentic tariffs.',
       tag: 'Grounded Intelligence',
     },
   ];

@@ -312,7 +312,7 @@ export default function Globe3DSection() {
               {/* Trust Indicator */}
               <div className="pt-4 border-t border-white/10 flex items-center gap-2 text-xs text-[#91B39A]">
                 <ShieldCheck className="w-4 h-4 text-[#C4A77D] shrink-0" />
-                <span>Zero Hallucination: Verified against official railway tables.</span>
+                <span>Verified against official railway timetables and tariffs.</span>
               </div>
             </GlassCard>
           </div>

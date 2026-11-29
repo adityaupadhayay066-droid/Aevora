@@ -295,7 +295,7 @@ export default function JourneySearch({ initialSource = '', initialDestination =
           </div>
           <div className="flex items-center gap-2 text-xs text-[#A6B1A7]">
             <CheckCircle2 className="w-3.5 h-3.5 text-[#C4A77D] shrink-0" />
-            <span>Zero Hallucination</span>
+            <span>Verified Fare Calculation</span>
           </div>
         </div>
       </div>
