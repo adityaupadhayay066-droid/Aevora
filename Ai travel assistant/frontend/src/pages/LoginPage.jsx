@@ -142,7 +142,7 @@ export default function LoginPage() {
                       type="text"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      placeholder="Aditya Sharma"
+                      placeholder="Enter your full name"
                       required={isRegister}
                       className="glass-input w-full pl-10 pr-4 py-2.5 rounded-xl text-sm"
                     />
@@ -160,7 +160,7 @@ export default function LoginPage() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="user@traveliq.com"
+                    placeholder="Enter your email address"
                     required
                     className="glass-input w-full pl-10 pr-4 py-2.5 rounded-xl text-sm"
                   />
@@ -177,7 +177,7 @@ export default function LoginPage() {
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••••••"
+                    placeholder="Enter your password"
                     required
                     className="glass-input w-full pl-10 pr-4 py-2.5 rounded-xl text-sm"
                   />
@@ -195,7 +195,7 @@ export default function LoginPage() {
                       type="tel"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+91 98765 43210"
+                      placeholder="Enter phone number"
                       className="glass-input w-full pl-10 pr-4 py-2.5 rounded-xl text-sm"
                     />
                   </div>

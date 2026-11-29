@@ -79,7 +79,7 @@ export default function PlaceholderPage({ title, description }) {
                   Phase 1 Scope: Landing Page & Global Navigation
                 </h4>
                 <p className="text-xs text-[#A6B1A7] font-light leading-relaxed">
-                  You are currently exploring the Phase 1 Foundation of TravelIQ. Full dashboard routing, interactive bookings, and member profiles will unlock in Phase 2.
+                  You are currently exploring the TravelIQ Core Foundation. Interactive booking checkout and extended regional modules are being deployed incrementally.
                 </p>
               </div>
             </div>

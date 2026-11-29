@@ -155,6 +155,14 @@ export default function Navbar() {
                       )}
                     </div>
                     <Link
+                      to="/profile"
+                      onClick={() => setUserMenuOpen(false)}
+                      className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-[#A6B1A7] hover:text-[#F1F3ED] hover:bg-white/5 transition-colors"
+                    >
+                      <UserIcon className="w-3.5 h-3.5 text-[#C4A77D]" />
+                      <span>Account Profile</span>
+                    </Link>
+                    <Link
                       to="/plan"
                       onClick={() => setUserMenuOpen(false)}
                       className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-[#A6B1A7] hover:text-[#F1F3ED] hover:bg-white/5 transition-colors"
@@ -224,13 +232,20 @@ export default function Navbar() {
         <div className="fixed inset-0 top-[70px] z-40 bg-[#0B100D]/95 backdrop-blur-2xl md:hidden px-4 py-6 border-t border-white/10 overflow-y-auto animate-in fade-in duration-200 pointer-events-auto">
           <div className="flex flex-col gap-3 max-w-sm mx-auto">
             {isAuthenticated && user && (
-              <div className="p-4 rounded-2xl bg-[#17221A] border border-white/10 mb-2">
-                <p className="text-sm font-semibold text-[#F1F3ED]">{user.name}</p>
+              <Link
+                to="/profile"
+                onClick={() => setMobileMenuOpen(false)}
+                className="p-4 rounded-2xl bg-[#17221A] border border-white/10 mb-2 block hover:border-[#C4A77D]/40 transition-colors"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-semibold text-[#F1F3ED]">{user.name}</p>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-[#C4A77D]" />
+                </div>
                 <p className="text-xs text-[#A6B1A7] font-mono">{user.email}</p>
                 <span className="inline-block mt-2 text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-white/5 text-[#C4A77D]">
-                  {user.role || 'Member'}
+                  {user.role || 'Member'} • View Profile
                 </span>
-              </div>
+              </Link>
             )}
 
             <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6F8D76] px-3 mb-1">
