@@ -51,8 +51,17 @@ export default function Navbar() {
 
   const isActive = (path) => location.pathname === path;
 
+  const isHomePage = location.pathname === '/';
+  const shouldShowNavbar = !isHomePage || isScrolled;
+
   return (
-    <header className="sticky top-0 left-0 right-0 z-50 w-full transition-all duration-300">
+    <header 
+      className={`fixed top-0 left-0 right-0 z-50 w-full transition-all duration-500 ease-out ${
+        shouldShowNavbar 
+          ? 'translate-y-0 opacity-100 pointer-events-auto' 
+          : '-translate-y-full opacity-0 pointer-events-none'
+      }`}
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 pb-2">
         <nav
           aria-label="TravelIQ Main Navigation"

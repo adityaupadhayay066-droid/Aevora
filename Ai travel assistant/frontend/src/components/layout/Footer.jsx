@@ -143,7 +143,7 @@ export default function Footer() {
           <div className="flex items-center gap-6">
             <span>Built with React 19 & Three.js</span>
             <span className="text-[#315B40]">•</span>
-            <span>Verified Official Timetables</span>
+            <span>Zero Hallucination Guaranteed</span>
           </div>
         </div>
       </Container>

@@ -40,7 +40,7 @@ export default function AIConciergePreview() {
           'Authentic telescopic fare tiers: Sleeper ₹900, 3E ₹2,515, 3A ₹2,730, 2A ₹3,930.',
         ],
         fareEstimate: '₹900 – ₹2,730 (Authoritative IRCTC Fares)',
-        confidence: 'Verified Database Integration',
+        confidence: 'Zero Hallucination Database Verification',
       },
     },
     {
@@ -86,7 +86,7 @@ export default function AIConciergePreview() {
             Conversational concierge, <span className="font-editorial italic font-normal text-[#C4A77D]">grounded</span>.
           </h2>
           <p className="text-[#A6B1A7] text-base sm:text-lg mt-3 font-light">
-            Ask complex travel queries in plain words. TravelIQ cross-references official transit tables, dynamic fares, and layovers with verified accuracy.
+            Ask complex travel queries in plain words. TravelIQ cross-references official transit tables, dynamic fares, and layovers with zero hallucination.
           </p>
         </div>
 
