@@ -108,7 +108,7 @@ export default function BackgroundVideo({
             className="absolute inset-0 pointer-events-none"
             style={{
               background:
-                'linear-gradient(to bottom, rgba(11, 16, 13, 0.45) 0%, rgba(11, 16, 13, 0.12) 28%, rgba(11, 16, 13, 0.35) 70%, rgba(11, 16, 13, 0.88) 100%)',
+                'linear-gradient(to bottom, rgba(11, 16, 13, 0.25) 0%, rgba(11, 16, 13, 0.05) 30%, rgba(11, 16, 13, 0.20) 70%, rgba(11, 16, 13, 0.65) 100%)',
             }}
           />
 
@@ -117,7 +117,7 @@ export default function BackgroundVideo({
             className="absolute inset-0 pointer-events-none"
             style={{
               background:
-                'radial-gradient(ellipse at 50% 38%, transparent 32%, rgba(11, 16, 13, 0.40) 72%, rgba(11, 16, 13, 0.85) 100%)',
+                'radial-gradient(ellipse at 50% 38%, transparent 45%, rgba(11, 16, 13, 0.25) 75%, rgba(11, 16, 13, 0.60) 100%)',
             }}
           />
         </>
