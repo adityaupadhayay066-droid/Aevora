@@ -28,6 +28,10 @@
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
+.font-editorial {
+  font-family: 'DM Serif Display', Georgia, serif;
+}
+
 /* Surface Discipline: Refined dark forest surfaces with subtle borders and no excessive glow */
 .surface-card {
   background-color: #17221A;
