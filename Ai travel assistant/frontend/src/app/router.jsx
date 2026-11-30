@@ -2,6 +2,9 @@ import React from 'react';
 import { createBrowserRouter } from 'react-router-dom';
 import App from './App';
 import HomePage from '../pages/HomePage';
+import DestinationsPage from '../pages/DestinationsPage';
+import DestinationDetailPage from '../pages/DestinationDetailPage';
+import ExplorePage from '../pages/ExplorePage';
 import LoginPage from '../pages/LoginPage';
 import ProfilePage from '../pages/ProfilePage';
 import PlaceholderPage from '../pages/PlaceholderPage';
@@ -17,11 +20,15 @@ export const router = createBrowserRouter([
       },
       {
         path: 'explore',
-        element: <PlaceholderPage />,
+        element: <ExplorePage />,
       },
       {
         path: 'destinations',
-        element: <PlaceholderPage />,
+        element: <DestinationsPage />,
+      },
+      {
+        path: 'destinations/:id',
+        element: <DestinationDetailPage />,
       },
       {
         path: 'plan',
