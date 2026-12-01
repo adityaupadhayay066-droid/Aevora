@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
-  Menu, X, ArrowUpRight,
+  Menu, X, ArrowUpRight, Sparkles,
   ChevronDown, LogOut, User as UserIcon, Compass
 } from 'lucide-react';
 import { useScrollState } from '../../hooks/useScrollState';
@@ -11,7 +11,7 @@ const navLinks = [
   { name: 'Explore', path: '/explore' },
   { name: 'Destinations', path: '/destinations' },
   { name: 'Route Map', path: '/explore', search: '?view=map' },
-  { name: 'AI Studio', path: '/ai-studio' },
+  { name: 'AI Studio', path: '/ai-studio', icon: Sparkles },
   { name: 'Concierge', path: '/ai-assistant' },
   { name: 'About', path: '/about' },
 ];
@@ -133,18 +133,20 @@ export default function Navbar() {
           <div className="hidden md:flex items-center gap-8">
             {navLinks.map((link) => {
               const active = isActive(link);
+              const LinkIcon = link.icon;
               return (
                 <Link
                   key={link.name}
                   to={toPath(link)}
                   aria-current={active ? 'page' : undefined}
-                  className={`text-[13.5px] tracking-[0.01em] transition-colors relative py-1.5 rounded ${focusRing} ${
+                  className={`inline-flex items-center gap-1.5 text-[13.5px] tracking-[0.01em] transition-colors relative py-1.5 rounded ${focusRing} ${
                     active
                       ? 'text-white font-semibold'
                       : 'text-[#D4DDD6]/90 hover:text-white font-medium'
                   }`}
                 >
-                  {link.name}
+                  {LinkIcon && <LinkIcon className="w-3.5 h-3.5 text-[#C4A77D] shrink-0" />}
+                  <span>{link.name}</span>
                   {active && (
                     <span className="absolute -bottom-0.5 left-0 right-0 h-[1.5px] bg-[#C4A77D]" />
                   )}
@@ -288,6 +290,7 @@ export default function Navbar() {
 
               {navLinks.map((link) => {
                 const active = isActive(link);
+                const LinkIcon = link.icon;
                 return (
                   <Link
                     key={link.name}
@@ -298,7 +301,10 @@ export default function Navbar() {
                       active ? 'text-white bg-white/5' : 'text-[#D4DDD6] hover:text-white'
                     }`}
                   >
-                    <span>{link.name}</span>
+                    <span className="inline-flex items-center gap-2">
+                      {LinkIcon && <LinkIcon className="w-4 h-4 text-[#C4A77D] shrink-0" />}
+                      <span>{link.name}</span>
+                    </span>
                     <ArrowUpRight className={`w-4 h-4 ${active ? 'text-[#C4A77D]' : 'text-[#8F9E93]'}`} />
                   </Link>
                 );
