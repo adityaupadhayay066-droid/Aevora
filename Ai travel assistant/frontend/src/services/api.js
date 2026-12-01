@@ -58,6 +58,11 @@ export const travelApi = {
     });
   },
 
+  // Fetch curated multi-modal corridors for Route Explorer
+  getCorridors: async (params = {}) => {
+    return api.get('/travel/corridors', { params });
+  },
+
   // Check backend service health
   checkHealth: async () => {
     return api.get('/health');

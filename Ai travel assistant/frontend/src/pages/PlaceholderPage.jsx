@@ -25,24 +25,24 @@ export default function PlaceholderPage({ title, description }) {
       tag: 'Phase 2 Architecture',
     },
     '/about': {
-      title: 'About TravelIQ Architecture',
+      title: 'About Aveora Architecture',
       desc: 'Learn about our zero-hallucination routing engine, IRCTC verified timetable graph, and AI travel concierges.',
       tag: 'Platform Architecture',
     },
     '/ai-assistant': {
-      title: 'TravelIQ AI Concierge',
+      title: 'Aveora AI Concierge',
       desc: 'Chat with our grounded transit assistant powered by FastAPI and PyTorch RAG pipelines for real-time travel intelligence.',
       tag: 'AI Intelligence',
     },
     '/login': {
-      title: 'TravelIQ Member Access',
+      title: 'Aveora Member Access',
       desc: 'Sign in to access saved itineraries, verified e-tickets, and personalized journey recommendations.',
       tag: 'Authentication & Security',
     },
   };
 
   const meta = routeTitles[location.pathname] || {
-    title: title || 'TravelIQ Platform Module',
+    title: title || 'Aveora Platform Module',
     desc: description || 'This module is scheduled for full deployment in upcoming phases.',
     tag: 'Roadmap Milestone',
   };
@@ -79,7 +79,7 @@ export default function PlaceholderPage({ title, description }) {
                   Phase 1 Scope: Landing Page & Global Navigation
                 </h4>
                 <p className="text-xs text-[#A6B1A7] font-light leading-relaxed">
-                  You are currently exploring the TravelIQ Core Foundation. Interactive booking checkout and extended regional modules are being deployed incrementally.
+                  You are currently exploring the Aveora Core Foundation. Interactive booking checkout and extended regional modules are being deployed incrementally.
                 </p>
               </div>
             </div>

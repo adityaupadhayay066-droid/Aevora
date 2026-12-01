@@ -106,7 +106,7 @@ export default function LoginPage() {
                 <span>Verified Session Access</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-bold font-display text-white tracking-tight">
-                {isRegister ? 'Join TravelIQ' : 'Member Sign In'}
+                {isRegister ? 'Join Aveora' : 'Member Sign In'}
               </h1>
               <p className="text-xs text-[#A6B1A7] mt-1.5">
                 {isRegister 
@@ -232,9 +232,9 @@ export default function LoginPage() {
                 className="text-xs text-[#A6B1A7] hover:text-white transition-colors cursor-pointer"
               >
                 {isRegister ? (
-                  <span>Already have a TravelIQ account? <strong className="text-[#C4A77D] underline">Sign In</strong></span>
+                  <span>Already have an Aveora account? <strong className="text-[#C4A77D] underline">Sign In</strong></span>
                 ) : (
-                  <span>New to TravelIQ? <strong className="text-[#C4A77D] underline">Create an Account</strong></span>
+                  <span>New to Aveora? <strong className="text-[#C4A77D] underline">Create an Account</strong></span>
                 )}
               </button>
             </div>

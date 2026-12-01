@@ -20,7 +20,7 @@ export default function Footer() {
       { name: 'Shimla Ridge', path: '/destinations/shimla-ridge' },
     ],
     company: [
-      { name: 'About TravelIQ', path: '/about' },
+      { name: 'About Aveora', path: '/about' },
       { name: 'AI Travel Concierge', path: '/ai-assistant' },
       { name: 'Contact Us', path: '/about' },
       { name: 'Platform Status', path: '/about' },
@@ -56,11 +56,11 @@ export default function Footer() {
                   </svg>
                 </div>
                 <span className="font-display font-extrabold text-xl text-[#F1F3ED] tracking-tight">
-                  Travel<span className="text-[#C4A77D]">IQ</span>
+                  Ave<span className="text-[#C4A77D]">ora</span>
                 </span>
               </Link>
               <p className="text-xs sm:text-sm text-[#A6B1A7] font-light leading-relaxed max-w-sm mb-6">
-                TravelIQ is an AI-powered travel intelligence platform delivering authoritative multimodal route discovery, verified timetable synthesis, and luxury spatial planning.
+                Aveora is an AI-powered travel intelligence platform delivering authoritative multimodal route discovery, verified timetable synthesis, and luxury spatial planning.
               </p>
             </div>
 
@@ -138,7 +138,7 @@ export default function Footer() {
         {/* Bottom Bar */}
         <div className="pt-8 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#6F8D76]">
           <div>
-            &copy; {currentYear} TravelIQ Platform Inc. All rights reserved. "Explore Beyond Routes."
+            &copy; {currentYear} Aveora Platform Inc. All rights reserved. "Explore Beyond Routes."
           </div>
           <div className="flex items-center gap-6">
             <span>Built with React 19 & Three.js</span>

@@ -51,7 +51,7 @@ export default function ProfilePage() {
               Authentication Required
             </h1>
             <p className="text-xs sm:text-sm text-[#A6B1A7] mb-6 leading-relaxed">
-              Please log in with your TravelIQ account to view verified itineraries, session details, and member preferences.
+              Please log in with your Aveora account to view verified itineraries, session details, and member preferences.
             </p>
             <div className="flex flex-col gap-3">
               <Button to="/login" variant="forest" size="md" className="justify-center">

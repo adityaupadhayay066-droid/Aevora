@@ -203,7 +203,7 @@ export default function FeaturedDestination3D({ destination, onSelect, onExplore
       {saveToast && (
         <div className="absolute top-20 right-6 sm:right-10 z-20 px-4 py-2 rounded-xl bg-[#17221A]/95 border border-[#91B39A]/40 text-xs font-medium text-[#F1F3ED] shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2 duration-300">
           <Sparkles className="w-3.5 h-3.5 text-[#C4A77D]" />
-          <span>{isSaved ? 'Added to your TravelIQ collection.' : 'Removed from collection.'}</span>
+          <span>{isSaved ? 'Added to your Aveora collection.' : 'Removed from collection.'}</span>
         </div>
       )}
 

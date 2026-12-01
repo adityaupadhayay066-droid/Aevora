@@ -78,7 +78,7 @@ export default function HomePage() {
           >
             <div className="text-center mb-8">
               <span className="text-[11px] font-semibold uppercase tracking-widest text-[#91B39A]">
-                TravelIQ Multimodal Engine
+                Aveora Multimodal Engine
               </span>
               <h2 className="font-display font-bold text-2xl sm:text-3xl text-white mt-1">
                 Plan Your Synchronized Journey
@@ -115,7 +115,7 @@ export default function HomePage() {
           <Globe3DSection />
         </motion.div>
 
-        {/* 5. TravelIQ AI Concierge Interactive Chat Preview */}
+        {/* 5. Aveora AI Concierge Interactive Chat Preview */}
         <motion.div
           initial="hidden"
           whileInView="visible"

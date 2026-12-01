@@ -105,7 +105,7 @@ export default function Navbar() {
     >
       <div className="max-w-7xl mx-auto px-5 sm:px-8">
         <nav
-          aria-label="TravelIQ Main Navigation"
+          aria-label="Aveora Main Navigation"
           className="h-16 sm:h-[68px] flex items-center justify-between"
         >
           {/* Brand Wordmark */}
@@ -124,7 +124,7 @@ export default function Navbar() {
               <circle cx="12" cy="11" r="1.4" fill="#91B39A" stroke="none" />
             </svg>
             <span className="font-display font-semibold text-[18px] text-[#F1F3ED] tracking-[-0.02em]">
-              Travel<span className="text-[#C4A77D]">IQ</span>
+              Ave<span className="text-[#C4A77D]">ora</span>
             </span>
           </Link>
 

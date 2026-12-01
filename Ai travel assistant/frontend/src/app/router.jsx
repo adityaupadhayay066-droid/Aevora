@@ -5,6 +5,7 @@ import HomePage from '../pages/HomePage';
 import DestinationsPage from '../pages/DestinationsPage';
 import DestinationDetailPage from '../pages/DestinationDetailPage';
 import ExplorePage from '../pages/ExplorePage';
+import RouteExplorerPage from '../pages/RouteExplorerPage';
 import LoginPage from '../pages/LoginPage';
 import ProfilePage from '../pages/ProfilePage';
 import PlaceholderPage from '../pages/PlaceholderPage';
@@ -20,7 +21,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'explore',
-        element: <ExplorePage />,
+        element: <RouteExplorerPage />,
       },
       {
         path: 'destinations',

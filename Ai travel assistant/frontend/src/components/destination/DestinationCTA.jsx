@@ -39,7 +39,7 @@ export default function DestinationCTA() {
           </h3>
 
           <p className="mt-4 text-sm sm:text-base text-[#D4DDD6] font-sans font-light leading-relaxed max-w-xl">
-            Explore extraordinary places and start creating your next unforgettable journey with TravelIQ's intelligent routing.
+            Explore extraordinary places and start creating your next unforgettable journey with Aveora's intelligent routing.
           </p>
         </div>
 

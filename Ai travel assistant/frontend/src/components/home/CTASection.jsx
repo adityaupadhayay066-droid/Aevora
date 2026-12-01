@@ -30,7 +30,7 @@ export default function CTASection() {
           </h2>
 
           <p className="text-base sm:text-xl text-[#A6B1A7] font-light max-w-xl mx-auto mb-8">
-            Discover a better way to explore the world with TravelIQ.
+            Discover a better way to explore the world with Aveora.
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-4">
