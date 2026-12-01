@@ -8,8 +8,8 @@ import { travelApi } from '../../services/api';
 
 export default function JourneySearch({ initialSource = '', initialDestination = '' }) {
   const [selectedTransport, setSelectedTransport] = useState('Train');
-  const [source, setSource] = useState(initialSource || 'New Delhi (NDLS)');
-  const [destination, setDestination] = useState(initialDestination || 'Bhubaneswar (BBS)');
+  const [source, setSource] = useState(initialSource || '');
+  const [destination, setDestination] = useState(initialDestination || '');
   const [date, setDate] = useState(() => {
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
@@ -141,7 +141,7 @@ export default function JourneySearch({ initialSource = '', initialDestination =
                   type="text"
                   value={source}
                   onChange={(e) => setSource(e.target.value)}
-                  placeholder="Enter origin city or station"
+                  placeholder="e.g. New Delhi (NDLS)"
                   className="glass-input w-full h-12 pl-10 pr-3.5 rounded-xl text-sm font-medium"
                   required
                 />
@@ -171,7 +171,7 @@ export default function JourneySearch({ initialSource = '', initialDestination =
                   type="text"
                   value={destination}
                   onChange={(e) => setDestination(e.target.value)}
-                  placeholder="Enter destination city or station"
+                  placeholder="e.g. Bhubaneswar (BBS)"
                   className="glass-input w-full h-12 pl-10 pr-3.5 rounded-xl text-sm font-medium"
                   required
                 />
