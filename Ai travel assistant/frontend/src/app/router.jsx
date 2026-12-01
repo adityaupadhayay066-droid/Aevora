@@ -37,6 +37,10 @@ export const router = createBrowserRouter([
         element: <JourneyPlannerPage />,
       },
       {
+        path: 'ai-studio',
+        element: <JourneyPlannerPage />,
+      },
+      {
         path: 'profile',
         element: <ProfilePage />,
       },
