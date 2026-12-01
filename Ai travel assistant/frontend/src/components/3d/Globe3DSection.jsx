@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import Container from '../ui/Container';
 import GlassCard from '../ui/GlassCard';
+import { useInViewport } from '../../hooks/useInViewport';
 
 /**
  * Convert Latitude & Longitude to 3D Sphere Vector Coordinates
@@ -189,6 +190,8 @@ function InteractiveGlobe({ activeMode }) {
  * ════════════════════════════════════════════════════════════════════════════
  */
 export default function Globe3DSection() {
+  const globeRef = useRef(null);
+  const inViewport = useInViewport(globeRef, '250px');
   const [activeMode, setActiveMode] = useState('All');
 
   const modes = [
@@ -199,10 +202,13 @@ export default function Globe3DSection() {
   ];
 
   return (
-    <section className="py-24 sm:py-32 bg-[#0E1611] relative overflow-hidden border-t border-b border-white/5">
-      {/* Subtle background glow */}
-      <div 
-        className="absolute top-1/2 left-1/3 -translate-y-1/2 w-[600px] h-[600px] bg-[#315B40]/15 rounded-full blur-[140px] pointer-events-none"
+    <section ref={globeRef} className="py-24 sm:py-32 bg-[#0E1611] relative overflow-hidden border-t border-b border-white/5">
+      {/* Subtle background glow (radial gradient, zero offscreen blur pass) */}
+      <div
+        className="absolute top-1/2 left-1/3 -translate-y-1/2 w-[700px] h-[700px] rounded-full pointer-events-none"
+        style={{
+          background: 'radial-gradient(circle, rgba(49, 91, 64, 0.18) 0%, transparent 65%)',
+        }}
       />
 
       <Container className="relative z-10">
@@ -231,6 +237,7 @@ export default function Globe3DSection() {
             </div>
 
             <Canvas
+              frameloop={inViewport ? 'always' : 'never'}
               camera={{ position: [0, 1.2, 8], fov: 45 }}
               dpr={[1, 1.5]}
               gl={{ antialias: true, alpha: true }}

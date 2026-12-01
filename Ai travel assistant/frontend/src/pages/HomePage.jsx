@@ -50,7 +50,7 @@ export default function HomePage() {
   };
 
   return (
-    <main className="relative w-full bg-[#0B100D] overflow-x-hidden min-h-screen">
+    <main className="relative w-full bg-[#0B100D] overflow-x-clip min-h-screen">
       {/* 0. Full-bleed Animated Background Image Layer (Fixed behind the Landing Page, moves with cursor) */}
       <BackgroundImage
         fixed={true}

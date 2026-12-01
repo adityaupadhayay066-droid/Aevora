@@ -1,6 +1,7 @@
 import React, { useRef, useMemo, useState, useEffect, Suspense } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { useInViewport } from '../hooks/useInViewport';
 
 /**
  * ════════════════════════════════════════════════════════════════════════════
@@ -373,6 +374,8 @@ function CinematicCameraRig() {
  * ════════════════════════════════════════════════════════════════════════════
  */
 export default function TravelHeroScene({ bgImage, render3DTerrain = false, showPhotoBacking = false }) {
+  const sceneRef = useRef(null);
+  const inViewport = useInViewport(sceneRef, '250px');
   const [webGlAvailable, setWebGlAvailable] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
 
@@ -396,7 +399,7 @@ export default function TravelHeroScene({ bgImage, render3DTerrain = false, show
   }, []);
 
   return (
-    <div className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none select-none bg-transparent">
+    <div ref={sceneRef} className="absolute inset-0 w-full h-full overflow-hidden pointer-events-none select-none bg-transparent">
       {/* 1. Optional Photographic Depth Backing Layer (only when video is not present) */}
       {showPhotoBacking && (
         <div 
@@ -414,6 +417,7 @@ export default function TravelHeroScene({ bgImage, render3DTerrain = false, show
       {webGlAvailable && !reducedMotion && (
         <div className="absolute inset-0 w-full h-full pointer-events-auto">
           <Canvas
+            frameloop={inViewport ? 'always' : 'never'}
             camera={{ position: [0, 1.2, 10.5], fov: 46, near: 0.1, far: 220 }}
             dpr={[1, 1.5]}
             gl={{ 

@@ -20,24 +20,24 @@ export default function App() {
     if (prefersReducedMotion) return;
 
     let lenis;
+    let rafId = null;
     try {
       lenis = new Lenis({
-        duration: 1.2,
-        easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+        lerp: 0.12,
         orientation: 'vertical',
         smoothWheel: true,
         wheelMultiplier: 1.0,
       });
 
-      function raf(time) {
+      const raf = (time) => {
         lenis.raf(time);
-        requestAnimationFrame(raf);
-      }
+        rafId = requestAnimationFrame(raf);
+      };
 
-      const rafId = requestAnimationFrame(raf);
+      rafId = requestAnimationFrame(raf);
 
       return () => {
-        cancelAnimationFrame(rafId);
+        if (rafId) cancelAnimationFrame(rafId);
         lenis?.destroy();
       };
     } catch (_err) {
@@ -47,7 +47,7 @@ export default function App() {
 
   return (
     <AuthProvider>
-      <div className="min-h-screen flex flex-col bg-[#0B100D] text-[#F1F3ED] font-sans selection:bg-[#315B40] selection:text-[#F1F3ED] overflow-x-hidden">
+      <div className="min-h-screen flex flex-col bg-[#0B100D] text-[#F1F3ED] font-sans selection:bg-[#315B40] selection:text-[#F1F3ED] overflow-x-clip">
         {/* Single Unified Dark Luxury Glass Topbar */}
         <Navbar />
 

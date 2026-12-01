@@ -23,6 +23,30 @@ export default function BackgroundImage({
       : false
   );
   const [isPaused, setIsPaused] = useState(false);
+  const [isHeroVisible, setIsHeroVisible] = useState(true);
+
+  // Pause background animation when scrolled past the hero (covered by opaque #0B100D sections)
+  useEffect(() => {
+    if (!fixed || typeof window === 'undefined') return undefined;
+
+    let ticking = false;
+    const checkVisibility = () => {
+      const visible = window.scrollY < window.innerHeight * 1.15;
+      setIsHeroVisible((prev) => (prev !== visible ? visible : prev));
+      ticking = false;
+    };
+
+    const onScroll = () => {
+      if (!ticking) {
+        ticking = true;
+        requestAnimationFrame(checkVisibility);
+      }
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    checkVisibility();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [fixed]);
 
   // Listen for OS/browser reduced-motion changes
   useEffect(() => {
@@ -41,8 +65,8 @@ export default function BackgroundImage({
 
   // Smooth Cursor Tracking in the Direction of the Cursor (LERP on Desktop)
   useEffect(() => {
-    if (typeof window === 'undefined' || prefersReducedMotion || isPaused) {
-      if (containerRef.current) {
+    if (typeof window === 'undefined' || prefersReducedMotion || isPaused || !isHeroVisible) {
+      if (containerRef.current && (prefersReducedMotion || isPaused)) {
         containerRef.current.style.transform = 'scale(1.12) translate3d(0px, 0px, 0px)';
       }
       return;
@@ -94,9 +118,9 @@ export default function BackgroundImage({
       document.removeEventListener('mouseleave', handlePointerLeave);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [prefersReducedMotion, isPaused]);
+  }, [prefersReducedMotion, isPaused, isHeroVisible]);
 
-  const motionDisabled = prefersReducedMotion || isPaused;
+  const motionDisabled = prefersReducedMotion || isPaused || !isHeroVisible;
 
   return (
     <>

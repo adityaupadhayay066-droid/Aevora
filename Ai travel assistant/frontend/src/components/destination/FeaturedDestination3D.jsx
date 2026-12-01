@@ -2,7 +2,8 @@ import React, { useRef, useState, useEffect, useMemo, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import { Canvas, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { MapPin, Compass, ArrowRight, Bookmark, Check, Sparkles, Layers } from 'lucide-react';
+import { MapPin, ArrowRight, Bookmark, Check, Sparkles } from 'lucide-react';
+import { useInViewport } from '../../hooks/useInViewport';
 
 /**
  * Soft Ambient Mist & Sunbeam Particles (No hard plane edges)
@@ -81,6 +82,8 @@ function ParallaxCamera({ mouse }) {
 }
 
 export default function FeaturedDestination3D({ destination, onSelect, onExplore }) {
+  const cardRef = useRef(null);
+  const inViewport = useInViewport(cardRef, '250px');
   const mouse = useRef({ x: 0, y: 0 });
   const bgRef = useRef(null);
   const [isSaved, setIsSaved] = useState(false);
@@ -131,6 +134,7 @@ export default function FeaturedDestination3D({ destination, onSelect, onExplore
 
   return (
     <div
+      ref={cardRef}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       className="group relative w-full rounded-3xl overflow-hidden border border-white/15 bg-[#111A14] min-h-[540px] lg:min-h-[640px] flex flex-col justify-between shadow-[0_24px_64px_rgba(0,0,0,0.65)] select-none transition-all duration-500"
@@ -150,6 +154,7 @@ export default function FeaturedDestination3D({ destination, onSelect, onExplore
       {webGlSupported && (
         <div className="absolute inset-0 pointer-events-none opacity-85">
           <Canvas
+            frameloop={inViewport ? 'always' : 'never'}
             camera={{ position: [0, 1.0, 9], fov: 45, near: 0.1, far: 180 }}
             dpr={[1, 1.5]}
             gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}

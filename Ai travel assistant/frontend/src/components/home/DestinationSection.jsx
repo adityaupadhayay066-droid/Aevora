@@ -28,19 +28,17 @@ export default function DestinationSection({ onSelectDestination }) {
 
   return (
     <section id="destinations-section" className="py-24 sm:py-36 bg-[#0B100D] relative overflow-hidden">
-      {/* Subtle Ambient Background Glows */}
-      <div 
-        className="absolute top-1/4 -left-48 w-96 h-96 rounded-full pointer-events-none opacity-20"
+      {/* Subtle Ambient Background Glows (soft radial gradients without offscreen blur passes) */}
+      <div
+        className="absolute top-1/4 -left-48 w-[520px] h-[520px] rounded-full pointer-events-none opacity-25"
         style={{
-          background: 'radial-gradient(circle, #315B40 0%, transparent 70%)',
-          filter: 'blur(80px)'
+          background: 'radial-gradient(circle, rgba(49, 91, 64, 0.7) 0%, transparent 68%)',
         }}
       />
-      <div 
-        className="absolute top-3/4 -right-48 w-96 h-96 rounded-full pointer-events-none opacity-15"
+      <div
+        className="absolute top-3/4 -right-48 w-[520px] h-[520px] rounded-full pointer-events-none opacity-20"
         style={{
-          background: 'radial-gradient(circle, #C4A77D 0%, transparent 70%)',
-          filter: 'blur(90px)'
+          background: 'radial-gradient(circle, rgba(196, 167, 125, 0.7) 0%, transparent 68%)',
         }}
       />
 
