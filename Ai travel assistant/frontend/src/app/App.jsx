@@ -45,6 +45,8 @@ export default function App() {
     }
   }, []);
 
+  const isStudioRoute = location.pathname.startsWith('/ai-studio');
+
   return (
     <AuthProvider>
       <div className="min-h-screen flex flex-col bg-[#0B100D] text-[#F1F3ED] font-sans selection:bg-[#315B40] selection:text-[#F1F3ED] overflow-x-clip">
@@ -56,8 +58,8 @@ export default function App() {
           <Outlet />
         </div>
 
-        {/* Global Luxury Footer */}
-        <Footer />
+        {/* Global Luxury Footer (omitted inside full-height AI Studio workspace) */}
+        {!isStudioRoute && <Footer />}
       </div>
     </AuthProvider>
   );
