@@ -23,6 +23,15 @@ export default function JourneySearch({ initialSource = '', initialDestination =
 
   const travellerRef = useRef(null);
 
+  // Sync external pre-filled origin/destination selections
+  useEffect(() => {
+    if (initialSource) setSource(initialSource);
+  }, [initialSource]);
+
+  useEffect(() => {
+    if (initialDestination) setDestination(initialDestination);
+  }, [initialDestination]);
+
   // Close traveller dropdown on outside click
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -118,11 +127,11 @@ export default function JourneySearch({ initialSource = '', initialDestination =
           })}
         </div>
 
-        {/* Search Row: Single Aligned Desktop Row (1.4fr auto 1.4fr 1fr 1fr auto) */}
+        {/* Search Row: Evenly Aligned Desktop Grid with Zero Overflow */}
         <form onSubmit={handleSearchSubmit}>
-          <div className="grid grid-cols-1 lg:grid-cols-[1.4fr_auto_1.4fr_1fr_1fr_auto] gap-3.5 items-end">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.25fr)_40px_minmax(0,1.25fr)_minmax(155px,1fr)_minmax(152px,0.9fr)_auto] gap-3 items-end">
             {/* 1. Origin Input */}
-            <div className="min-w-[210px] flex-1 relative">
+            <div className="sm:col-span-2 lg:col-span-1 min-w-0 relative">
               <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#91B39A] mb-1.5 ml-1">
                 From
               </label>
@@ -133,26 +142,26 @@ export default function JourneySearch({ initialSource = '', initialDestination =
                   value={source}
                   onChange={(e) => setSource(e.target.value)}
                   placeholder="Enter origin city or station"
-                  className="glass-input w-full pl-10 pr-4 py-3 rounded-xl text-sm font-medium"
+                  className="glass-input w-full h-12 pl-10 pr-3.5 rounded-xl text-sm font-medium"
                   required
                 />
               </div>
             </div>
 
             {/* 2. Swap Button */}
-            <div className="flex justify-center mb-1 lg:mb-1.5">
+            <div className="sm:col-span-2 lg:col-span-1 flex justify-center">
               <button
                 type="button"
                 onClick={handleSwap}
                 aria-label="Swap stations"
-                className="w-9 h-9 rounded-xl bg-white/5 hover:bg-[#315B40]/40 border border-white/10 hover:border-[#91B39A]/40 flex items-center justify-center text-[#A6B1A7] hover:text-[#F1F3ED] transition-all cursor-pointer shadow-sm"
+                className="w-10 h-10 lg:mb-1 rounded-xl bg-white/5 hover:bg-[#315B40]/40 border border-white/10 hover:border-[#91B39A]/40 flex items-center justify-center text-[#A6B1A7] hover:text-[#F1F3ED] transition-all cursor-pointer shadow-sm"
               >
                 <ArrowRightLeft className="w-4 h-4" />
               </button>
             </div>
 
             {/* 3. Destination Input */}
-            <div className="min-w-[210px] flex-1 relative">
+            <div className="sm:col-span-2 lg:col-span-1 min-w-0 relative">
               <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#91B39A] mb-1.5 ml-1">
                 To
               </label>
@@ -163,14 +172,14 @@ export default function JourneySearch({ initialSource = '', initialDestination =
                   value={destination}
                   onChange={(e) => setDestination(e.target.value)}
                   placeholder="Enter destination city or station"
-                  className="glass-input w-full pl-10 pr-4 py-3 rounded-xl text-sm font-medium"
+                  className="glass-input w-full h-12 pl-10 pr-3.5 rounded-xl text-sm font-medium"
                   required
                 />
               </div>
             </div>
 
             {/* 4. Departure Date */}
-            <div className="relative">
+            <div className="min-w-0 relative">
               <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#91B39A] mb-1.5 ml-1">
                 Departure Date
               </label>
@@ -180,27 +189,29 @@ export default function JourneySearch({ initialSource = '', initialDestination =
                   type="date"
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  className="glass-input w-full pl-10 pr-4 py-3 rounded-xl text-sm font-medium [color-scheme:dark]"
+                  className="glass-input w-full h-12 pl-10 pr-3 rounded-xl text-sm font-medium [color-scheme:dark]"
                   required
                 />
               </div>
             </div>
 
             {/* 5. Travellers Selector */}
-            <div className="relative" ref={travellerRef}>
+            <div className="min-w-0 relative" ref={travellerRef}>
               <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#91B39A] mb-1.5 ml-1">
                 Travellers
               </label>
               <button
                 type="button"
                 onClick={() => setIsTravellerOpen(!isTravellerOpen)}
-                className="glass-input w-full pl-10 pr-4 py-3 rounded-xl text-sm font-medium text-left flex items-center justify-between cursor-pointer"
+                className="glass-input w-full h-12 px-3.5 rounded-xl text-sm font-medium text-left flex items-center justify-between gap-2 cursor-pointer"
               >
-                <div className="flex items-center gap-2">
-                  <Users className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#A6B1A7] pointer-events-none" />
-                  <span>{travellers} {travellers === 1 ? 'Traveller' : 'Travellers'}</span>
-                </div>
-                <ChevronDown className={`w-3.5 h-3.5 text-[#A6B1A7] transition-transform ${isTravellerOpen ? 'rotate-180' : ''}`} />
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <Users className="w-4 h-4 text-[#A6B1A7] shrink-0" />
+                  <span className="whitespace-nowrap">
+                    {travellers} {travellers === 1 ? 'Traveller' : 'Travellers'}
+                  </span>
+                </span>
+                <ChevronDown className={`w-3.5 h-3.5 text-[#A6B1A7] shrink-0 transition-transform ${isTravellerOpen ? 'rotate-180' : ''}`} />
               </button>
 
               {/* Travellers Counter Dropdown */}
@@ -236,11 +247,11 @@ export default function JourneySearch({ initialSource = '', initialDestination =
             </div>
 
             {/* 6. Primary Button: Find My Journey */}
-            <div>
+            <div className="sm:col-span-2 lg:col-span-1">
               <button
                 type="submit"
                 disabled={isSearching}
-                className="btn-forest w-full lg:w-auto px-6 py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer shadow-lg disabled:opacity-60 whitespace-nowrap"
+                className="btn-forest w-full lg:w-auto h-12 px-5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer shadow-lg disabled:opacity-60 whitespace-nowrap"
               >
                 {isSearching ? (
                   <>
@@ -249,7 +260,7 @@ export default function JourneySearch({ initialSource = '', initialDestination =
                   </>
                 ) : (
                   <>
-                    <Search className="w-4 h-4 text-[#C4A77D]" />
+                    <Search className="w-4 h-4 text-[#C4A77D] shrink-0" />
                     <span>Find My Journey</span>
                   </>
                 )}

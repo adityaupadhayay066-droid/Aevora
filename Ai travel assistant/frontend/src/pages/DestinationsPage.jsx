@@ -21,40 +21,27 @@ export default function DestinationsPage() {
   const [activeCategory, setActiveCategory] = useState('All Escapes');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Combine featured destination with collection if searching across all
-  const allDestinations = useMemo(() => {
-    return [
-      ...destinationsCollection,
-      {
-        id: featuredDestination.id,
-        name: featuredDestination.name,
-        country: featuredDestination.country,
-        region: 'Sierra Nevada, California',
-        categories: ['Mountain Escapes', 'Forest Adventures'],
-        editorialTag: 'Granite Monolith Valley',
-        description: featuredDestination.description,
-        image: featuredDestination.image,
-        slug: featuredDestination.slug,
-        gridSpan: 'large',
-        elevation: featuredDestination.elevation,
-        bestSeason: featuredDestination.bestSeason,
-        transitGateway: featuredDestination.transitGateway,
-        startingStation: featuredDestination.startingStation,
-        highlights: featuredDestination.highlights,
-      }
-    ];
-  }, []);
+  const featuredCardItem = useMemo(
+    () => ({
+      ...featuredDestination,
+      region: featuredDestination.location,
+      categories: [featuredDestination.category, 'Hidden Getaways'],
+      editorialTag: 'Featured Himalayan Sanctuary',
+      gridSpan: 'large',
+    }),
+    []
+  );
 
   // Filtered collection based on active category and search query
   const filteredDestinations = useMemo(() => {
-    return destinationsCollection.filter((item) => {
-      // Category match
+    const query = searchQuery.trim().toLowerCase();
+    const pool = query ? [featuredCardItem, ...destinationsCollection] : destinationsCollection;
+
+    return pool.filter((item) => {
       const matchesCategory =
         activeCategory === 'All Escapes' ||
         (item.categories && item.categories.includes(activeCategory));
 
-      // Query match across name, country, region, and tags
-      const query = searchQuery.trim().toLowerCase();
       const matchesQuery =
         !query ||
         item.name.toLowerCase().includes(query) ||
@@ -64,7 +51,7 @@ export default function DestinationsPage() {
 
       return matchesCategory && matchesQuery;
     });
-  }, [activeCategory, searchQuery]);
+  }, [activeCategory, searchQuery, featuredCardItem]);
 
   const handleSelectDestination = (dest) => {
     navigate(dest.slug || `/destinations/${dest.id}`);
@@ -114,8 +101,8 @@ export default function DestinationsPage() {
             transition={{ duration: 0.7, delay: 0.2 }}
             className="text-base sm:text-lg text-[#A6B1A7] font-light max-w-2xl mx-auto leading-relaxed"
           >
-            Explore secluded mountain retreats, coastal cliff trails, ancient biosphere reserves, 
-            and heritage sanctuaries verified with multi-modal transit corridors.
+            Explore India’s iconic mountain sanctuaries, coastal backwaters, heritage palaces, 
+            and emerald islands verified with multi-modal transit corridors.
           </motion.p>
         </div>
 
@@ -132,7 +119,7 @@ export default function DestinationsPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by destination, country, or region (e.g., Shimla, Swiss Alps, Bali)..."
+              placeholder="Search Indian & heritage escapes (e.g., Kashmir, Ladakh, Kerala, Goa, Udaipur)..."
               className="w-full bg-transparent px-4 py-2.5 text-sm sm:text-base text-white placeholder-[#68776B] focus:outline-none"
             />
             {searchQuery && (

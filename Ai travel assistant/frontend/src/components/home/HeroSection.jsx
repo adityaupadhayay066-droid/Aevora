@@ -113,16 +113,6 @@ export default function HeroSection({ onSearchSelect }) {
           </div>
         </motion.div>
       </div>
-
-      {/* 3. Smooth Seamless Valley Transition
-          Replaces the harsh cropped cut with a soft, natural gradient into the search section */}
-      <div
-        className="absolute bottom-0 inset-x-0 h-28 pointer-events-none z-10"
-        style={{
-          background:
-            'linear-gradient(to bottom, transparent 0%, rgba(11, 16, 13, 0.25) 50%, rgba(11, 16, 13, 0.65) 100%)',
-        }}
-      />
     </section>
   );
 }

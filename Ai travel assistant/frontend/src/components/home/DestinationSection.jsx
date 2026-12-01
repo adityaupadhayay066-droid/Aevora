@@ -64,7 +64,7 @@ export default function DestinationSection({ onSelectDestination }) {
 
             {/* Supporting Description */}
             <p className="text-[#A6B1A7] text-base sm:text-lg mt-5 font-sans font-light leading-relaxed max-w-2xl">
-              From breathtaking mountain escapes to hidden coastal retreats, discover extraordinary destinations and find inspiration for your next journey.
+              From Himalayan mountain rails and Kashmir meadows to emerald Kerala backwaters and Andaman reefs, explore India’s most extraordinary sanctuaries.
             </p>
           </div>
 
@@ -78,7 +78,7 @@ export default function DestinationSection({ onSelectDestination }) {
           </Link>
         </div>
 
-        {/* 2. FEATURED DESTINATION — MAIN 3D EXPERIENCE (Yosemite Valley) */}
+        {/* 2. FEATURED DESTINATION — MAIN 3D EXPERIENCE */}
         <div className="w-full mb-16 sm:mb-24">
           <FeaturedDestination3D
             destination={featuredDestination}

@@ -456,19 +456,10 @@ export default function TravelHeroScene({ bgImage, render3DTerrain = false, show
               <MountainRouteTrail />
               <DistantAircraft />
               <SoaringBirds />
-              <ValleyFogLayers />
             </Suspense>
           </Canvas>
         </div>
       )}
-
-      {/* 3. Soft Subtle Vignette (preserves bright mountain and daylight sky clarity) */}
-      <div 
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background: 'radial-gradient(ellipse at 50% 35%, transparent 55%, rgba(11, 16, 13, 0.20) 85%, rgba(11, 16, 13, 0.4) 100%)'
-        }}
-      />
     </div>
   );
 }

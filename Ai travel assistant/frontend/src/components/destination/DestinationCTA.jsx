@@ -16,7 +16,12 @@ export default function DestinationCTA() {
 
       {/* Deep Forest Gradient Overlays */}
       <div className="absolute inset-0 bg-gradient-to-r from-[#0B100D] via-[#0B100D]/80 to-[#111A14]/90" />
-      <div className="absolute inset-0 bg-radial-gradient from-transparent via-[#0B100D]/40 to-[#0B100D]" />
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background: 'radial-gradient(circle at center, transparent 15%, rgba(11, 16, 13, 0.45) 60%, #0B100D 100%)',
+        }}
+      />
 
       {/* Content Container */}
       <div className="relative z-10 p-8 sm:p-14 lg:p-16 flex flex-col md:flex-row md:items-center justify-between gap-8 max-w-6xl mx-auto">

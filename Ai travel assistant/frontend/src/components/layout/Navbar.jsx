@@ -1,18 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
-  Menu, X, ArrowRight, ArrowUpRight,
-  ChevronDown, LogOut, User as UserIcon, Compass, Sparkles
+  Menu, X, ArrowUpRight,
+  ChevronDown, LogOut, User as UserIcon, Compass
 } from 'lucide-react';
 import { useScrollState } from '../../hooks/useScrollState';
 import { useAuth } from '../../context/AuthContext';
 
-// Each link needs a unique target, otherwise two links highlight at once.
-// NOTE: "Route Map" now points to /explore?view=map — change it to your real route if different.
 const navLinks = [
   { name: 'Explore', path: '/explore' },
   { name: 'Destinations', path: '/destinations' },
   { name: 'Route Map', path: '/explore', search: '?view=map' },
+  { name: 'Concierge', path: '/ai-assistant' },
   { name: 'About', path: '/about' },
 ];
 
@@ -97,39 +96,40 @@ export default function Navbar() {
     );
 
   return (
-    <header className="sticky top-0 inset-x-0 z-50 w-full transition-all duration-300">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 pb-2">
+    <header
+      className={`fixed top-0 inset-x-0 z-50 w-full transition-all duration-300 ${
+        isScrolled
+          ? 'bg-[#0B100D]/92 backdrop-blur-md border-b border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.35)]'
+          : 'bg-gradient-to-b from-[#0B100D]/75 via-[#0B100D]/30 to-transparent border-b border-transparent'
+      }`}
+    >
+      <div className="max-w-7xl mx-auto px-5 sm:px-8">
         <nav
           aria-label="TravelIQ Main Navigation"
-          className={`rounded-2xl transition-all duration-300 px-5 sm:px-6 py-3 flex items-center justify-between border ${isScrolled
-              ? 'bg-[#111A14]/95 backdrop-blur-md border-white/[0.12] shadow-lg'
-              : 'bg-[#111A14]/85 backdrop-blur-md border-white/10'
-            }`}
+          className="h-16 sm:h-[68px] flex items-center justify-between"
         >
-          {/* Brand */}
-          <Link to="/" className={`flex items-center gap-3 group rounded-lg ${focusRing}`}>
-            <div className="w-8 h-8 rounded-lg bg-[#17221A] border border-white/15 flex items-center justify-center transition-colors group-hover:border-[#91B39A]/60">
-              <svg
-                className="w-[18px] h-[18px] text-[#C4A77D]"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <polygon points="12 2 19 21 12 17 5 21 12 2" fill="rgba(196, 167, 125, 0.20)" />
-                <circle cx="12" cy="11" r="1.5" fill="#91B39A" stroke="none" />
-              </svg>
-            </div>
-            <span className="font-display font-semibold text-lg text-[#F1F3ED] tracking-tight">
+          {/* Brand Wordmark */}
+          <Link to="/" className={`flex items-center gap-2.5 group rounded-md ${focusRing}`}>
+            <svg
+              className="w-5 h-5 text-[#C4A77D] transition-transform duration-300 group-hover:scale-105"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <polygon points="12 2 19 21 12 17 5 21 12 2" fill="rgba(196, 167, 125, 0.16)" />
+              <circle cx="12" cy="11" r="1.4" fill="#91B39A" stroke="none" />
+            </svg>
+            <span className="font-display font-semibold text-[18px] text-[#F1F3ED] tracking-[-0.02em]">
               Travel<span className="text-[#C4A77D]">IQ</span>
             </span>
           </Link>
 
-          {/* Primary links */}
-          <div className="hidden md:flex items-center gap-7">
+          {/* Primary Navigation Links */}
+          <div className="hidden md:flex items-center gap-8">
             {navLinks.map((link) => {
               const active = isActive(link);
               return (
@@ -137,55 +137,48 @@ export default function Navbar() {
                   key={link.name}
                   to={toPath(link)}
                   aria-current={active ? 'page' : undefined}
-                  className={`text-sm font-medium transition-colors relative py-1 rounded ${focusRing} ${active ? 'text-[#F1F3ED] font-semibold' : 'text-[#D4DDD6] hover:text-white'
-                    }`}
+                  className={`text-[13.5px] tracking-[0.01em] transition-colors relative py-1.5 rounded ${focusRing} ${
+                    active
+                      ? 'text-white font-semibold'
+                      : 'text-[#D4DDD6]/90 hover:text-white font-medium'
+                  }`}
                 >
                   {link.name}
                   {active && (
-                    <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#C4A77D] rounded-full" />
+                    <span className="absolute -bottom-0.5 left-0 right-0 h-[1.5px] bg-[#C4A77D]" />
                   )}
                 </Link>
               );
             })}
-
-            <Link
-              to="/ai-assistant"
-              aria-current={aiActive ? 'page' : undefined}
-              className={`inline-flex items-center gap-1.5 text-xs transition-colors py-1 pl-3 border-l border-white/10 ${focusRing} ${aiActive ? 'text-[#C4A77D]' : 'text-[#8F9E93] hover:text-[#C4A77D]'
-                }`}
-              title="TravelIQ AI Travel Assistant"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[#C4A77D]" />
-              <span>AI Assistant</span>
-            </Link>
           </div>
 
-          {/* Auth */}
-          <div className="hidden md:flex items-center gap-3">
+          {/* Auth Actions */}
+          <div className="hidden md:flex items-center gap-4">
             {isAuthenticated && user ? (
               <div className="relative" ref={userMenuRef}>
                 <button
                   ref={userButtonRef}
                   type="button"
                   onClick={() => setUserMenuOpen((v) => !v)}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#17221A] hover:bg-[#1D2A21] border border-white/10 hover:border-white/20 transition-all text-xs font-medium cursor-pointer ${focusRing}`}
+                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 transition-colors text-xs font-medium cursor-pointer ${focusRing}`}
                   aria-expanded={userMenuOpen}
                   aria-haspopup="menu"
                 >
                   <Avatar />
-                  <span className="text-[#F1F3ED] max-w-[180px] truncate text-left font-sans">
+                  <span className="text-[#F1F3ED] max-w-[160px] truncate text-left font-sans">
                     {user.name || user.email}
                   </span>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 text-[#8F9E93] shrink-0 transition-transform ${userMenuOpen ? 'rotate-180' : ''
-                      }`}
+                    className={`w-3.5 h-3.5 text-[#8F9E93] shrink-0 transition-transform ${
+                      userMenuOpen ? 'rotate-180' : ''
+                    }`}
                   />
                 </button>
 
                 {userMenuOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 mt-2 w-64 rounded-2xl bg-[#17221A] border border-white/[0.12] p-2 shadow-2xl z-50 animate-in fade-in duration-150"
+                    className="absolute right-0 mt-2 w-64 rounded-xl bg-[#111A14] border border-white/12 p-2 shadow-2xl z-50 animate-in fade-in duration-150"
                   >
                     <div className="px-3 py-2.5 border-b border-white/10 mb-1">
                       <p className="text-xs font-semibold text-white truncate">{user.name || 'Account'}</p>
@@ -200,7 +193,7 @@ export default function Navbar() {
                       role="menuitem"
                       to="/profile"
                       onClick={() => setUserMenuOpen(false)}
-                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#D4DDD6] hover:text-white hover:bg-white/5 transition-colors ${focusRing}`}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-[#D4DDD6] hover:text-white hover:bg-white/5 transition-colors ${focusRing}`}
                     >
                       <UserIcon className="w-4 h-4 text-[#C4A77D]" />
                       <span>Account Profile</span>
@@ -209,7 +202,7 @@ export default function Navbar() {
                       role="menuitem"
                       to="/plan"
                       onClick={() => setUserMenuOpen(false)}
-                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#D4DDD6] hover:text-white hover:bg-white/5 transition-colors ${focusRing}`}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-[#D4DDD6] hover:text-white hover:bg-white/5 transition-colors ${focusRing}`}
                     >
                       <Compass className="w-4 h-4 text-[#91B39A]" />
                       <span>My Itineraries</span>
@@ -221,7 +214,7 @@ export default function Navbar() {
                         setUserMenuOpen(false);
                         logout();
                       }}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors mt-1 cursor-pointer ${focusRing}`}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors mt-1 cursor-pointer ${focusRing}`}
                     >
                       <LogOut className="w-4 h-4" />
                       <span>Log Out</span>
@@ -230,19 +223,18 @@ export default function Navbar() {
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-3">
                 <Link
                   to="/login"
-                  className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium text-[#D4DDD6] hover:text-white transition-colors ${focusRing}`}
+                  className={`px-3 py-1.5 text-[13.5px] font-medium text-[#D4DDD6] hover:text-white transition-colors rounded ${focusRing}`}
                 >
-                  Log In
+                  Sign in
                 </Link>
                 <Link
                   to="/login?mode=register"
-                  className="btn-forest inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm shadow-sm"
+                  className={`px-4 py-2 rounded-lg bg-[#F1F3ED] hover:bg-white text-[#0B100D] text-[13.5px] font-semibold transition-colors shadow-sm ${focusRing}`}
                 >
-                  <span>Get Started</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  Create account
                 </Link>
               </div>
             )}
@@ -253,7 +245,7 @@ export default function Navbar() {
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className={`p-2 rounded-xl bg-white/5 border border-white/10 text-white ${focusRing}`}
+              className={`p-2 rounded-lg bg-white/10 border border-white/15 text-white ${focusRing}`}
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-nav-drawer"
@@ -272,18 +264,18 @@ export default function Navbar() {
             aria-label="Close navigation menu"
             tabIndex={-1}
             onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 z-40 bg-black/40 md:hidden cursor-default"
+            className="fixed inset-0 z-40 bg-black/50 md:hidden cursor-default"
           />
           <div
             id="mobile-nav-drawer"
-            className="fixed inset-x-4 top-20 z-50 max-h-[calc(100vh-6rem)] overflow-y-auto bg-[#17221A] border border-white/[0.12] rounded-2xl p-5 shadow-2xl md:hidden animate-in fade-in duration-200"
+            className="fixed inset-x-4 top-20 z-50 max-h-[calc(100vh-6rem)] overflow-y-auto bg-[#111A14] border border-white/12 rounded-xl p-5 shadow-2xl md:hidden animate-in fade-in duration-200"
           >
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-1.5">
               {isAuthenticated && user && (
                 <Link
                   to="/profile"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="p-3 rounded-xl bg-[#1D2A21] border border-white/10 mb-2 flex items-center justify-between"
+                  className="p-3 rounded-lg bg-[#17221A] border border-white/10 mb-2 flex items-center justify-between"
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-white truncate">{user.name || 'Account'}</p>
@@ -301,23 +293,15 @@ export default function Navbar() {
                     to={toPath(link)}
                     onClick={() => setMobileMenuOpen(false)}
                     aria-current={active ? 'page' : undefined}
-                    className={`flex items-center justify-between p-3 rounded-xl text-sm font-medium transition-colors hover:bg-white/5 ${active ? 'text-white bg-white/5' : 'text-[#D4DDD6] hover:text-white'
-                      }`}
+                    className={`flex items-center justify-between p-3 rounded-lg text-sm font-medium transition-colors hover:bg-white/5 ${
+                      active ? 'text-white bg-white/5' : 'text-[#D4DDD6] hover:text-white'
+                    }`}
                   >
                     <span>{link.name}</span>
                     <ArrowUpRight className={`w-4 h-4 ${active ? 'text-[#C4A77D]' : 'text-[#8F9E93]'}`} />
                   </Link>
                 );
               })}
-
-              <Link
-                to="/ai-assistant"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-2 p-3 rounded-xl text-sm font-medium text-[#91B39A] hover:bg-white/5 transition-colors"
-              >
-                <Sparkles className="w-4 h-4 text-[#C4A77D]" />
-                <span>AI Assistant</span>
-              </Link>
 
               <div className="h-px bg-white/10 my-2" />
 
@@ -328,7 +312,7 @@ export default function Navbar() {
                     setMobileMenuOpen(false);
                     logout();
                   }}
-                  className="w-full text-center py-2.5 rounded-xl text-xs font-medium text-rose-400 bg-rose-500/10 border border-rose-500/20"
+                  className="w-full text-center py-2.5 rounded-lg text-xs font-medium text-rose-400 bg-rose-500/10 border border-rose-500/20"
                 >
                   Log Out
                 </button>
@@ -339,15 +323,14 @@ export default function Navbar() {
                     onClick={() => setMobileMenuOpen(false)}
                     className="btn-ghost-dark text-center py-2.5 text-xs font-medium"
                   >
-                    Log In
+                    Sign in
                   </Link>
                   <Link
                     to="/login?mode=register"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="btn-forest text-center py-2.5 text-xs font-medium flex items-center justify-center gap-2"
+                    className="py-2.5 rounded-lg bg-[#F1F3ED] text-[#0B100D] text-center text-xs font-semibold"
                   >
-                    <span>Get Started</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    Create account
                   </Link>
                 </div>
               )}

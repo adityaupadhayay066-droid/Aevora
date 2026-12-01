@@ -14,10 +14,10 @@ export default function Footer() {
       { name: 'Ro-Pax Ferries', path: '/explore' },
     ],
     destinations: [
-      { name: 'Himalayan Passes', path: '/destinations' },
-      { name: 'Yosemite Valleys', path: '/destinations' },
-      { name: 'Kerala Backwaters', path: '/destinations' },
-      { name: 'Kyoto Trails', path: '/destinations' },
+      { name: 'Kashmir Valley', path: '/destinations/kashmir' },
+      { name: 'Ladakh Plateau', path: '/destinations/ladakh' },
+      { name: 'Kerala Backwaters', path: '/destinations/kerala-backwaters' },
+      { name: 'Shimla Ridge', path: '/destinations/shimla-ridge' },
     ],
     company: [
       { name: 'About TravelIQ', path: '/about' },
@@ -33,7 +33,7 @@ export default function Footer() {
   };
 
   return (
-    <footer className="bg-[#0B100D] border-t border-white/8 pt-16 pb-12 text-[#A6B1A7] text-sm">
+    <footer className="relative z-10 bg-[#0B100D] border-t border-white/8 pt-16 pb-12 text-[#A6B1A7] text-sm">
       <Container>
         {/* Main 4-Column Footer */}
         <div className="grid grid-cols-2 md:grid-cols-12 gap-8 lg:gap-12 mb-16">

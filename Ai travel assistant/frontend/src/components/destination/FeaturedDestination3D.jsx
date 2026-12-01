@@ -5,91 +5,61 @@ import * as THREE from 'three';
 import { MapPin, Compass, ArrowRight, Bookmark, Check, Sparkles, Layers } from 'lucide-react';
 
 /**
- * 3D Granite Cliff Monolith
- * Procedurally sculpted mountain geometry evoking El Capitan & Half Dome
+ * Soft Ambient Mist & Sunbeam Particles (No hard plane edges)
  */
-function YosemiteGraniteCliff() {
-  const meshRef = useRef();
+function ValleyAtmosphereParticles({ count = 140 }) {
+  const pointsRef = useRef();
 
-  const { geometry } = useMemo(() => {
-    const geom = new THREE.PlaneGeometry(120, 70, 70, 45);
-    geom.rotateX(-Math.PI / 2.35);
-
-    const pos = geom.attributes.position;
-    const colors = [];
-    const color = new THREE.Color();
-
-    const cShadow = new THREE.Color('#0A140F');
-    const cPineSlope = new THREE.Color('#142219');
-    const cGranite = new THREE.Color('#3E4F43');
-    const cSunlitRim = new THREE.Color('#C4A77D');
-
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const y = pos.getY(i);
-
-      // Craggy granite monolith contours
-      const h1 = Math.sin(x * 0.05) * Math.cos(y * 0.06) * 11.0;
-      const h2 = Math.sin(x * 0.11 + 1.2) * Math.sin(y * 0.13) * 5.5;
-      const h3 = Math.cos(x * 0.22) * 2.2;
-      const mountain = Math.max(0, h1 + h2 + h3);
-
-      const valleyU = Math.min(1, Math.pow(Math.abs(x) * 0.04, 1.3));
-      const elevation = mountain * (0.35 + valleyU * 0.65);
-      pos.setZ(i, elevation);
-
-      const norm = Math.min(1, Math.max(0, elevation / 16));
-      if (norm < 0.25) {
-        color.lerpColors(cShadow, cPineSlope, norm / 0.25);
-      } else if (norm < 0.65) {
-        color.lerpColors(cPineSlope, cGranite, (norm - 0.25) / 0.4);
-      } else {
-        color.lerpColors(cGranite, cSunlitRim, (norm - 0.65) / 0.35);
-      }
-      colors.push(color.r, color.g, color.b);
+  const { positions, texture } = useMemo(() => {
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 32;
+      pos[i * 3 + 1] = (Math.random() - 0.5) * 14;
+      pos[i * 3 + 2] = -4 - Math.random() * 14;
     }
 
-    geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    geom.computeVertexNormals();
-    return { geometry: geom };
-  }, []);
+    // Soft radial falloff sprite so particles never appear square
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(241, 243, 237, 0.9)');
+    grad.addColorStop(0.4, 'rgba(196, 167, 125, 0.35)');
+    grad.addColorStop(1, 'rgba(196, 167, 125, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
 
-  return (
-    <mesh ref={meshRef} geometry={geometry} position={[0, -5, -22]}>
-      <meshStandardMaterial
-        vertexColors
-        roughness={0.88}
-        metalness={0.12}
-        flatShading={false}
-      />
-    </mesh>
-  );
-}
-
-/**
- * Atmospheric Valley Mist Layer
- */
-function ValleyMist() {
-  const fogRef = useRef();
+    const tex = new THREE.CanvasTexture(canvas);
+    return { positions: pos, texture: tex };
+  }, [count]);
 
   useFrame((state) => {
-    if (!fogRef.current) return;
+    if (!pointsRef.current) return;
     const t = state.clock.elapsedTime;
-    fogRef.current.position.x = Math.sin(t * 0.08) * 3;
-    fogRef.current.material.opacity = 0.18 + Math.sin(t * 0.2) * 0.04;
+    pointsRef.current.rotation.y = Math.sin(t * 0.05) * 0.06;
+    pointsRef.current.position.y = Math.sin(t * 0.15) * 0.35;
   });
 
   return (
-    <mesh ref={fogRef} position={[0, -2, -16]}>
-      <planeGeometry args={[110, 24]} />
-      <meshBasicMaterial
-        color="#91B39A"
+    <points ref={pointsRef}>
+      <bufferGeometry>
+        <bufferAttribute
+          attach="attributes-position"
+          count={count}
+          array={positions}
+          itemSize={3}
+        />
+      </bufferGeometry>
+      <pointsMaterial
+        map={texture}
+        size={0.45}
         transparent
-        opacity={0.18}
+        opacity={0.55}
         depthWrite={false}
         blending={THREE.AdditiveBlending}
       />
-    </mesh>
+    </points>
   );
 }
 
@@ -110,8 +80,9 @@ function ParallaxCamera({ mouse }) {
   return null;
 }
 
-export default function FeaturedDestination3D({ destination, onSelect }) {
+export default function FeaturedDestination3D({ destination, onSelect, onExplore }) {
   const mouse = useRef({ x: 0, y: 0 });
+  const bgRef = useRef(null);
   const [isSaved, setIsSaved] = useState(false);
   const [saveToast, setSaveToast] = useState(false);
   const [webGlSupported, setWebGlSupported] = useState(true);
@@ -128,13 +99,22 @@ export default function FeaturedDestination3D({ destination, onSelect }) {
 
   const handlePointerMove = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    mouse.current.x = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-    mouse.current.y = -((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+    const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    mouse.current.x = nx;
+    mouse.current.y = -ny;
+
+    if (bgRef.current) {
+      bgRef.current.style.transform = `scale(1.06) translate3d(${(nx * 14).toFixed(1)}px, ${(ny * 10).toFixed(1)}px, 0)`;
+    }
   };
 
   const handlePointerLeave = () => {
     mouse.current.x = 0;
     mouse.current.y = 0;
+    if (bgRef.current) {
+      bgRef.current.style.transform = 'scale(1.03) translate3d(0px, 0px, 0)';
+    }
   };
 
   const toggleSave = (e) => {
@@ -144,22 +124,29 @@ export default function FeaturedDestination3D({ destination, onSelect }) {
     setTimeout(() => setSaveToast(false), 2400);
   };
 
+  const handleAction = () => {
+    if (onSelect) onSelect(destination);
+    if (onExplore) onExplore(destination);
+  };
+
   return (
     <div
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       className="group relative w-full rounded-3xl overflow-hidden border border-white/15 bg-[#111A14] min-h-[540px] lg:min-h-[640px] flex flex-col justify-between shadow-[0_24px_64px_rgba(0,0,0,0.65)] select-none transition-all duration-500"
     >
-      {/* 1. Underlying High-Res Scenic Mountain Photographic Depth */}
+      {/* 1. Underlying High-Res Scenic Photographic Depth with Cursor Parallax */}
       <div
-        className="absolute inset-0 bg-cover bg-center transition-transform duration-1000 ease-out group-hover:scale-105"
+        ref={bgRef}
+        className="absolute inset-0 bg-cover bg-center transition-transform duration-500 ease-out will-change-transform"
         style={{
           backgroundImage: `url('${destination.image}')`,
+          transform: 'scale(1.03) translate3d(0px, 0px, 0)',
           filter: 'brightness(0.92) contrast(1.04) saturate(1.05)',
         }}
       />
 
-      {/* 2. Interactive 3D WebGL Canvas Layer (Cliff Monolith, Lighting, Valley Mist, Mouse Parallax) */}
+      {/* 2. Interactive 3D WebGL Particle Atmosphere Layer (No sharp horizontal plane seams) */}
       {webGlSupported && (
         <div className="absolute inset-0 pointer-events-none opacity-85">
           <Canvas
@@ -167,21 +154,17 @@ export default function FeaturedDestination3D({ destination, onSelect }) {
             dpr={[1, 1.5]}
             gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
           >
-            <ambientLight intensity={0.65} color="#E8F2EC" />
-            <directionalLight position={[20, 22, 14]} intensity={2.4} color="#FFF1D6" />
-            <directionalLight position={[-18, 12, -6]} intensity={0.8} color="#9FC4B0" />
             <ParallaxCamera mouse={mouse} />
             <Suspense fallback={null}>
-              <YosemiteGraniteCliff />
-              <ValleyMist />
+              <ValleyAtmosphereParticles />
             </Suspense>
           </Canvas>
         </div>
       )}
 
-      {/* 3. Refined Multi-Layer Glass & Vignette Gradients */}
-      <div className="absolute inset-0 bg-gradient-to-t from-[#0B100D] via-[#0B100D]/40 to-black/35 pointer-events-none" />
-      <div className="absolute inset-0 bg-gradient-to-r from-[#0B100D]/85 via-transparent to-transparent pointer-events-none max-w-2xl" />
+      {/* 3. Seamless Multi-Layer Gradient Scrims (Full Width, Zero Cut Edges) */}
+      <div className="absolute inset-0 bg-gradient-to-t from-[#0B100D] via-[#0B100D]/45 to-black/30 pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-r from-[#0B100D]/80 via-[#0B100D]/25 to-transparent pointer-events-none" />
 
       {/* 4. Top Badges & Actions */}
       <div className="relative z-10 p-6 sm:p-10 flex items-center justify-between">
@@ -249,10 +232,10 @@ export default function FeaturedDestination3D({ destination, onSelect }) {
         <div className="mt-8 flex items-center gap-4">
           <Link
             to={destination.slug}
-            onClick={() => onSelect && onSelect(destination)}
+            onClick={handleAction}
             className="btn-forest px-6 py-3 text-xs sm:text-sm font-semibold rounded-xl inline-flex items-center gap-2 shadow-[0_8px_24px_rgba(49,91,64,0.45)] hover:shadow-[0_12px_32px_rgba(49,91,64,0.6)] transition-all cursor-pointer group"
           >
-            <span>Explore Yosemite Valley</span>
+            <span>Explore {destination.name}</span>
             <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
           </Link>
           <span className="text-xs text-[#8F9E93] hidden sm:inline">

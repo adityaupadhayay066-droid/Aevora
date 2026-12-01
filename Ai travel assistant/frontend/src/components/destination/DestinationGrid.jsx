@@ -23,28 +23,28 @@ export default function DestinationGrid({ destinations, onSelectDestination }) {
           className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-6"
         >
           {destinations.map((dest, idx) => {
-            // Asymmetric editorial column spanning & card heights
-            let colSpan = 'lg:col-span-4';
+            // Balanced 12-column asymmetric editorial layout with zero orphan gaps
+            const isSingleOrLastOdd =
+              destinations.length % 2 === 1 && idx === destinations.length - 1;
+            let colSpan = 'lg:col-span-6';
             let heightClass = 'min-h-[380px]';
 
-            if (idx === 0) {
-              // Card 1: Large featured anchor card (spans 7 cols on desktop)
+            if (isSingleOrLastOdd) {
+              colSpan = 'md:col-span-2 lg:col-span-12';
+              heightClass = 'min-h-[400px]';
+            } else if (idx === 0) {
               colSpan = 'lg:col-span-7';
-              heightClass = 'min-h-[440px] lg:min-h-[480px]';
+              heightClass = 'min-h-[420px] lg:min-h-[460px]';
             } else if (idx === 1) {
-              // Card 2: Medium card (spans 5 cols on desktop)
               colSpan = 'lg:col-span-5';
-              heightClass = 'min-h-[440px] lg:min-h-[480px]';
+              heightClass = 'min-h-[420px] lg:min-h-[460px]';
             } else if (idx === 2) {
-              // Card 3: Medium card (spans 5 cols on desktop)
               colSpan = 'lg:col-span-5';
               heightClass = 'min-h-[400px]';
             } else if (idx === 3) {
-              // Card 4: Balanced card (spans 7 cols on desktop)
               colSpan = 'lg:col-span-7';
               heightClass = 'min-h-[400px]';
             } else {
-              // Cards 5 & 6: 6-column balance
               colSpan = 'lg:col-span-6';
               heightClass = 'min-h-[380px]';
             }

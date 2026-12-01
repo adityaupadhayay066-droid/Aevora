@@ -217,3 +217,31 @@
   color: #FFFFFF;
   transform: translateY(-1px);
 }
+
+/* Compositor-only ambient Ken Burns drift for background imagery */
+@keyframes bgAmbientDrift {
+  0% {
+    transform: scale(1.0) translate3d(0px, 0px, 0px);
+  }
+  50% {
+    transform: scale(1.055) translate3d(0px, -10px, 0px);
+  }
+  100% {
+    transform: scale(1.025) translate3d(8px, 6px, 0px);
+  }
+}
+
+.bg-ambient-drift {
+  transform: scale(1.0) translate3d(0px, 0px, 0px);
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bg-ambient-drift {
+    animation: bgAmbientDrift 24s ease-in-out infinite alternate;
+  }
+
+  .bg-ambient-drift[data-paused="true"] {
+    animation-play-state: paused;
+  }
+}
