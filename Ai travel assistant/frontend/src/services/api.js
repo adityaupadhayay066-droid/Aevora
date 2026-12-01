@@ -47,7 +47,7 @@ export const authApi = {
 };
 
 export const travelApi = {
-  // Search verified multimodal travel routes
+  // Search verified multimodal travel routes (Trains, Flights, Buses, Ferries, Combined)
   searchRoutes: async ({ source, destination, departureDate, transportMode = 'all', passengers = 1 }) => {
     return api.post('/travel/routes/search', {
       source,
@@ -56,6 +56,28 @@ export const travelApi = {
       transportMode,
       passengers,
     });
+  },
+
+  // Station directory autocomplete / info lookup
+  searchStations: async (query) => {
+    return api.get('/travel/stations/search', { params: { q: query } });
+  },
+
+  // Train number / name lookup
+  searchTrains: async (query) => {
+    return api.get('/travel/trains/search', { params: { q: query } });
+  },
+
+  // Live train running status & timeline
+  getLiveTrainStatus: async (trainNumber, { journeyDate, selectedDay } = {}) => {
+    return api.get(`/travel/trains/live-status/${encodeURIComponent(trainNumber)}`, {
+      params: { journeyDate, selectedDay },
+    });
+  },
+
+  // Route optimization engine
+  optimizeRoute: async (payload) => {
+    return api.post('/travel/optimize', payload);
   },
 
   // Fetch curated multi-modal corridors for Route Explorer
@@ -67,6 +89,33 @@ export const travelApi = {
   checkHealth: async () => {
     return api.get('/health');
   },
+};
+
+export const aiApi = {
+  predictDelay: async (payload) => api.post('/ai/predict-delay', payload),
+  predictFare: async (payload) => api.post('/ai/predict-fare', payload),
+  predictCrowd: async (payload) => api.post('/ai/predict-crowd', payload),
+  predictOccupancy: async (payload) => api.post('/ai/predict-occupancy', payload),
+  recommendRoute: async (payload) => api.post('/ai/recommend-route', payload),
+};
+
+export const bookingApi = {
+  getBookings: async ({ page = 1, limit = 20 } = {}) =>
+    api.get('/profile/bookings', { params: { page, limit } }),
+
+  createBooking: async (payload, idempotencyKey) =>
+    api.post('/profile/bookings', payload, {
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    }),
+
+  cancelBooking: async (bookingId) =>
+    api.put(`/profile/bookings/${encodeURIComponent(bookingId)}/cancel`),
+
+  createPaymentOrder: async (bookingId) =>
+    api.post('/payment/order', { booking_id: bookingId }),
+
+  getPaymentStatus: async (bookingId) =>
+    api.get(`/payment/status/${encodeURIComponent(bookingId)}`),
 };
 
 export default api;

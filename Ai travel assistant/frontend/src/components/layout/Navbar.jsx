@@ -11,6 +11,7 @@ const navLinks = [
   { name: 'Explore', path: '/explore' },
   { name: 'Destinations', path: '/destinations' },
   { name: 'Route Map', path: '/explore', search: '?view=map' },
+  { name: 'AI Studio', path: '/ai-studio' },
   { name: 'Concierge', path: '/ai-assistant' },
   { name: 'About', path: '/about' },
 ];

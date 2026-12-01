@@ -1,12 +1,15 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
-  Train, Bus, Plane, Ship, Calendar, MapPin, 
+  Train, Bus, Plane, Ship, Calendar, 
   ArrowRightLeft, Search, Users, AlertCircle, CheckCircle2,
-  Clock, ShieldCheck, ChevronDown, Plus, Minus, ArrowRight 
+  Clock, ShieldCheck, ChevronDown, Plus, Minus, Globe2 
 } from 'lucide-react';
 import { travelApi } from '../../services/api';
+import StationAutocompleteInput from '../search/StationAutocompleteInput';
 
 export default function JourneySearch({ initialSource = '', initialDestination = '' }) {
+  const navigate = useNavigate();
   const [selectedTransport, setSelectedTransport] = useState('Train');
   const [source, setSource] = useState(initialSource || '');
   const [destination, setDestination] = useState(initialDestination || '');
@@ -132,20 +135,14 @@ export default function JourneySearch({ initialSource = '', initialDestination =
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.25fr)_40px_minmax(0,1.25fr)_minmax(155px,1fr)_minmax(152px,0.9fr)_auto] gap-3 items-end">
             {/* 1. Origin Input */}
             <div className="sm:col-span-2 lg:col-span-1 min-w-0 relative">
-              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#91B39A] mb-1.5 ml-1">
-                From
-              </label>
-              <div className="relative">
-                <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#C4A77D] pointer-events-none" />
-                <input
-                  type="text"
-                  value={source}
-                  onChange={(e) => setSource(e.target.value)}
-                  placeholder="e.g. New Delhi (NDLS)"
-                  className="glass-input w-full h-12 pl-10 pr-3.5 rounded-xl text-sm font-medium"
-                  required
-                />
-              </div>
+              <StationAutocompleteInput
+                label="From"
+                value={source}
+                onChange={setSource}
+                placeholder="e.g. New Delhi (NDLS)"
+                iconColor="#C4A77D"
+                required
+              />
             </div>
 
             {/* 2. Swap Button */}
@@ -162,20 +159,14 @@ export default function JourneySearch({ initialSource = '', initialDestination =
 
             {/* 3. Destination Input */}
             <div className="sm:col-span-2 lg:col-span-1 min-w-0 relative">
-              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#91B39A] mb-1.5 ml-1">
-                To
-              </label>
-              <div className="relative">
-                <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#91B39A] pointer-events-none" />
-                <input
-                  type="text"
-                  value={destination}
-                  onChange={(e) => setDestination(e.target.value)}
-                  placeholder="e.g. Bhubaneswar (BBS)"
-                  className="glass-input w-full h-12 pl-10 pr-3.5 rounded-xl text-sm font-medium"
-                  required
-                />
-              </div>
+              <StationAutocompleteInput
+                label="To"
+                value={destination}
+                onChange={setDestination}
+                placeholder="e.g. Bhubaneswar (BBS)"
+                iconColor="#91B39A"
+                required
+              />
             </div>
 
             {/* 4. Departure Date */}
@@ -279,14 +270,45 @@ export default function JourneySearch({ initialSource = '', initialDestination =
 
         {/* Live Search Status Feedback */}
         {searchStatus && (
-          <div className="mt-4 p-3.5 rounded-xl bg-[#17221A] border border-[#91B39A]/30 text-[#F1F3ED] text-xs flex items-center justify-between gap-3 animate-in fade-in">
+          <div className="mt-4 p-3.5 rounded-xl bg-[#17221A] border border-[#91B39A]/30 text-[#F1F3ED] text-xs flex flex-wrap items-center justify-between gap-3 animate-in fade-in">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-[#91B39A] shrink-0" />
               <span>{searchStatus.message}</span>
             </div>
-            <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-white/10 text-[#C4A77D]">
-              Verified
-            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const params = new URLSearchParams({
+                    from: source,
+                    to: destination,
+                    date,
+                    mode: selectedTransport === 'Train' ? 'rail' : selectedTransport === 'Flight' ? 'air' : selectedTransport === 'Bus' ? 'road' : 'transit',
+                    passengers: String(travellers),
+                  });
+                  navigate(`/plan?${params.toString()}`);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-[#315B40] hover:bg-[#3b6d4d] text-[#F1F3ED] font-semibold transition-colors cursor-pointer"
+              >
+                Compare, Predict & Book
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const params = new URLSearchParams({
+                    from: source,
+                    to: destination,
+                    date,
+                    passengers: String(travellers),
+                  });
+                  navigate(`/explore?${params.toString()}`);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-[#C4A77D]/40 text-[#C4A77D] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <Globe2 className="w-3.5 h-3.5" />
+                <span>3D Globe</span>
+              </button>
+            </div>
           </div>
         )}
 

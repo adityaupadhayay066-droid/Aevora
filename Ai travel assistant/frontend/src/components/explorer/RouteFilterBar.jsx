@@ -2,9 +2,10 @@ import React, { useState, useRef, useEffect } from 'react';
 import gsap from 'gsap';
 import {
   Search, SlidersHorizontal, Train, Plane, Bus, Ship,
-  ChevronDown, ChevronUp, RotateCcw, Compass, MapPin
+  ChevronDown, ChevronUp, RotateCcw, Compass, ArrowUpDown
 } from 'lucide-react';
 import { CAMERA_PRESETS, TRANSPORT_MODES, formatDuration } from '../../data/routeExplorerData';
+import StationAutocompleteInput from '../search/StationAutocompleteInput';
 
 const MODE_ICONS = {
   rail: Train,
@@ -14,7 +15,7 @@ const MODE_ICONS = {
 };
 
 /**
- * Collapsible floating Route Builder, Filter Bar & Route Comparison selector.
+ * Collapsible floating Route Builder, Station Lookup, Filter Bar & Route Comparison selector.
  */
 export default function RouteFilterBar({
   routes,
@@ -25,8 +26,11 @@ export default function RouteFilterBar({
   setDestinationQuery,
   activeModes,
   toggleMode,
+  sortBy,
+  setSortBy,
   isLoading,
   dataSource,
+  searchMessage,
   reducedMotion,
   onSelectRoute,
   onSearch,
@@ -53,7 +57,7 @@ export default function RouteFilterBar({
     <aside
       ref={panelRef}
       aria-label="Route Explorer Filters and Comparison"
-      className="w-full sm:w-[340px] lg:w-[360px] rounded-2xl bg-[#0B100D]/82 backdrop-blur-xl border border-[#C4A77D]/25 shadow-[0_20px_50px_rgba(0,0,0,0.55)] overflow-hidden"
+      className="w-full sm:w-[348px] lg:w-[372px] rounded-2xl bg-[#0B100D]/84 backdrop-blur-xl border border-[#C4A77D]/25 shadow-[0_20px_50px_rgba(0,0,0,0.55)] overflow-hidden"
     >
       {/* Header Bar */}
       <div className="px-4 py-3 flex items-center justify-between border-b border-white/10">
@@ -83,8 +87,8 @@ export default function RouteFilterBar({
       </div>
 
       {!collapsed && (
-        <div className="p-4 space-y-4 max-h-[58vh] lg:max-h-[calc(100vh-16rem)] overflow-y-auto">
-          {/* Origin / Destination Search */}
+        <div className="p-4 space-y-3.5 max-h-[58vh] lg:max-h-[calc(100vh-15.5rem)] overflow-y-auto">
+          {/* Station Autocomplete Origin / Destination Search */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -93,28 +97,20 @@ export default function RouteFilterBar({
             className="space-y-2"
           >
             <div className="grid grid-cols-2 gap-2">
-              <div className="relative">
-                <MapPin className="w-3.5 h-3.5 text-[#91B39A] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={originQuery}
-                  onChange={(e) => setOriginQuery(e.target.value)}
-                  placeholder="Origin city..."
-                  aria-label="Filter by origin city"
-                  className="w-full pl-8 pr-2.5 py-2 rounded-xl bg-[#111A14] border border-white/12 focus:border-[#C4A77D]/60 focus:outline-none text-xs text-[#F1F3ED] placeholder-[#6F8D76]"
-                />
-              </div>
-              <div className="relative">
-                <MapPin className="w-3.5 h-3.5 text-[#C4A77D] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={destinationQuery}
-                  onChange={(e) => setDestinationQuery(e.target.value)}
-                  placeholder="Destination..."
-                  aria-label="Filter by destination city"
-                  className="w-full pl-8 pr-2.5 py-2 rounded-xl bg-[#111A14] border border-white/12 focus:border-[#C4A77D]/60 focus:outline-none text-xs text-[#F1F3ED] placeholder-[#6F8D76]"
-                />
-              </div>
+              <StationAutocompleteInput
+                compact
+                value={originQuery}
+                onChange={setOriginQuery}
+                placeholder="e.g. New Delhi (NDLS)"
+                iconColor="#91B39A"
+              />
+              <StationAutocompleteInput
+                compact
+                value={destinationQuery}
+                onChange={setDestinationQuery}
+                placeholder="e.g. Shimla (SML)"
+                iconColor="#C4A77D"
+              />
             </div>
 
             <div className="flex items-center gap-2">
@@ -124,7 +120,7 @@ export default function RouteFilterBar({
                 className="flex-1 py-2 px-3 rounded-xl bg-[#315B40] hover:bg-[#3b6d4d] disabled:opacity-50 text-[#F1F3ED] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Search className="w-3.5 h-3.5" />
-                <span>{isLoading ? 'Syncing...' : 'Find Corridors'}</span>
+                <span>{isLoading ? 'Syncing...' : 'Search Multi-Modal'}</span>
               </button>
               <button
                 type="button"
@@ -136,11 +132,17 @@ export default function RouteFilterBar({
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
             </div>
+
+            {searchMessage && (
+              <p className="text-[10px] font-mono text-[#91B39A] leading-snug">
+                {searchMessage}
+              </p>
+            )}
           </form>
 
           {/* Transport Mode Filter Chips */}
           <div>
-            <span className="block text-[10px] font-mono uppercase tracking-wider text-[#8F9E93] mb-2">
+            <span className="block text-[10px] font-mono uppercase tracking-wider text-[#8F9E93] mb-1.5">
               Transport Modes
             </span>
             <div className="grid grid-cols-2 gap-1.5">
@@ -169,7 +171,7 @@ export default function RouteFilterBar({
 
           {/* Camera Focus Presets */}
           <div>
-            <span className="block text-[10px] font-mono uppercase tracking-wider text-[#8F9E93] mb-2">
+            <span className="block text-[10px] font-mono uppercase tracking-wider text-[#8F9E93] mb-1.5">
               Globe Camera Presets
             </span>
             <div className="flex flex-wrap gap-1.5">
@@ -187,11 +189,29 @@ export default function RouteFilterBar({
             </div>
           </div>
 
-          {/* Route Comparison Cards */}
+          {/* Sort & Route Comparison Cards */}
           <div>
-            <span className="block text-[10px] font-mono uppercase tracking-wider text-[#8F9E93] mb-2">
-              Corridor Comparison
-            </span>
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[#8F9E93]">
+                Routes & Alternatives
+              </span>
+              {setSortBy && (
+                <div className="flex items-center gap-1 text-[10px] font-mono text-[#C4A77D]">
+                  <ArrowUpDown className="w-3 h-3" />
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                    aria-label="Sort routes"
+                    className="bg-transparent focus:outline-none text-[#C4A77D] cursor-pointer"
+                  >
+                    <option value="recommended" className="bg-[#0B100D]">Recommended</option>
+                    <option value="fastest" className="bg-[#0B100D]">Fastest</option>
+                    <option value="cheapest" className="bg-[#0B100D]">Lowest Fare</option>
+                    <option value="fewest_transfers" className="bg-[#0B100D]">Fewest Transfers</option>
+                  </select>
+                </div>
+              )}
+            </div>
 
             {isLoading ? (
               <div className="space-y-2" aria-busy="true">
@@ -245,7 +265,7 @@ export default function RouteFilterBar({
                         {route.name}
                       </p>
                       <div className="flex items-center justify-between text-[10.5px] text-[#8F9E93]">
-                        <span>{route.legs.length} legs • {route.totalDistanceKm} km</span>
+                        <span>{route.legs.length} leg{route.legs.length > 1 ? 's' : ''} • {route.totalDistanceKm} km</span>
                         <span className="font-mono text-[#D4DDD6]">
                           ₹{route.estimatedCostInr.toLocaleString('en-IN')}
                         </span>
