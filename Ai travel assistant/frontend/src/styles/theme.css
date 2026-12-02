@@ -19,87 +19,64 @@
 }
 
 /* Typography discipline */
-.font-display {
-  font-family: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
-  letter-spacing: -0.025em;
-}
+@layer utilities {
+  .font-display {
+    font-family: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: -0.025em;
+  }
 
-.font-sans {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-}
+  .font-sans {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
 
-.font-editorial {
-  font-family: 'DM Serif Display', Georgia, serif;
+  .font-editorial {
+    font-family: 'DM Serif Display', Georgia, serif;
+  }
+
+  .font-atelier {
+    font-family: 'Cormorant Garamond', Georgia, serif;
+  }
+
+  .font-atelier-sans {
+    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
 }
 
 /* Surface Discipline: Refined dark forest surfaces with subtle borders and no excessive glow */
-.surface-card {
-  background-color: #17221A;
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  border-radius: 1rem; /* rounded-2xl */
-}
+@layer components {
+  .surface-card {
+    background-color: #17221A;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 1rem; /* rounded-2xl */
+  }
 
-.surface-elevated {
-  background-color: #1D2A21;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 1rem;
-}
+  .surface-elevated {
+    background-color: #1D2A21;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 1rem;
+  }
 
-.glass-nav {
-  background: rgba(17, 26, 20, 0.88);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.10);
-}
+  .glass-nav {
+    background: rgba(17, 26, 20, 0.88);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+  }
 
-.glass-input {
-  background: #111A14;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #F1F3ED;
-  border-radius: 0.75rem; /* rounded-xl */
-  font-family: 'Inter', sans-serif;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
-}
+  .btn-ghost-dark {
+    background-color: rgba(255, 255, 255, 0.05);
+    color: #F1F3ED;
+    font-family: 'Inter', sans-serif;
+    font-weight: 500;
+    border-radius: 0.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    transition: all 0.2s ease;
+  }
 
-.glass-input:focus {
-  outline: none;
-  border-color: #C4A77D;
-  background-color: #17221A;
-}
-
-.glass-input::placeholder {
-  color: #6F8D76;
-}
-
-/* Button variants */
-.btn-forest {
-  background-color: #315B40;
-  color: #F1F3ED;
-  font-family: 'Inter', sans-serif;
-  font-weight: 500;
-  border-radius: 0.75rem; /* rounded-xl */
-  border: 1px solid rgba(145, 179, 154, 0.30);
-  transition: all 0.2s ease;
-}
-
-.btn-forest:hover {
-  background-color: #3b6d4d;
-  border-color: rgba(145, 179, 154, 0.50);
-}
-
-.btn-ghost-dark {
-  background-color: rgba(255, 255, 255, 0.05);
-  color: #F1F3ED;
-  font-family: 'Inter', sans-serif;
-  font-weight: 500;
-  border-radius: 0.75rem;
-  border: 1px solid rgba(255, 255, 255, 0.10);
-  transition: all 0.2s ease;
-}
-
-.btn-ghost-dark:hover {
-  background-color: rgba(255, 255, 255, 0.10);
-  border-color: rgba(255, 255, 255, 0.20);
+  .btn-ghost-dark:hover {
+    background-color: rgba(255, 255, 255, 0.10);
+    border-color: rgba(255, 255, 255, 0.20);
+  }
 }
 
 /* Luminous Translucent Glass Viewport Frame (Yosemite Reference Aesthetic) */
@@ -240,20 +217,9 @@
   .bg-ambient-drift {
     animation: bgAmbientDrift 24s ease-in-out infinite alternate;
   }
-
-  .bg-ambient-drift[data-paused="true"] {
-    animation-play-state: paused;
-  }
 }
 
 /* ─── Aveora Digital Atelier (AI Studio Editorial System) ─── */
-.font-atelier {
-  font-family: 'Cormorant Garamond', Georgia, serif;
-}
-
-.font-atelier-sans {
-  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-}
 
 .atelier-kicker {
   font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
@@ -524,27 +490,4 @@
     0% { --drawer-backdrop: 1; }
     100% { --drawer-backdrop: 0; }
   }
-}
-
-/* ─── Urgent Crimson Emergency SOS Native Modal Dialog ─── */
-dialog.aveora-sos-dialog {
-  margin: auto;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  max-width: min(460px, calc(100vw - 2rem));
-  width: 100%;
-  max-height: calc(100svh - 2rem);
-}
-
-dialog.aveora-sos-dialog:modal {
-  overscroll-behavior: contain;
-}
-
-dialog.aveora-sos-dialog::backdrop {
-  overflow: hidden;
-  overscroll-behavior: contain;
-  background: rgba(10, 4, 5, 0.84);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }

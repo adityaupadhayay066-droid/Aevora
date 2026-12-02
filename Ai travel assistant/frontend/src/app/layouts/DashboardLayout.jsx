@@ -96,7 +96,7 @@ const FLAT_NAV_ITEMS = DASHBOARD_NAV_GROUPS.flatMap((group) =>
  */
 export default function DashboardLayout() {
   const { user, isAdmin, logout } = useAuth();
-  const { openSOS } = useSOS();
+  const { isOpen: isSosOpen, openSOS, toggleSOS } = useSOS();
   const location = useLocation();
   const navigate = useNavigate();
   const reducedMotion = usePrefersReducedMotion();
@@ -606,17 +606,6 @@ export default function DashboardLayout() {
               )}
             </Link>
 
-            {/* Discreet Emergency SOS Quick-Access */}
-            <button
-              type="button"
-              onClick={openSOS}
-              aria-label="Open Emergency SOS Dispatch"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] border border-[#C81E32]/65 bg-[#C81E32]/15 hover:bg-[#C81E32]/30 text-[10px] font-atelier-sans uppercase tracking-[0.2em] text-[#F8F4F0] transition-colors cursor-pointer"
-            >
-              <ShieldAlert className="w-3.5 h-3.5 text-[#DC2626]" />
-              <span className="hidden sm:inline">SOS</span>
-            </button>
-
             {/* User Profile Dropdown */}
             <div className="relative" ref={profileMenuRef}>
               <button
@@ -718,6 +707,19 @@ export default function DashboardLayout() {
                 </div>
               )}
             </div>
+
+            {/* Discreet Emergency SOS Quick-Access */}
+            <button
+              type="button"
+              onClick={(e) => toggleSOS(e.currentTarget)}
+              aria-expanded={isSosOpen}
+              aria-controls="aveora-sos-popover"
+              aria-label="Open Emergency SOS Dispatch"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] border border-[#EF4444]/65 bg-[#DC2626]/20 hover:bg-[#DC2626]/35 text-[10px] font-atelier-sans uppercase tracking-[0.2em] text-[#FFFFFF] transition-colors cursor-pointer"
+            >
+              <ShieldAlert className="w-3.5 h-3.5 text-[#EF4444]" />
+              <span className="hidden sm:inline">SOS</span>
+            </button>
           </div>
         </header>
 

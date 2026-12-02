@@ -30,7 +30,7 @@ export default function Navbar() {
 
   const { isScrolled } = useScrollState(16);
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
-  const { openSOS } = useSOS();
+  const { isOpen: isSosOpen, toggleSOS } = useSOS();
   const location = useLocation();
 
   // Close menus on navigation
@@ -164,16 +164,6 @@ export default function Navbar() {
 
           {/* Auth & SOS Actions */}
           <div className="hidden lg:flex items-center gap-3.5 shrink-0">
-            <button
-              type="button"
-              onClick={openSOS}
-              aria-label="Open Emergency SOS Dispatch"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] border border-[#C81E32]/65 bg-[#C81E32]/15 hover:bg-[#C81E32]/30 text-[10px] font-atelier-sans uppercase tracking-[0.2em] text-[#F8F4F0] transition-colors whitespace-nowrap cursor-pointer ${focusRing}`}
-            >
-              <ShieldAlert className="w-3.5 h-3.5 text-[#DC2626] shrink-0" />
-              <span>SOS</span>
-            </button>
-
             {isAuthenticated && user ? (
               <div className="relative" ref={userMenuRef}>
                 <button
@@ -283,19 +273,22 @@ export default function Navbar() {
                 </Link>
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={(e) => toggleSOS(e.currentTarget)}
+              aria-expanded={isSosOpen}
+              aria-controls="aveora-sos-popover"
+              aria-label="Open Emergency SOS Dispatch"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] border border-[#EF4444]/65 bg-[#DC2626]/20 hover:bg-[#DC2626]/35 text-[10px] font-atelier-sans uppercase tracking-[0.2em] text-[#FFFFFF] transition-colors whitespace-nowrap cursor-pointer ${focusRing}`}
+            >
+              <ShieldAlert className="w-3.5 h-3.5 text-[#EF4444] shrink-0" />
+              <span>SOS</span>
+            </button>
           </div>
 
           {/* Mobile trigger & SOS */}
           <div className="flex lg:hidden items-center gap-2">
-            <button
-              type="button"
-              onClick={openSOS}
-              aria-label="Open Emergency SOS Dispatch"
-              className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-[2px] border border-[#C81E32]/65 bg-[#C81E32]/20 text-[10px] font-atelier-sans uppercase tracking-[0.18em] text-[#F8F4F0] cursor-pointer ${focusRing}`}
-            >
-              <ShieldAlert className="w-3.5 h-3.5 text-[#DC2626]" />
-              <span>SOS</span>
-            </button>
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
@@ -305,6 +298,17 @@ export default function Navbar() {
               aria-controls="mobile-nav-drawer"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+            <button
+              type="button"
+              onClick={(e) => toggleSOS(e.currentTarget)}
+              aria-expanded={isSosOpen}
+              aria-controls="aveora-sos-popover"
+              aria-label="Open Emergency SOS Dispatch"
+              className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-[2px] border border-[#EF4444]/65 bg-[#DC2626]/20 text-[10px] font-atelier-sans uppercase tracking-[0.18em] text-[#FFFFFF] cursor-pointer ${focusRing}`}
+            >
+              <ShieldAlert className="w-3.5 h-3.5 text-[#EF4444]" />
+              <span>SOS</span>
             </button>
           </div>
         </nav>

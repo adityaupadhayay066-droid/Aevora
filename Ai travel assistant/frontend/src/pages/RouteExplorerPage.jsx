@@ -108,7 +108,7 @@ export default function RouteExplorerPage() {
   };
 
   return (
-    <div className="relative min-h-screen lg:h-screen w-full bg-[#080C0A] text-[#F1F3ED] overflow-x-hidden lg:overflow-hidden pt-16 sm:pt-[68px] font-atelier-sans">
+    <div className="relative min-h-screen lg:h-screen w-full bg-[#080C0A] text-[#F1F3ED] overflow-x-clip lg:overflow-hidden pt-16 sm:pt-[68px] font-atelier-sans">
       {/* 3D Luxury Cartography Globe */}
       <div className="relative h-[46vh] min-h-[320px] lg:absolute lg:inset-0 lg:h-full w-full z-0">
         <GlobeCanvas

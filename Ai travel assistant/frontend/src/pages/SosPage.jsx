@@ -6,7 +6,7 @@ import { useSOS } from '../context/SOSContext';
 
 /**
  * Lightweight direct-URL fallback for /sos and /dashboard/sos.
- * Automatically opens the global Emergency SOS Modal over a calm backdrop.
+ * Automatically opens the global Emergency SOS Popover.
  */
 export default function SosPage({ embedded = false }) {
   const { openSOS } = useSOS();
@@ -16,27 +16,27 @@ export default function SosPage({ embedded = false }) {
   }, [openSOS]);
 
   const card = (
-    <div className="max-w-md mx-auto p-7 rounded-[2px] bg-[#140B0D] border border-[#C81E32]/40 text-center space-y-4 font-atelier-sans">
-      <div className="w-11 h-11 mx-auto rounded-[2px] bg-[#C81E32]/20 border border-[#C81E32]/60 flex items-center justify-center">
-        <ShieldAlert className="w-5 h-5 text-[#DC2626]" />
+    <div className="max-w-md mx-auto p-7 rounded-[4px] bg-[#140608] border border-[rgba(239,68,68,0.5)] text-center space-y-4 font-atelier-sans">
+      <div className="w-11 h-11 mx-auto rounded-[4px] bg-[#220A0E] border border-[rgba(239,68,68,0.5)] flex items-center justify-center">
+        <ShieldAlert className="w-5 h-5 text-[#EF4444]" />
       </div>
       <div className="space-y-1.5">
-        <p className="text-[10px] uppercase tracking-[0.22em] text-[#E59A3C] font-semibold">
+        <p className="text-[10px] uppercase tracking-[0.22em] text-[#FDA4AF] font-semibold">
           Priority Safety Protocol
         </p>
-        <h1 className="text-xl font-semibold text-[#F8F4F0]">Emergency SOS Dispatch</h1>
-        <p className="text-xs text-[#C7B5B8] leading-relaxed">
-          Emergency dispatch opens as an instant overlay modal so you never lose your active route
-          or booking context.
+        <h1 className="text-xl font-semibold text-[#FFFFFF]">Emergency SOS Dispatch</h1>
+        <p className="text-xs text-[#D6A5AC] leading-relaxed">
+          Emergency dispatch opens as an instant top-right popover so you never lose your active
+          route or booking context.
         </p>
       </div>
       <div className="flex flex-col gap-2.5 pt-1">
         <button
           type="button"
-          onClick={openSOS}
-          className="w-full h-11 rounded-[2px] bg-[#C81E32] hover:bg-[#DC2626] text-[11px] font-semibold uppercase tracking-[0.2em] text-[#F8F4F0] transition-colors cursor-pointer"
+          onClick={(e) => openSOS(e.currentTarget)}
+          className="w-full h-11 rounded-[3px] bg-[#DC2626] hover:bg-[#EF4444] text-[11px] font-semibold uppercase tracking-[0.2em] text-[#FFFFFF] transition-colors cursor-pointer"
         >
-          Open SOS Dispatch Modal
+          Open SOS Dispatch Popover
         </button>
         <Link
           to={embedded ? '/dashboard' : '/'}

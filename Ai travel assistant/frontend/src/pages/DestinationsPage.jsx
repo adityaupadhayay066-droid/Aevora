@@ -63,7 +63,7 @@ export default function DestinationsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0B100D] text-[#F1F3ED] pt-28 pb-24 overflow-x-hidden selection:bg-[#315B40] selection:text-white">
+    <div className="min-h-screen bg-[#0B100D] text-[#F1F3ED] pt-28 pb-24 overflow-x-clip selection:bg-[#315B40] selection:text-white">
       {/* Background Ambience Layer */}
       <div className="fixed inset-0 pointer-events-none opacity-20 -z-10">
         <div className="absolute -top-40 left-1/4 w-[600px] h-[600px] rounded-full bg-[#1A3323] blur-[140px]" />

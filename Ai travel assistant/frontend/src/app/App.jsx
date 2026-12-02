@@ -62,6 +62,7 @@ export default function App() {
 
   const isStudioRoute = location.pathname.startsWith('/ai-studio');
   const isDashboardRoute = location.pathname.startsWith('/dashboard');
+  const isAdminRoute = location.pathname.startsWith('/admin');
 
   return (
     <AuthProvider>
@@ -76,8 +77,8 @@ export default function App() {
             <Outlet />
           </div>
 
-          {/* Global Luxury Footer (omitted inside full-height AI Studio and Traveler Dashboard workspaces) */}
-          {!isStudioRoute && !isDashboardRoute && <Footer />}
+          {/* Global Luxury Footer (omitted inside full-height AI Studio, Traveler Dashboard, and Admin Command workspaces) */}
+          {!isStudioRoute && !isDashboardRoute && !isAdminRoute && <Footer />}
         </div>
       </SOSProvider>
     </AuthProvider>

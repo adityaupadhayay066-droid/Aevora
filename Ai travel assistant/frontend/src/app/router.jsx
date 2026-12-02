@@ -16,7 +16,9 @@ import AuthLayout from './layouts/AuthLayout';
 import AuthCheckpointPreview from '../components/auth/AuthCheckpointPreview';
 import RequireAuth from '../components/auth/RequireAuth';
 import RequireAdmin from '../components/auth/RequireAdmin';
-import AdminConsolePage from '../pages/admin/AdminConsolePage';
+import AdminLayout from './layouts/AdminLayout';
+import AdminOverviewPage from '../pages/admin/AdminOverviewPage';
+import AdminPhasePreview from '../components/admin/AdminPhasePreview';
 import DashboardLayout from './layouts/DashboardLayout';
 import { CheckpointModulePreview } from '../components/dashboard/DashboardPrimitives';
 
@@ -488,9 +490,148 @@ export const router = createBrowserRouter([
         path: 'admin',
         element: (
           <RequireAdmin>
-            <AdminConsolePage />
+            <AdminLayout />
           </RequireAdmin>
         ),
+        children: [
+          { index: true, element: <AdminOverviewPage /> },
+          {
+            path: 'users',
+            element: (
+              <AdminPhasePreview
+                code="02"
+                category="Operations"
+                title="Members & RBAC Directory"
+                phaseLabel="Phase 2"
+                verifiedEndpoints={[
+                  'GET /api/admin/users',
+                  'GET /api/admin/users/:id',
+                  'PUT /api/admin/users/:id',
+                  'DELETE /api/admin/users/:id',
+                  'POST /api/admin/users/:id/reset-password',
+                  'POST /api/admin/users/bulk',
+                  'GET /api/admin/admins',
+                  'PUT /api/admin/admins/:id/role (super_admin)',
+                ]}
+              />
+            ),
+          },
+          {
+            path: 'bookings',
+            element: (
+              <AdminPhasePreview
+                code="03"
+                category="Operations"
+                title="Bookings & Revenue Ledger"
+                phaseLabel="Phase 2"
+                verifiedEndpoints={[
+                  'GET /api/admin/bookings',
+                  'PUT /api/admin/bookings/:id',
+                  'GET /api/admin/revenue-analytics',
+                  'GET /api/admin/coupons',
+                  'POST /api/admin/coupons',
+                  'DELETE /api/admin/coupons/:id',
+                ]}
+              />
+            ),
+          },
+          {
+            path: 'corridors',
+            element: (
+              <AdminPhasePreview
+                code="04"
+                category="Operations"
+                title="Routes, Stations & Fleet Operations"
+                phaseLabel="Phase 2"
+                verifiedEndpoints={[
+                  'GET /api/admin/trains',
+                  'POST /api/admin/trains',
+                  'POST /api/admin/trains/live-status',
+                  'GET /api/admin/stations',
+                  'POST /api/admin/stations',
+                  'PUT /api/admin/stations/:stationCode',
+                  'GET /api/travel/sources/health',
+                ]}
+                capabilityNote="GET /api/admin/routes-management currently returns a basic status response; corridor/train CRUD uses /api/admin/trains and /api/admin/stations."
+              />
+            ),
+          },
+          {
+            path: 'ai-ops',
+            element: (
+              <AdminPhasePreview
+                code="05"
+                category="Intelligence"
+                title="AI Studio, RAG & ML Model Telemetry"
+                phaseLabel="Phase 3"
+                verifiedEndpoints={[
+                  'GET /api/ai/model-metrics',
+                  'POST /api/admin/ml/retrain',
+                  'GET /api/rag/stats',
+                  'GET /api/rag/documents',
+                  'POST /api/rag/rebuild',
+                  'GET /api/n8n/status',
+                  'POST /api/n8n/test',
+                ]}
+              />
+            ),
+          },
+          {
+            path: 'sos',
+            element: (
+              <AdminPhasePreview
+                code="06"
+                category="Emergency Response"
+                title="Emergency SOS Command Center"
+                phaseLabel="Phase 3"
+                verifiedEndpoints={[
+                  'GET /api/sos/alerts',
+                  'GET /api/admin/security-alerts',
+                  'PUT /api/admin/security-alerts/:id/resolve',
+                ]}
+                capabilityNote="SosAlert records are read-only via GET /api/sos/alerts; SecurityAlert SOS incidents resolve via PUT /api/admin/security-alerts/:id/resolve."
+              />
+            ),
+          },
+          {
+            path: 'security',
+            element: (
+              <AdminPhasePreview
+                code="07"
+                category="Security & Compliance"
+                title="Security, Sessions & Audit Logs"
+                phaseLabel="Phase 3"
+                verifiedEndpoints={[
+                  'GET /api/admin/audit-logs',
+                  'GET /api/admin/sessions',
+                  'DELETE /api/admin/sessions/:sessionId',
+                  'GET /api/admin/login-history',
+                  'GET /api/admin/security-alerts',
+                  'GET /api/security/anti-scraping/stats',
+                  'POST /api/security/anti-scraping/unblock',
+                ]}
+              />
+            ),
+          },
+          {
+            path: 'support',
+            element: (
+              <AdminPhasePreview
+                code="08"
+                category="Concierge Desk"
+                title="Concierge & Support Desk"
+                phaseLabel="Phase 3"
+                verifiedEndpoints={[
+                  'GET /api/admin/tickets',
+                  'PUT /api/admin/tickets/:ticketId',
+                  'GET /api/support/:id',
+                  'POST /api/support/:id/reply',
+                  'GET /api/support/attachment/:identifier',
+                ]}
+              />
+            ),
+          },
+        ],
       },
       {
         path: 'sos',
