@@ -1,9 +1,9 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { authApi } from '../services/api';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import { authApi, registerSessionHandlers } from '../services/api';
 
 const AuthContext = createContext(null);
 
-function extractAuthError(err, fallback) {
+export function extractAuthError(err, fallback) {
   if (!err?.response) {
     return 'Unable to reach Aveora authentication service. Ensure the backend server is online.';
   }
@@ -18,8 +18,46 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [pendingChallenge, setPendingChallenge] = useState(null);
+  const [sessionExpiredRedirect, setSessionExpiredRedirect] = useState(null);
 
-  // Check existing session on mount
+  const userRef = useRef(user);
+  userRef.current = user;
+
+  // Register Axios 401 session-expiry handler for authenticated sessions
+  useEffect(() => {
+    registerSessionHandlers({
+      isSessionActive: () => Boolean(userRef.current),
+      onSessionExpired: () => {
+        const currentPath =
+          typeof window !== 'undefined'
+            ? `${window.location.pathname}${window.location.search}`
+            : '/dashboard';
+        setUser(null);
+        setPendingChallenge(null);
+        if (!currentPath.startsWith('/login') && !currentPath.startsWith('/session-expired')) {
+          setSessionExpiredRedirect(currentPath);
+        }
+      },
+    });
+  }, []);
+
+  // Check existing session on mount via GET /api/auth/me
+  const refreshUser = useCallback(async () => {
+    try {
+      const response = await authApi.getMe();
+      if (response?.data) {
+        setUser(response.data);
+        return response.data;
+      }
+      setUser(null);
+      return null;
+    } catch (_err) {
+      setUser(null);
+      return null;
+    }
+  }, []);
+
   useEffect(() => {
     let isMounted = true;
 
@@ -30,7 +68,6 @@ export function AuthProvider({ children }) {
           setUser(response.data);
         }
       } catch (_err) {
-        // Not authenticated or session expired
         if (isMounted) {
           setUser(null);
         }
@@ -47,17 +84,23 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
-  const login = async (email, password) => {
+  const login = async (email, password, deviceId) => {
     setError(null);
+    setSessionExpiredRedirect(null);
     try {
-      const response = await authApi.login({ email, password });
+      const response = await authApi.login({ email, password, device_id: deviceId });
       const userData = response.data;
 
       if (userData?.two_factor_required) {
+        const challenge = {
+          ...userData,
+          email: userData.email || email,
+        };
+        setPendingChallenge(challenge);
         return {
           success: false,
           twoFactorRequired: true,
-          challenge: userData,
+          challenge,
         };
       }
 
@@ -70,6 +113,7 @@ export function AuthProvider({ children }) {
       if (userData?.token) {
         localStorage.setItem('traveliq_token', userData.token);
       }
+      setPendingChallenge(null);
       setUser(userData);
       return { success: true, user: userData };
     } catch (err) {
@@ -79,14 +123,16 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const verifyTwoFactor = async ({ userId, otpCode, challengeToken, trustDevice = true }) => {
+  const verifyTwoFactor = async ({ userId, otpCode, challengeToken, deviceId, trustDevice = true }) => {
     setError(null);
+    setSessionExpiredRedirect(null);
     try {
-      const response = await authApi.verify2FA({ userId, otpCode, challengeToken, trustDevice });
+      const response = await authApi.verify2FA({ userId, otpCode, challengeToken, deviceId, trustDevice });
       const userData = response.data;
       if (userData?.token) {
         localStorage.setItem('traveliq_token', userData.token);
       }
+      setPendingChallenge(null);
       setUser(userData);
       return { success: true, user: userData };
     } catch (err) {
@@ -98,6 +144,7 @@ export function AuthProvider({ children }) {
 
   const register = async ({ name, email, password, phone }) => {
     setError(null);
+    setSessionExpiredRedirect(null);
     try {
       const response = await authApi.register({
         name,
@@ -109,10 +156,42 @@ export function AuthProvider({ children }) {
       if (userData?.token) {
         localStorage.setItem('traveliq_token', userData.token);
       }
+      setPendingChallenge(null);
       setUser(userData);
       return { success: true, user: userData };
     } catch (err) {
       const message = extractAuthError(err, 'Registration failed. Please try again.');
+      setError(message);
+      return { success: false, error: message };
+    }
+  };
+
+  const getPasskeyChallenge = async (email) => {
+    setError(null);
+    try {
+      const res = await authApi.passkeyLoginChallenge(email);
+      return { success: true, options: res.data };
+    } catch (err) {
+      const message = extractAuthError(err, 'Unable to request passkey challenge from server.');
+      setError(message);
+      return { success: false, error: message };
+    }
+  };
+
+  const completePasskeyLogin = async ({ challengeToken, response, credentialId, deviceId }) => {
+    setError(null);
+    setSessionExpiredRedirect(null);
+    try {
+      const res = await authApi.passkeyLoginVerify({ challengeToken, response, credentialId, deviceId });
+      const userData = res.data;
+      if (userData?.token) {
+        localStorage.setItem('traveliq_token', userData.token);
+      }
+      setPendingChallenge(null);
+      setUser(userData);
+      return { success: true, user: userData };
+    } catch (err) {
+      const message = extractAuthError(err, 'Biometric passkey verification failed.');
       setError(message);
       return { success: false, error: message };
     }
@@ -125,18 +204,28 @@ export function AuthProvider({ children }) {
       // Ignore logout errors and clear local state
     } finally {
       localStorage.removeItem('traveliq_token');
+      setPendingChallenge(null);
       setUser(null);
     }
   };
 
   const value = {
     user,
+    setUser,
     loading,
     error,
     isAuthenticated: Boolean(user),
+    pendingChallenge,
+    setPendingChallenge,
+    clearPendingChallenge: () => setPendingChallenge(null),
+    sessionExpiredRedirect,
+    clearSessionExpiredRedirect: () => setSessionExpiredRedirect(null),
+    refreshUser,
     login,
     verifyTwoFactor,
     register,
+    getPasskeyChallenge,
+    completePasskeyLogin,
     logout,
   };
 

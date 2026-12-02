@@ -1,9 +1,23 @@
 import React, { useEffect } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Lenis from 'lenis';
-import { AuthProvider } from '../context/AuthContext';
+import { AuthProvider, useAuth } from '../context/AuthContext';
 import Navbar from '../components/layout/Navbar';
 import Footer from '../components/layout/Footer';
+
+function SessionExpiryWatcher() {
+  const { sessionExpiredRedirect, clearSessionExpiredRedirect } = useAuth();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!sessionExpiredRedirect) return;
+    const target = sessionExpiredRedirect;
+    clearSessionExpiredRedirect();
+    navigate(`/session-expired?redirect=${encodeURIComponent(target)}`, { replace: true });
+  }, [sessionExpiredRedirect, clearSessionExpiredRedirect, navigate]);
+
+  return null;
+}
 
 export default function App() {
   const location = useLocation();
@@ -46,9 +60,11 @@ export default function App() {
   }, []);
 
   const isStudioRoute = location.pathname.startsWith('/ai-studio');
+  const isDashboardRoute = location.pathname.startsWith('/dashboard');
 
   return (
     <AuthProvider>
+      <SessionExpiryWatcher />
       <div className="min-h-screen flex flex-col bg-[#0B100D] text-[#F1F3ED] font-sans selection:bg-[#315B40] selection:text-[#F1F3ED] overflow-x-clip">
         {/* Single Unified Dark Luxury Glass Topbar */}
         <Navbar />
@@ -58,8 +74,8 @@ export default function App() {
           <Outlet />
         </div>
 
-        {/* Global Luxury Footer (omitted inside full-height AI Studio workspace) */}
-        {!isStudioRoute && <Footer />}
+        {/* Global Luxury Footer (omitted inside full-height AI Studio and Traveler Dashboard workspaces) */}
+        {!isStudioRoute && !isDashboardRoute && <Footer />}
       </div>
     </AuthProvider>
   );

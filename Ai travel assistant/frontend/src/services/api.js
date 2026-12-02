@@ -1,10 +1,18 @@
 import axios from 'axios';
 
 /**
- * Authoritative API client for TravelIQ
+ * Authoritative API client for Aveora
  * Points to the Node.js Express 5 backend server.
  */
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+export const BACKEND_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, '');
+
+export function resolveMediaUrl(path) {
+  if (!path || typeof path !== 'string') return null;
+  if (/^(https?:|data:|blob:)/i.test(path)) return path;
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return `${BACKEND_ORIGIN}${normalized}`;
+}
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
@@ -24,76 +32,125 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Session expiry callback registered by AuthProvider
+let sessionExpiredHandler = null;
+let sessionActiveChecker = () => false;
+let refreshPromise = null;
+
+export function registerSessionHandlers({ onSessionExpired, isSessionActive }) {
+  sessionExpiredHandler = onSessionExpired || null;
+  sessionActiveChecker = isSessionActive || (() => false);
+}
+
+const AUTH_EXEMPT_PATHS = [
+  '/auth/me',
+  '/auth/login',
+  '/auth/register',
+  '/auth/refresh',
+  '/auth/verify-2fa',
+  '/auth/admin/login',
+  '/auth/admin/register',
+  '/auth/admin/verify-2fa',
+  '/auth/passkey/login-challenge',
+  '/auth/passkey/login-verify',
+];
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const originalRequest = error?.config;
+    const status = error?.response?.status;
+    const requestUrl = String(originalRequest?.url || '');
+
+    const isExempt = AUTH_EXEMPT_PATHS.some((prefix) => requestUrl.includes(prefix));
+
+    if (
+      status === 401 &&
+      originalRequest &&
+      !originalRequest._retry &&
+      !isExempt &&
+      sessionActiveChecker()
+    ) {
+      originalRequest._retry = true;
+      try {
+        if (!refreshPromise) {
+          refreshPromise = api.post('/auth/refresh').finally(() => {
+            refreshPromise = null;
+          });
+        }
+        const refreshRes = await refreshPromise;
+        const newAccessToken = refreshRes?.data?.accessToken;
+        if (newAccessToken) {
+          localStorage.setItem('traveliq_token', newAccessToken);
+          originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+        }
+        return api(originalRequest);
+      } catch (_refreshErr) {
+        localStorage.removeItem('traveliq_token');
+        sessionExpiredHandler?.();
+      }
+    }
+
+    return Promise.reject(error);
+  }
+);
+
 export const authApi = {
   // Get current logged-in user session
-  getMe: async () => {
-    return api.get('/auth/me');
-  },
+  getMe: async () => api.get('/auth/me'),
 
   // Log in with email & password
-  login: async ({ email, password }) => {
-    return api.post('/auth/login', { email, password });
-  },
+  login: async ({ email, password, device_id }) =>
+    api.post('/auth/login', { email, password, ...(device_id ? { device_id } : {}) }),
 
   // Verify Two-Factor Authentication OTP / backup code
-  verify2FA: async ({ userId, otpCode, challengeToken, deviceId, trustDevice = true }) => {
-    return api.post('/auth/verify-2fa', { userId, otpCode, challengeToken, deviceId, trustDevice });
-  },
+  verify2FA: async ({ userId, otpCode, challengeToken, deviceId, trustDevice = true }) =>
+    api.post('/auth/verify-2fa', { userId, otpCode, challengeToken, deviceId, trustDevice }),
 
   // Register new user
-  register: async ({ name, email, password, phone }) => {
-    return api.post('/auth/register', { name, email, password, phone });
-  },
+  register: async ({ name, email, password, phone }) =>
+    api.post('/auth/register', { name, email, password, phone }),
+
+  // Rotate refresh token & reissue access cookie/token
+  refresh: async () => api.post('/auth/refresh'),
+
+  // Passkey (WebAuthn) passwordless authentication
+  passkeyLoginChallenge: async (email) =>
+    api.post('/auth/passkey/login-challenge', { email }),
+
+  passkeyLoginVerify: async ({ challengeToken, response, credentialId, deviceId }) =>
+    api.post('/auth/passkey/login-verify', { challengeToken, response, credentialId, deviceId }),
 
   // End active session
-  logout: async () => {
-    return api.post('/auth/logout');
-  },
+  logout: async () => api.post('/auth/logout'),
 };
 
 export const travelApi = {
-  // Search verified multimodal travel routes (Trains, Flights, Buses, Ferries, Combined)
-  searchRoutes: async ({ source, destination, departureDate, transportMode = 'all', passengers = 1 }) => {
-    return api.post('/travel/routes/search', {
+  searchRoutes: async ({ source, destination, departureDate, transportMode = 'all', passengers = 1 }) =>
+    api.post('/travel/routes/search', {
       source,
       destination,
       departureDate,
       transportMode,
       passengers,
-    });
-  },
+    }),
 
-  // Station directory autocomplete / info lookup
-  searchStations: async (query) => {
-    return api.get('/travel/stations/search', { params: { q: query } });
-  },
+  searchStations: async (query) =>
+    api.get('/travel/stations/search', { params: { q: query } }),
 
-  // Train number / name lookup
-  searchTrains: async (query) => {
-    return api.get('/travel/trains/search', { params: { q: query } });
-  },
+  searchTrains: async (query) =>
+    api.get('/travel/trains/search', { params: { q: query } }),
 
-  // Live train running status & timeline
-  getLiveTrainStatus: async (trainNumber, { journeyDate, selectedDay } = {}) => {
-    return api.get(`/travel/trains/live-status/${encodeURIComponent(trainNumber)}`, {
+  getLiveTrainStatus: async (trainNumber, { journeyDate, selectedDay } = {}) =>
+    api.get(`/travel/trains/live-status/${encodeURIComponent(trainNumber)}`, {
       params: { journeyDate, selectedDay },
-    });
-  },
+    }),
 
-  // Route optimization engine
-  optimizeRoute: async (payload) => {
-    return api.post('/travel/optimize', payload);
-  },
+  optimizeRoute: async (payload) => api.post('/travel/optimize', payload),
 
-  // Fetch curated multi-modal corridors for Route Explorer
-  getCorridors: async (params = {}) => {
-    return api.get('/travel/corridors', { params });
-  },
+  getCorridors: async (params = {}) => api.get('/travel/corridors', { params }),
 
-  // Check backend service health
-  checkHealth: async () => {
-    return api.get('/health');
-  },
+  checkHealth: async () => api.get('/health'),
 };
 
 export const aiApi = {

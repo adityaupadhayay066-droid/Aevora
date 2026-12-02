@@ -10,6 +10,12 @@ import LoginPage from '../pages/LoginPage';
 import ProfilePage from '../pages/ProfilePage';
 import PlaceholderPage from '../pages/PlaceholderPage';
 
+import AuthLayout from './layouts/AuthLayout';
+import AuthCheckpointPreview from '../components/auth/AuthCheckpointPreview';
+import RequireAuth from '../components/auth/RequireAuth';
+import DashboardLayout from './layouts/DashboardLayout';
+import { CheckpointModulePreview } from '../components/dashboard/DashboardPrimitives';
+
 import AIStudioLayout from './layouts/AIStudioLayout';
 import AIStudioOverviewPage from '../pages/ai-studio/AIStudioOverviewPage';
 import AssistantPage from '../pages/ai-studio/AssistantPage';
@@ -50,6 +56,421 @@ export const router = createBrowserRouter([
         path: 'plan',
         element: <JourneyPlannerPage />,
       },
+
+      // ─── Authentication Suite (7 Core Routes inside <AuthLayout />) ───
+      {
+        element: <AuthLayout />,
+        children: [
+          {
+            path: 'login',
+            element: <LoginPage />,
+          },
+          {
+            path: 'register',
+            element: <LoginPage defaultMode="register" />,
+          },
+          {
+            path: 'signup',
+            element: <LoginPage defaultMode="register" />,
+          },
+          {
+            path: 'verify-otp',
+            element: (
+              <AuthCheckpointPreview
+                eyebrow="Checkpoint 2 Module"
+                title="OTP Verification"
+                description="Wired to login two-factor verification challenge when 2FA is active."
+                verifiedEndpoints={['POST /api/auth/verify-2fa']}
+                unconfiguredNote="Standalone /api/auth/resend-otp or registration OTP routes are not present in backend/routes/authRoutes.js."
+              />
+            ),
+          },
+          {
+            path: 'forgot-password',
+            element: (
+              <AuthCheckpointPreview
+                eyebrow="Capability Audit"
+                title="Password Recovery"
+                description="Inspecting password recovery options for your Aveora account."
+                verifiedEndpoints={['PUT /api/profile/password (authenticated)']}
+                unconfiguredNote="Unconfigured: Self-service POST /api/auth/forgot-password and reset-password routes do not exist in backend/routes/authRoutes.js."
+              />
+            ),
+          },
+          {
+            path: 'mfa',
+            element: (
+              <AuthCheckpointPreview
+                eyebrow="Checkpoint 2 Module"
+                title="MFA Challenge"
+                description="Email one-time code & backup recovery verification challenge."
+                verifiedEndpoints={['POST /api/auth/verify-2fa']}
+              />
+            ),
+          },
+          {
+            path: 'passkey',
+            element: (
+              <AuthCheckpointPreview
+                eyebrow="Checkpoint 2 Module"
+                title="Passkey Sign In"
+                description="Cryptographic WebAuthn assertion login backed by SimpleWebAuthn."
+                verifiedEndpoints={[
+                  'POST /api/auth/passkey/login-challenge',
+                  'POST /api/auth/passkey/login-verify',
+                ]}
+              />
+            ),
+          },
+          {
+            path: 'session-expired',
+            element: (
+              <AuthCheckpointPreview
+                eyebrow="Session Notice"
+                title="Session Expired"
+                description="Your encrypted authentication session expired or was revoked."
+                verifiedEndpoints={['POST /api/auth/refresh']}
+              />
+            ),
+          },
+        ],
+      },
+
+      // ─── Traveler Dashboard (Protected /dashboard/*, 19 Routes inside <DashboardLayout />) ───
+      {
+        path: 'dashboard',
+        element: (
+          <RequireAuth>
+            <DashboardLayout />
+          </RequireAuth>
+        ),
+        children: [
+          {
+            index: true,
+            element: (
+              <CheckpointModulePreview
+                index="01"
+                category="Travel & Bookings"
+                title="Dashboard Overview"
+                routePath="/dashboard"
+                verifiedEndpoints={[
+                  'GET /api/profile',
+                  'GET /api/profile/bookings',
+                  'GET /api/profile/trips',
+                  'GET /api/carbon/summary',
+                  'GET /api/activity',
+                ]}
+              />
+            ),
+          },
+          {
+            path: 'bookings',
+            element: (
+              <CheckpointModulePreview
+                index="02"
+                category="Travel & Bookings"
+                title="My Bookings"
+                routePath="/dashboard/bookings"
+                verifiedEndpoints={[
+                  'GET /api/profile/bookings',
+                  'PUT /api/profile/bookings/:id/cancel',
+                ]}
+              />
+            ),
+          },
+          {
+            path: 'bookings/:id',
+            element: (
+              <CheckpointModulePreview
+                index="03"
+                category="Travel & Bookings"
+                title="Booking Details"
+                routePath="/dashboard/bookings/:id"
+                verifiedEndpoints={[
+                  'GET /api/profile/bookings',
+                  'GET /api/payment/status/:bookingId',
+                  'GET /api/payment/ticket/:bookingId/pdf',
+                  'GET /api/payment/ticket/:bookingId/html',
+                  'PUT /api/profile/bookings/:id/cancel',
+                ]}
+                unconfiguredNote="No dedicated GET /api/profile/bookings/:id route exists; details resolve cleanly from GET /api/profile/bookings + payment status."
+              />
+            ),
+          },
+          {
+            path: 'tracking',
+            element: (
+              <CheckpointModulePreview
+                index="04"
+                category="Travel & Bookings"
+                title="Live Tracking"
+                routePath="/dashboard/tracking"
+                verifiedEndpoints={[
+                  'GET /api/travel/trains/search',
+                  'GET /api/travel/stations/search',
+                  'GET /api/travel/trains/live-status/:trainNumber',
+                ]}
+              />
+            ),
+          },
+          {
+            path: 'trips',
+            element: (
+              <CheckpointModulePreview
+                index="05"
+                category="Travel & Bookings"
+                title="My Trips"
+                routePath="/dashboard/trips"
+                verifiedEndpoints={[
+                  'GET /api/profile/trips',
+                  'GET /api/travel/history',
+                  'POST /api/travel/save-trip',
+                ]}
+              />
+            ),
+          },
+          {
+            path: 'saved',
+            element: (
+              <CheckpointModulePreview
+                index="06"
+                category="Travel & Bookings"
+                title="Saved Destinations"
+                routePath="/dashboard/saved"
+                verifiedEndpoints={[
+                  'GET /api/users/favorites',
+                  'POST /api/users/favorites',
+                  'DELETE /api/users/favorites/:id',
+                ]}
+              />
+            ),
+          },
+          {
+            path: 'hotels',
+            element: (
+              <CheckpointModulePreview
+                index="07"
+                category="Intelligence & Impact"
+                title="Hotels & Reservations"
+                routePath="/dashboard/hotels"
+                verifiedEndpoints={[
+                  'GET /api/hotels/cities',
+                  'GET /api/hotels/search',
+                  'POST /api/hotels/reserve',
+                  'GET /api/hotels/reservations',
+                  'GET /api/hotels/reservations/:id',
+                  'POST /api/hotels/reservations/:id/cancel',
+                ]}
+              />
+            ),
+          },
+          {
+            path: 'food',
+            element: (
+              <CheckpointModulePreview
+                index="08"
+                category="Intelligence & Impact"
+                title="Food Recommendations"
+                routePath="/dashboard/food"
+                verifiedEndpoints={[
+                  'GET /api/food/discover',
+                  'GET /api/food/restaurant/:id',
+                ]}
+              />
+            ),
+          },
+          {
+            path: 'carbon',
+            element: (
+              <CheckpointModulePreview
+                index="09"
+                category="Intelligence & Impact"
+                title="Carbon Footprint"
+                routePath="/dashboard/carbon"
+                verifiedEndpoints={[
+                  'GET /api/carbon/summary',
+                  'GET /api/carbon/trip/:tripId',
+                  'GET /api/profile/trips',
+                ]}
+              />
+            ),
+          },
+          {
+            path: 'ai-history',
+            element: (
+              <CheckpointModulePreview
+                index="10"
+                category="Intelligence & Impact"
+                title="AI Travel History"
+                routePath="/dashboard/ai-history"
+                verifiedEndpoints={[
+                  'GET /api/travel/history',
+                  'GET /api/ai/memory/profile',
+                ]}
+                unconfiguredNote="Server-side user GET /api/chatbot/history endpoint is not configured in chatbotRoutes.js; displays verified backend trip history alongside browser AI Studio archives."
+              />
+            ),
+          },
+          {
+            path: 'notifications',
+            element: (
+              <CheckpointModulePreview
+                index="11"
+                category="Account & Billing"
+                title="Notifications"
+                routePath="/dashboard/notifications"
+                verifiedEndpoints={[
+                  'GET /api/users/notifications',
+                  'GET /api/security/alerts',
+                  'POST /api/security/alerts/:alertId/resolve',
+                ]}
+                unconfiguredNote="GET /api/users/notifications returns a read-only alert list (no user mark-as-read mutation endpoint); Security Alerts persist resolution on the server."
+              />
+            ),
+          },
+          {
+            path: 'payments',
+            element: (
+              <CheckpointModulePreview
+                index="12"
+                category="Account & Billing"
+                title="Payment History"
+                routePath="/dashboard/payments"
+                verifiedEndpoints={[
+                  'GET /api/profile/bookings',
+                  'GET /api/payment/status/:bookingId',
+                  'GET /api/payment/ticket/:bookingId/pdf',
+                  'POST /api/payment/refund',
+                ]}
+                unconfiguredNote="No standalone GET /api/payment/transactions ledger endpoint exists; ledger items are queried per real booking via GET /api/payment/status/:bookingId."
+              />
+            ),
+          },
+          {
+            path: 'coupons',
+            element: (
+              <CheckpointModulePreview
+                index="13"
+                category="Account & Billing"
+                title="Coupons & Rewards"
+                routePath="/dashboard/coupons"
+                verifiedEndpoints={['GET /api/users/rewards']}
+                unconfiguredNote="Coupons directory (/api/admin/coupons) is admin-restricted; member rewards and referral codes load from GET /api/users/rewards."
+              />
+            ),
+          },
+          {
+            path: 'profile',
+            element: (
+              <CheckpointModulePreview
+                index="14"
+                category="Account & Billing"
+                title="Member Profile"
+                routePath="/dashboard/profile"
+                verifiedEndpoints={[
+                  'GET /api/profile',
+                  'PUT /api/profile',
+                  'POST /api/profile/avatar',
+                  'DELETE /api/profile/avatar',
+                ]}
+              />
+            ),
+          },
+          {
+            path: 'security',
+            element: (
+              <CheckpointModulePreview
+                index="15"
+                category="Security & Safety"
+                title="Security Settings"
+                routePath="/dashboard/security"
+                verifiedEndpoints={[
+                  'GET /api/security/settings',
+                  'POST /api/security/2fa/toggle',
+                  'POST /api/security/recovery',
+                  'POST /api/security/recovery/backup-codes',
+                  'GET /api/security/passkey/register-challenge',
+                  'POST /api/security/passkey/register-verify',
+                  'DELETE /api/security/passkey',
+                  'PUT /api/profile/password',
+                ]}
+              />
+            ),
+          },
+          {
+            path: 'sessions',
+            element: (
+              <CheckpointModulePreview
+                index="16"
+                category="Security & Safety"
+                title="Devices & Sessions"
+                routePath="/dashboard/sessions"
+                verifiedEndpoints={[
+                  'GET /api/security/active-sessions',
+                  'DELETE /api/security/sessions/:sessionId',
+                  'DELETE /api/devices',
+                  'GET /api/security/trusted-devices',
+                  'POST /api/security/trusted-devices',
+                  'DELETE /api/security/trusted-devices/:deviceId',
+                ]}
+              />
+            ),
+          },
+          {
+            path: 'activity',
+            element: (
+              <CheckpointModulePreview
+                index="17"
+                category="Security & Safety"
+                title="Activity History"
+                routePath="/dashboard/activity"
+                verifiedEndpoints={[
+                  'GET /api/activity',
+                  'GET /api/security/login-history',
+                ]}
+              />
+            ),
+          },
+          {
+            path: 'support',
+            element: (
+              <CheckpointModulePreview
+                index="18"
+                category="Security & Safety"
+                title="Help & Support"
+                routePath="/dashboard/support"
+                verifiedEndpoints={[
+                  'GET /api/support',
+                  'POST /api/support',
+                  'GET /api/support/:id',
+                  'POST /api/support/:id/reply',
+                  'GET /api/support/attachment/:identifier',
+                ]}
+              />
+            ),
+          },
+          {
+            path: 'sos',
+            element: (
+              <CheckpointModulePreview
+                index="19"
+                category="Security & Safety"
+                title="Emergency SOS Dispatch"
+                routePath="/dashboard/sos"
+                verifiedEndpoints={[
+                  'POST /api/security/sos',
+                  'POST /api/sos/trigger',
+                  'GET /api/security/alerts',
+                ]}
+                unconfiguredNote="GET /api/sos/alerts is admin-only; active passenger dispatches appear in user Security Alerts."
+                isSos
+              />
+            ),
+          },
+        ],
+      },
+
+      // ─── AI Studio Workspace (/ai-studio/*) ───
       {
         path: 'ai-studio',
         element: <AIStudioLayout />,
@@ -80,18 +501,6 @@ export const router = createBrowserRouter([
       {
         path: 'ai-assistant',
         element: <PlaceholderPage />,
-      },
-      {
-        path: 'login',
-        element: <LoginPage />,
-      },
-      {
-        path: 'register',
-        element: <LoginPage defaultMode="register" />,
-      },
-      {
-        path: 'signup',
-        element: <LoginPage defaultMode="register" />,
       },
       {
         path: '*',

@@ -244,25 +244,33 @@ export default function AuthVerificationOverlay({
   const firstName = memberName?.trim() ? memberName.trim().split(/\s+/)[0] : '';
   const isRegister = mode === 'register';
 
-  const statusLabel =
-    phase === 'success'
-      ? isRegister
-        ? 'Membership Activated'
-        : 'Access Granted'
-      : mode === 'register'
-      ? 'Creating Member Dossier'
-      : mode === '2fa'
-      ? 'Verifying Security Code'
-      : 'Verifying Credentials';
+  const statusLabel = (() => {
+    if (phase === 'success') {
+      if (isRegister) return 'Membership Activated';
+      if (mode === 'passkey') return 'Passkey Verified';
+      if (mode === 'otp' || mode === 'mfa' || mode === '2fa') return 'Identity Verified';
+      if (mode === 'forgot-password') return 'Request Verified';
+      return 'Access Granted';
+    }
+    if (isRegister) return 'Creating Member Dossier';
+    if (mode === 'passkey') return 'Verifying WebAuthn Credential';
+    if (mode === 'otp' || mode === 'mfa' || mode === '2fa') return 'Verifying Security Code';
+    if (mode === 'forgot-password') return 'Processing Recovery Request';
+    return 'Verifying Credentials';
+  })();
 
-  const serifTitle =
-    phase === 'success'
-      ? isRegister
-        ? `Welcome to Aveora${firstName ? `, ${firstName}` : ''}`
-        : `Welcome back, ${firstName || 'Member'}`
-      : isRegister
-      ? 'Establishing Private Dossier'
-      : 'Authenticating Session';
+  const serifTitle = (() => {
+    if (phase === 'success') {
+      if (isRegister) return `Welcome to Aveora${firstName ? `, ${firstName}` : ''}`;
+      if (mode === 'forgot-password') return 'Recovery Confirmed';
+      return `Welcome back, ${firstName || 'Member'}`;
+    }
+    if (isRegister) return 'Establishing Private Dossier';
+    if (mode === 'passkey') return 'Awaiting Cryptographic Assertion';
+    if (mode === 'otp' || mode === 'mfa' || mode === '2fa') return 'Confirming One-Time Token';
+    if (mode === 'forgot-password') return 'Dispatching Verification';
+    return 'Authenticating Session';
+  })();
 
   const subCopy =
     phase === 'success'

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useScrollState } from '../../hooks/useScrollState';
 import { useAuth } from '../../context/AuthContext';
+import { resolveMediaUrl } from '../../services/api';
 import { AtelierEmblem } from '../../features/ai-studio/components/StudioPrimitives';
 
 const navLinks = [
@@ -84,10 +85,11 @@ export default function Navbar() {
 
   const toPath = (link) => ({ pathname: link.path, search: link.search || '' });
   const initial = (user?.name || user?.email || 'U').charAt(0).toUpperCase();
+  const avatarUrl = resolveMediaUrl(user?.profile_image || user?.avatar);
 
   const Avatar = ({ size = 'w-6 h-6' }) =>
-    user?.avatar ? (
-      <img src={user.avatar} alt="" className={`${size} rounded-[2px] object-cover shrink-0`} />
+    avatarUrl ? (
+      <img src={avatarUrl} alt="" className={`${size} rounded-[2px] object-cover shrink-0`} />
     ) : (
       <div className={`${size} rounded-[2px] bg-[#142219] border border-[#C4A77D]/45 text-[#C4A77D] font-mono text-[11px] flex items-center justify-center shrink-0`}>
         {initial}
@@ -190,7 +192,16 @@ export default function Navbar() {
                     </div>
                     <Link
                       role="menuitem"
-                      to="/profile"
+                      to="/dashboard"
+                      onClick={() => setUserMenuOpen(false)}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-[2px] text-xs text-[#F1F3ED] hover:bg-[#142219] transition-colors ${focusRing}`}
+                    >
+                      <AtelierEmblem className="w-3.5 h-3.5 text-[#C4A77D]" />
+                      <span>Traveler Dashboard</span>
+                    </Link>
+                    <Link
+                      role="menuitem"
+                      to="/dashboard/profile"
                       onClick={() => setUserMenuOpen(false)}
                       className={`flex items-center gap-2.5 px-3 py-2 rounded-[2px] text-xs text-[#D4DDD6] hover:text-[#F1F3ED] hover:bg-[#142219] transition-colors ${focusRing}`}
                     >
@@ -272,7 +283,7 @@ export default function Navbar() {
             <div className="flex flex-col gap-1">
               {isAuthenticated && user && (
                 <Link
-                  to="/profile"
+                  to="/dashboard"
                   onClick={() => setMobileMenuOpen(false)}
                   className="p-3 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/20 mb-2 flex items-center justify-between"
                 >
