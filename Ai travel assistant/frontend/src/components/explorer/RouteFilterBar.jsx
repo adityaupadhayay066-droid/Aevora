@@ -1,11 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
 import gsap from 'gsap';
 import {
-  Search, SlidersHorizontal, Train, Plane, Bus, Ship,
-  ChevronDown, ChevronUp, RotateCcw, Compass, ArrowUpDown
+  Search, Train, Plane, Bus, Ship,
+  ChevronDown, ChevronUp, RotateCcw, ArrowUpDown
 } from 'lucide-react';
 import { CAMERA_PRESETS, TRANSPORT_MODES, formatDuration } from '../../data/routeExplorerData';
 import StationAutocompleteInput from '../search/StationAutocompleteInput';
+import { AtelierEmblem } from '../../features/ai-studio/components/StudioPrimitives';
 
 const MODE_ICONS = {
   rail: Train,
@@ -15,7 +16,7 @@ const MODE_ICONS = {
 };
 
 /**
- * Collapsible floating Route Builder, Station Lookup, Filter Bar & Route Comparison selector.
+ * Left Architectural Panel: Corridor Index, Station Search, Mode Toggles & Presets.
  */
 export default function RouteFilterBar({
   routes,
@@ -38,16 +39,18 @@ export default function RouteFilterBar({
   onFocusPreset,
 }) {
   const [collapsed, setCollapsed] = useState(false);
+  const [activePreset, setActivePreset] = useState('india-hub');
   const panelRef = useRef(null);
 
   useEffect(() => {
     if (reducedMotion || !panelRef.current) return;
     const ctx = gsap.context(() => {
       gsap.from(panelRef.current, {
-        x: -24,
+        x: -22,
         opacity: 0,
-        duration: 0.55,
+        duration: 0.85,
         ease: 'power3.out',
+        clearProps: 'transform,opacity',
       });
     }, panelRef);
     return () => ctx.revert();
@@ -56,21 +59,19 @@ export default function RouteFilterBar({
   return (
     <aside
       ref={panelRef}
-      aria-label="Route Explorer Filters and Comparison"
-      className="w-full sm:w-[348px] lg:w-[372px] rounded-2xl bg-[#0B100D]/84 backdrop-blur-xl border border-[#C4A77D]/25 shadow-[0_20px_50px_rgba(0,0,0,0.55)] overflow-hidden"
+      aria-label="Corridor Index and Multi-Modal Search"
+      className="w-full sm:w-[348px] lg:w-[372px] rounded-[2px] bg-[#0E1511]/88 backdrop-blur-md border border-[#C4A77D]/18 shadow-[0_24px_60px_rgba(0,0,0,0.65)] overflow-hidden font-atelier-sans"
     >
-      {/* Header Bar */}
-      <div className="px-4 py-3 flex items-center justify-between border-b border-white/10">
+      {/* Editorial Header */}
+      <div className="px-4 py-3 flex items-center justify-between border-b border-[#C4A77D]/16">
         <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-lg bg-[#315B40]/35 border border-[#315B40]/60 flex items-center justify-center">
-            <SlidersHorizontal className="w-3.5 h-3.5 text-[#C4A77D]" />
-          </div>
+          <AtelierEmblem className="w-3.5 h-3.5 text-[#C4A77D]" />
           <div>
-            <h2 className="font-display text-xs font-semibold uppercase tracking-wider text-[#F1F3ED]">
-              Route Explorer
+            <h2 className="text-[10px] uppercase tracking-[0.22em] text-[#F1F3ED] font-medium">
+              Corridor Index
             </h2>
-            <p className="text-[10px] font-mono text-[#8F9E93]">
-              {dataSource === 'live' ? 'Live Backend Sync' : 'Verified Corridor Index'} • {routes.length} routes
+            <p className="text-[10px] font-mono tabular-nums text-[#8E9B90]">
+              {dataSource === 'live' ? 'Live Telemetry' : 'Curated Archive'} • {routes.length} routes
             </p>
           </div>
         </div>
@@ -79,36 +80,36 @@ export default function RouteFilterBar({
           type="button"
           onClick={() => setCollapsed((v) => !v)}
           aria-expanded={!collapsed}
-          aria-label={collapsed ? 'Expand route builder' : 'Collapse route builder'}
-          className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[#D4DDD6] transition-colors cursor-pointer"
+          aria-label={collapsed ? 'Expand corridor index' : 'Collapse corridor index'}
+          className="p-1.5 rounded-[2px] border border-[#C4A77D]/20 hover:border-[#C4A77D]/50 text-[#8E9B90] hover:text-[#F1F3ED] transition-colors cursor-pointer"
         >
-          {collapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+          {collapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
         </button>
       </div>
 
       {!collapsed && (
-        <div className="p-4 space-y-3.5 max-h-[58vh] lg:max-h-[calc(100vh-15.5rem)] overflow-y-auto">
-          {/* Station Autocomplete Origin / Destination Search */}
+        <div className="p-4 space-y-4 max-h-[58vh] lg:max-h-[calc(100vh-15.5rem)] overflow-y-auto">
+          {/* Station Autocomplete Search */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               onSearch?.();
             }}
-            className="space-y-2"
+            className="space-y-2.5"
           >
             <div className="grid grid-cols-2 gap-2">
               <StationAutocompleteInput
                 compact
                 value={originQuery}
                 onChange={setOriginQuery}
-                placeholder="e.g. New Delhi (NDLS)"
+                placeholder="Origin (e.g. NDLS)"
                 iconColor="#91B39A"
               />
               <StationAutocompleteInput
                 compact
                 value={destinationQuery}
                 onChange={setDestinationQuery}
-                placeholder="e.g. Shimla (SML)"
+                placeholder="Dest (e.g. SML)"
                 iconColor="#C4A77D"
               />
             </div>
@@ -117,7 +118,7 @@ export default function RouteFilterBar({
               <button
                 type="submit"
                 disabled={isLoading}
-                className="flex-1 py-2 px-3 rounded-xl bg-[#315B40] hover:bg-[#3b6d4d] disabled:opacity-50 text-[#F1F3ED] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                className="flex-1 h-9 px-3 rounded-[2px] bg-[#C4A77D] hover:bg-[#d3b992] disabled:opacity-50 text-[#0B100D] text-[10.5px] font-semibold uppercase tracking-[0.18em] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Search className="w-3.5 h-3.5" />
                 <span>{isLoading ? 'Syncing...' : 'Search Multi-Modal'}</span>
@@ -127,7 +128,7 @@ export default function RouteFilterBar({
                 onClick={onReset}
                 title="Reset filters"
                 aria-label="Reset route filters"
-                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-[#A6B1A7] hover:text-white transition-colors cursor-pointer"
+                className="h-9 px-2.5 rounded-[2px] border border-[#C4A77D]/20 hover:border-[#C4A77D]/55 text-[#8E9B90] hover:text-[#F1F3ED] transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
@@ -140,10 +141,10 @@ export default function RouteFilterBar({
             )}
           </form>
 
-          {/* Transport Mode Filter Chips */}
-          <div>
-            <span className="block text-[10px] font-mono uppercase tracking-wider text-[#8F9E93] mb-1.5">
-              Transport Modes
+          {/* Transport Modes */}
+          <div className="pt-2 border-t border-[#C4A77D]/14">
+            <span className="block text-[10px] uppercase tracking-[0.22em] text-[#8E9B90] mb-2">
+              Transport Disciplines
             </span>
             <div className="grid grid-cols-2 gap-1.5">
               {Object.values(TRANSPORT_MODES).map((mode) => {
@@ -155,13 +156,16 @@ export default function RouteFilterBar({
                     type="button"
                     onClick={() => toggleMode(mode.id)}
                     aria-pressed={active}
-                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
+                    className={`px-2.5 py-1.5 rounded-[2px] border text-[10.5px] uppercase tracking-[0.12em] flex items-center gap-1.5 transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#17221A] border-[#C4A77D]/45 text-[#F1F3ED]'
-                        : 'bg-[#111A14]/60 border-white/8 text-[#6F8D76] hover:text-[#A6B1A7]'
+                        ? 'bg-[#142219] border-[#C4A77D]/50 text-[#F1F3ED]'
+                        : 'bg-transparent border-[#C4A77D]/12 text-[#8E9B90] hover:text-[#F1F3ED]'
                     }`}
                   >
-                    <Icon className="w-3 h-3 shrink-0" style={{ color: active ? mode.color : '#6F8D76' }} />
+                    <Icon
+                      className="w-3 h-3 shrink-0"
+                      style={{ color: active ? '#C4A77D' : '#8E9B90' }}
+                    />
                     <span className="truncate">{mode.label}</span>
                   </button>
                 );
@@ -169,31 +173,40 @@ export default function RouteFilterBar({
             </div>
           </div>
 
-          {/* Camera Focus Presets */}
-          <div>
-            <span className="block text-[10px] font-mono uppercase tracking-wider text-[#8F9E93] mb-1.5">
-              Globe Camera Presets
+          {/* Sharp Camera Focus Presets */}
+          <div className="pt-2 border-t border-[#C4A77D]/14">
+            <span className="block text-[10px] uppercase tracking-[0.22em] text-[#8E9B90] mb-2">
+              Cartographic Focus
             </span>
-            <div className="flex flex-wrap gap-1.5">
-              {CAMERA_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => onFocusPreset?.(preset.id)}
-                  className="px-2.5 py-1 rounded-full bg-[#111A14] hover:bg-[#17221A] border border-white/10 hover:border-[#C4A77D]/40 text-[10.5px] text-[#D4DDD6] hover:text-[#F1F3ED] flex items-center gap-1 transition-colors cursor-pointer"
-                >
-                  <Compass className="w-3 h-3 text-[#C4A77D]" />
-                  <span>{preset.label}</span>
-                </button>
-              ))}
+            <div className="grid grid-cols-2 gap-1.5">
+              {CAMERA_PRESETS.map((preset) => {
+                const selected = activePreset === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      setActivePreset(preset.id);
+                      onFocusPreset?.(preset.id);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-[2px] border text-[10px] uppercase tracking-[0.14em] text-left transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-[#142219] border-[#C4A77D]/60 text-[#C4A77D]'
+                        : 'bg-transparent border-[#C4A77D]/14 text-[#8E9B90] hover:text-[#F1F3ED] hover:border-[#C4A77D]/35'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* Sort & Route Comparison Cards */}
-          <div>
+          {/* Lookbook Dossier Corridor List */}
+          <div className="pt-2 border-t border-[#C4A77D]/14">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-[#8F9E93]">
-                Routes & Alternatives
+              <span className="text-[10px] uppercase tracking-[0.22em] text-[#8E9B90]">
+                Verified Corridors
               </span>
               {setSortBy && (
                 <div className="flex items-center gap-1 text-[10px] font-mono text-[#C4A77D]">
@@ -202,12 +215,12 @@ export default function RouteFilterBar({
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value)}
                     aria-label="Sort routes"
-                    className="bg-transparent focus:outline-none text-[#C4A77D] cursor-pointer"
+                    className="bg-transparent focus:outline-none text-[#C4A77D] uppercase tracking-wider cursor-pointer"
                   >
-                    <option value="recommended" className="bg-[#0B100D]">Recommended</option>
+                    <option value="recommended" className="bg-[#0B100D]">Curated</option>
                     <option value="fastest" className="bg-[#0B100D]">Fastest</option>
                     <option value="cheapest" className="bg-[#0B100D]">Lowest Fare</option>
-                    <option value="fewest_transfers" className="bg-[#0B100D]">Fewest Transfers</option>
+                    <option value="fewest_transfers" className="bg-[#0B100D]">Direct</option>
                   </select>
                 </div>
               )}
@@ -218,28 +231,28 @@ export default function RouteFilterBar({
                 {[1, 2, 3].map((n) => (
                   <div
                     key={n}
-                    className="h-20 rounded-xl bg-[#17221A]/50 border border-white/8 animate-pulse"
+                    className="h-20 rounded-[2px] bg-[#142219]/50 border border-[#C4A77D]/12 animate-pulse"
                   />
                 ))}
               </div>
             ) : routes.length === 0 ? (
-              <div className="p-4 rounded-xl bg-[#111A14]/80 border border-white/10 text-center">
-                <p className="text-xs text-[#D4DDD6] font-medium mb-1">
-                  No matching corridors
+              <div className="p-4 rounded-[2px] bg-[#111A14]/80 border border-[#C4A77D]/16 text-center space-y-2.5">
+                <p className="font-atelier text-lg text-[#F1F3ED]">
+                  No Matching Corridors
                 </p>
-                <p className="text-[11px] text-[#8F9E93] mb-3">
-                  Try clearing your city filter or enabling more transport modes.
+                <p className="text-[11px] text-[#8E9B90]">
+                  Clear your station filter or enable additional transport disciplines.
                 </p>
                 <button
                   type="button"
                   onClick={onReset}
-                  className="px-3 py-1.5 rounded-lg bg-[#315B40] text-white text-[11px] font-semibold cursor-pointer"
+                  className="atelier-btn-brass px-3.5 py-1.5 cursor-pointer"
                 >
                   Reset Filters
                 </button>
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="divide-y divide-[#C4A77D]/16 border-y border-[#C4A77D]/16">
                 {routes.map((route) => {
                   const selected = activeRoute?.id === route.id;
                   return (
@@ -247,26 +260,28 @@ export default function RouteFilterBar({
                       key={route.id}
                       type="button"
                       onClick={() => onSelectRoute?.(route.id)}
-                      className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                      className={`w-full text-left py-3 px-3 transition-colors cursor-pointer border-l-2 ${
                         selected
-                          ? 'bg-[#17221A] border-[#C4A77D]/60 shadow-[0_0_24px_rgba(49,91,64,0.3)]'
-                          : 'bg-[#111A14]/75 border-white/10 hover:border-white/25 hover:bg-[#17221A]/60'
+                          ? 'bg-[#142219]/85 border-l-[#C4A77D]'
+                          : 'bg-transparent border-l-transparent hover:bg-[#142219]/45'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-[10px] font-mono uppercase tracking-wider text-[#C4A77D] font-semibold">
+                        <span className="text-[9.5px] font-mono uppercase tracking-[0.2em] text-[#C4A77D]">
                           {route.badge}
                         </span>
-                        <span className="text-[11px] font-mono text-[#91B39A]">
+                        <span className="text-[10.5px] font-mono tabular-nums text-[#91B39A]">
                           {formatDuration(route.totalDurationMin)}
                         </span>
                       </div>
-                      <p className="text-xs font-semibold text-[#F1F3ED] leading-snug mb-1.5">
+                      <p className="font-atelier text-[17px] font-normal text-[#F1F3ED] leading-snug mb-1">
                         {route.name}
                       </p>
-                      <div className="flex items-center justify-between text-[10.5px] text-[#8F9E93]">
-                        <span>{route.legs.length} leg{route.legs.length > 1 ? 's' : ''} • {route.totalDistanceKm} km</span>
-                        <span className="font-mono text-[#D4DDD6]">
+                      <div className="flex items-center justify-between text-[10.5px] font-mono tabular-nums text-[#8E9B90]">
+                        <span>
+                          {route.legs.length} leg{route.legs.length > 1 ? 's' : ''} • {route.totalDistanceKm} km
+                        </span>
+                        <span className="text-[#F1F3ED]">
                           ₹{route.estimatedCostInr.toLocaleString('en-IN')}
                         </span>
                       </div>

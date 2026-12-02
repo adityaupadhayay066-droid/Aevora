@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   Train, Plane, Bus, Ship, ArrowRight, Clock,
-  Layers, Sparkles, Globe2, CheckCircle2
+  Layers, Globe2, CheckCircle2
 } from 'lucide-react';
 import { TRANSPORT_MODES, formatDuration } from '../../data/routeExplorerData';
 
@@ -103,8 +103,8 @@ export default function SmartRouteComparison({
                       {route.badge}
                     </span>
                     {isFastest && (
-                      <span className="px-2 py-0.5 rounded-full bg-[#C4A77D]/15 border border-[#C4A77D]/45 text-[10px] font-mono text-[#C4A77D] flex items-center gap-1">
-                        <Sparkles className="w-2.5 h-2.5" /> Fastest
+                      <span className="px-2 py-0.5 rounded-[2px] bg-[#C4A77D]/15 border border-[#C4A77D]/45 text-[10px] font-mono text-[#C4A77D]">
+                        Fastest
                       </span>
                     )}
                     {isCheapest && (

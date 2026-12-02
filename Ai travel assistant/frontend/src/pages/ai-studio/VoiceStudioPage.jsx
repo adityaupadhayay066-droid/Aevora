@@ -1,19 +1,24 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Mic, MicOff, Volume2, Send, Sparkles } from 'lucide-react';
+import { Mic, MicOff, Volume2, Send } from 'lucide-react';
 import { aiStudioApi, AI_STUDIO_CAPABILITIES } from '../../services/api/aiStudioApi';
+import { useAtelierReveal } from '../../features/ai-studio/hooks/useAtelierReveal';
 import {
   StudioSectionHeader,
   StudioErrorBanner,
   EstimateDisclaimer,
+  AtelierEmblem,
 } from '../../features/ai-studio/components/StudioPrimitives';
 
 /**
- * Voice Studio (/ai-studio/voice)
- * Integrates user-triggered Web Speech API mic capture + text fallback,
+ * 08 / Voice Salon (/ai-studio/voice)
+ * Explicit user-triggered Web Speech API capture + text fallback,
  * POST /api/voice/listen, POST /api/voice/respond (en & hi only),
- * and browser SpeechSynthesis playback of spoken_reply.
+ * and browser SpeechSynthesis playback.
  */
 export default function VoiceStudioPage() {
+  const pageRef = useRef(null);
+  useAtelierReveal(pageRef, []);
+
   const [language, setLanguage] = useState('en');
   const [transcript, setTranscript] = useState('');
   const [isListening, setIsListening] = useState(false);
@@ -114,10 +119,14 @@ export default function VoiceStudioPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div ref={pageRef} className="space-y-7">
       <StudioSectionHeader
-        badge="Voice Command Engine"
-        title="Voice Studio"
+        indexLabel="08 / Voice Salon"
+        title={
+          <>
+            Spoken <span className="italic text-[#C4A77D]">Intent</span>
+          </>
+        }
         subtitle="Explicit user-triggered speech recognition and intent extraction via POST /api/voice/listen and POST /api/voice/respond."
       />
 
@@ -125,24 +134,24 @@ export default function VoiceStudioPage() {
 
       <StudioErrorBanner message={errorMsg} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Mic & Text Controls */}
-        <div className="lg:col-span-7 p-5 sm:p-6 rounded-2xl bg-[#111A14] border border-white/10 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Mic & Text Input */}
+        <div
+          data-atelier-row
+          className="lg:col-span-7 p-6 rounded-[2px] bg-[#111A14] border atelier-hairline space-y-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b atelier-hairline">
             <div>
-              <span className="text-[11px] font-mono uppercase text-[#91B39A] block">
-                Supported Language
-              </span>
-              <div className="flex items-center gap-2 mt-1.5">
+              <span className="atelier-kicker block mb-2">Language Channel</span>
+              <div className="flex items-center gap-3">
                 {AI_STUDIO_CAPABILITIES.voice.supportedLanguages.map((lang) => (
                   <button
                     key={lang.code}
                     type="button"
                     onClick={() => setLanguage(lang.code)}
-                    className={`px-3 py-1 rounded-lg text-xs font-mono border cursor-pointer ${
-                      language === lang.code
-                        ? 'bg-[#315B40] border-[#C4A77D]/50 text-[#F1F3ED]'
-                        : 'bg-[#17221A] border-white/10 text-[#A6B1A7]'
+                    data-active={language === lang.code ? 'true' : 'false'}
+                    className={`atelier-underline pb-1 text-xs uppercase tracking-[0.18em] cursor-pointer ${
+                      language === lang.code ? 'text-[#F1F3ED]' : 'text-[#8E9B90] hover:text-[#F1F3ED]'
                     }`}
                   >
                     {lang.label}
@@ -154,20 +163,20 @@ export default function VoiceStudioPage() {
             <button
               type="button"
               onClick={handleToggleMic}
-              className={`px-4 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-2 border cursor-pointer transition-colors ${
+              className={`px-4 py-2.5 rounded-[2px] text-[10.5px] uppercase tracking-[0.18em] font-semibold inline-flex items-center gap-2 border cursor-pointer transition-colors ${
                 isListening
-                  ? 'bg-rose-500/20 border-rose-500/50 text-rose-200'
-                  : 'bg-[#17221A] hover:bg-[#142219] border-[#C4A77D]/40 text-[#C4A77D]'
+                  ? 'bg-[#1B1212] border-[#9E5A5A] text-[#E4B8B8]'
+                  : 'atelier-btn-brass'
               }`}
             >
-              {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-              <span>{isListening ? 'Stop Listening' : 'Start Microphone'}</span>
+              {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+              <span>{isListening ? 'Stop Listening' : 'Engage Mic'}</span>
             </button>
           </div>
 
-          <form onSubmit={handleProcessCommand} className="space-y-3">
-            <label className="block text-[11px] font-mono uppercase text-[#A6B1A7]">
-              Voice Transcript / Text Command Fallback
+          <form onSubmit={handleProcessCommand} className="space-y-4">
+            <label className="atelier-kicker block">
+              Transcript / Command Fallback
             </label>
             <textarea
               rows={3}
@@ -178,10 +187,10 @@ export default function VoiceStudioPage() {
                   ? 'उदाहरण: दिल्ली से पटना के लिए ट्रेन दिखाओ'
                   : 'Example: "Show trains from Delhi to Patna" or "Track train 12301"'
               }
-              className="glass-input w-full p-3.5 text-sm resize-none"
+              className="atelier-input w-full p-4 text-sm resize-none"
             />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-3">
                 {[
                   'Show trains from Delhi to Patna',
                   'Track train 12301',
@@ -191,7 +200,7 @@ export default function VoiceStudioPage() {
                     key={sample}
                     type="button"
                     onClick={() => setTranscript(sample)}
-                    className="px-2.5 py-1 rounded-full bg-[#17221A] border border-white/10 text-[11px] text-[#A6B1A7] hover:text-white cursor-pointer"
+                    className="atelier-underline text-[11px] text-[#8E9B90] hover:text-[#F1F3ED] py-0.5 cursor-pointer"
                   >
                     {sample}
                   </button>
@@ -201,61 +210,60 @@ export default function VoiceStudioPage() {
               <button
                 type="submit"
                 disabled={isProcessing || !transcript.trim()}
-                className="px-5 py-2.5 rounded-xl bg-[#315B40] hover:bg-[#3b6d4d] disabled:opacity-50 text-xs font-semibold text-[#F1F3ED] inline-flex items-center gap-1.5 cursor-pointer"
+                className="atelier-btn-ivory px-6 py-2.5 disabled:opacity-45 inline-flex items-center gap-2 cursor-pointer"
               >
-                <Send className="w-3.5 h-3.5 text-[#C4A77D]" />
-                <span>{isProcessing ? 'Processing...' : 'Run Command'}</span>
+                <Send className="w-3.5 h-3.5" />
+                <span>{isProcessing ? 'Processing...' : 'Dispatch'}</span>
               </button>
             </div>
           </form>
         </div>
 
-        {/* Parsed Intent & Audio Playback */}
-        <div className="lg:col-span-5 p-5 sm:p-6 rounded-2xl bg-[#17221A] border border-white/10 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-mono uppercase text-[#C4A77D] flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5" />
-              Intent & Spoken Response
+        {/* Intent & Audio Playback */}
+        <div
+          data-atelier-row
+          className="lg:col-span-5 p-6 rounded-[2px] bg-[#111A14] border atelier-hairline space-y-4"
+        >
+          <div className="flex items-center justify-between pb-3 border-b atelier-hairline">
+            <span className="atelier-kicker text-[#C4A77D] flex items-center gap-2">
+              <AtelierEmblem className="w-3.5 h-3.5 text-[#C4A77D]" />
+              Intent & Spoken Reply
             </span>
             {voiceResult?.spoken_reply && (
               <button
                 type="button"
                 onClick={handleSpeakReply}
-                className="px-3 py-1 rounded-lg bg-[#111A14] border border-[#C4A77D]/40 text-[11px] font-mono text-[#C4A77D] inline-flex items-center gap-1 cursor-pointer"
+                className="atelier-btn-brass px-3 py-1 inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Volume2 className="w-3.5 h-3.5" />
-                <span>Play Audio</span>
+                <Volume2 className="w-3 h-3" />
+                <span>Speak</span>
               </button>
             )}
           </div>
 
           {!voiceResult ? (
-            <p className="text-xs text-[#A6B1A7] leading-relaxed">
-              Speak into your microphone or type a command to inspect the extracted travel intent, entities, and suggested action.
+            <p className="text-xs text-[#8E9B90] leading-relaxed">
+              Engage the microphone or enter a command to inspect the extracted travel intent, entities, and suggested navigation action.
             </p>
           ) : (
             <div className="space-y-3 text-xs">
-              <div className="p-3.5 rounded-xl bg-[#111A14] border border-white/10">
-                <span className="text-[10px] font-mono uppercase text-[#91B39A]">Spoken Reply</span>
-                <p className="text-sm text-[#F1F3ED] mt-1">{voiceResult.spoken_reply}</p>
+              <div className="p-4 rounded-[2px] bg-[#0B100D] border atelier-hairline">
+                <span className="atelier-kicker text-[#91B39A] block mb-1">Spoken Reply</span>
+                <p className="font-atelier text-xl font-light text-[#F1F3ED]">{voiceResult.spoken_reply}</p>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-[#111A14] border border-white/10 font-mono space-y-1.5">
+              <div className="p-4 rounded-[2px] bg-[#0B100D] border atelier-hairline font-mono space-y-1.5 text-[11px]">
                 <div>
-                  <span className="text-[#A6B1A7]">Intent: </span>
+                  <span className="text-[#8E9B90]">Intent: </span>
                   <span className="text-[#C4A77D]">{voiceResult.intent}</span>
                 </div>
                 <div>
-                  <span className="text-[#A6B1A7]">Entities: </span>
-                  <span className="text-[#F1F3ED]">
-                    {JSON.stringify(voiceResult.entities || {})}
-                  </span>
+                  <span className="text-[#8E9B90]">Entities: </span>
+                  <span className="text-[#F1F3ED]">{JSON.stringify(voiceResult.entities || {})}</span>
                 </div>
                 <div>
-                  <span className="text-[#A6B1A7]">Target Action: </span>
-                  <span className="text-[#91B39A]">
-                    {JSON.stringify(voiceResult.action || {})}
-                  </span>
+                  <span className="text-[#8E9B90]">Action: </span>
+                  <span className="text-[#91B39A]">{JSON.stringify(voiceResult.action || {})}</span>
                 </div>
               </div>
             </div>

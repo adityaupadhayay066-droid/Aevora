@@ -6,10 +6,12 @@ import { GLOBE_RADIUS } from '../../data/routeExplorerData';
 import { latLngToVector3 } from './geoUtils';
 
 /**
- * Single interactive 3D waypoint node on the globe surface.
+ * Architectural diamond waypoint marker with vertical elevation stem,
+ * concentric surface ripple, and crisp editorial station code badge.
  */
 function WaypointNode({
   waypoint,
+  index,
   isOrigin,
   isDestination,
   isActive,
@@ -17,18 +19,27 @@ function WaypointNode({
   reducedMotion,
   onSelect,
 }) {
+  const diamondRef = useRef(null);
   const ringRef = useRef(null);
   const [hovered, setHovered] = useState(false);
 
-  const { position, normalQuat } = useMemo(() => {
-    const pos = latLngToVector3(waypoint.lat, waypoint.lng, GLOBE_RADIUS + 0.025);
-    const normal = pos.clone().normalize();
-    const quat = new THREE.Quaternion().setFromUnitVectors(
+  // Stagger stem heights gently so clustered regional hubs (e.g. NDLS, KLK, SML) stay separated
+  const stemHeight = isDestination ? 0.19 : isOrigin ? 0.15 : 0.12 + (index % 2) * 0.04;
+
+  const { surfacePos, headPos, normalQuat, stemQuat } = useMemo(() => {
+    const sPos = latLngToVector3(waypoint.lat, waypoint.lng, GLOBE_RADIUS + 0.008);
+    const normal = sPos.clone().normalize();
+    const hPos = normal.clone().multiplyScalar(stemHeight);
+    const nQuat = new THREE.Quaternion().setFromUnitVectors(
       new THREE.Vector3(0, 0, 1),
       normal
     );
-    return { position: pos, normalQuat: quat };
-  }, [waypoint.lat, waypoint.lng]);
+    const sQuat = new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      normal
+    );
+    return { surfacePos: sPos, headPos: hPos, normalQuat: nQuat, stemQuat: sQuat };
+  }, [waypoint.lat, waypoint.lng, stemHeight]);
 
   useEffect(() => {
     if (hovered) {
@@ -40,27 +51,39 @@ function WaypointNode({
   }, [hovered]);
 
   useFrame((state) => {
-    if (!ringRef.current || reducedMotion) return;
-    if (isActive || isSelected || isOrigin || isDestination) {
-      const pulse = 1 + Math.sin(state.clock.elapsedTime * 3.2) * 0.22;
+    if (reducedMotion) return;
+    const t = state.clock.elapsedTime;
+    if (diamondRef.current) {
+      diamondRef.current.rotation.y = t * 0.85;
+    }
+    if (ringRef.current && (isActive || isSelected || isOrigin || isDestination)) {
+      const pulse = 1 + ((t * 0.8 + index * 0.25) % 1) * 0.85;
       ringRef.current.scale.set(pulse, pulse, 1);
     }
   });
 
-  const pinColor = isOrigin
-    ? '#91B39A'
-    : isDestination
-    ? '#C4A77D'
-    : isActive || isSelected
-    ? '#F1F3ED'
-    : '#6F8D76';
+  const headColor =
+    isDestination || isSelected
+      ? '#C4A77D'
+      : isOrigin || isActive
+      ? '#F1F3ED'
+      : '#91B39A';
 
-  const pinRadius = isOrigin || isDestination || isSelected ? 0.052 : 0.038;
+  const headSize = isOrigin || isDestination || isSelected ? 0.046 : 0.036;
+  const labelSideOffset = index % 2 === 0 ? 0.04 : -0.04;
 
   return (
-    <group position={position}>
-      {/* Core Pin Sphere */}
+    <group position={surfacePos}>
+      {/* Delicate Vertical Brass Elevation Stem */}
+      <mesh position={headPos.clone().multiplyScalar(0.5)} quaternion={stemQuat}>
+        <cylinderGeometry args={[0.0035, 0.0035, stemHeight, 8]} />
+        <meshBasicMaterial color="#C4A77D" transparent opacity={0.78} />
+      </mesh>
+
+      {/* Architectural Diamond Marker Head */}
       <mesh
+        ref={diamondRef}
+        position={headPos}
         onClick={(e) => {
           e.stopPropagation();
           onSelect?.(waypoint);
@@ -71,59 +94,66 @@ function WaypointNode({
         }}
         onPointerOut={() => setHovered(false)}
       >
-        <sphereGeometry args={[pinRadius, 16, 16]} />
+        <octahedronGeometry args={[headSize, 0]} />
         <meshStandardMaterial
-          color={pinColor}
-          emissive={pinColor}
-          emissiveIntensity={isActive || isSelected || hovered ? 0.9 : 0.35}
-          roughness={0.3}
+          color={headColor}
+          emissive={headColor}
+          emissiveIntensity={isActive || isSelected || hovered ? 0.95 : 0.45}
+          metalness={0.45}
+          roughness={0.25}
         />
       </mesh>
 
-      {/* Surface Tangent Pulse Ring */}
+      {/* Surface Concentric Horizon Ring */}
       {(isActive || isSelected || isOrigin || isDestination) && (
         <mesh ref={ringRef} quaternion={normalQuat}>
-          <ringGeometry args={[0.075, 0.105, 24]} />
+          <ringGeometry args={[0.055, 0.068, 32]} />
           <meshBasicMaterial
-            color={isDestination ? '#C4A77D' : '#91B39A'}
+            color={isDestination || isSelected ? '#C4A77D' : '#91B39A'}
             transparent
-            opacity={isSelected || isActive ? 0.85 : 0.45}
+            opacity={isSelected || isActive ? 0.72 : 0.4}
             side={THREE.DoubleSide}
           />
         </mesh>
       )}
 
-      {/* Lightweight HTML Tooltip on Hover or Selection */}
-      {(hovered || isSelected) && (
-        <Html
-          distanceFactor={8}
-          position={[0, 0.14, 0]}
-          center
-          style={{ pointerEvents: 'none' }}
+      {/* Editorial Waypoint Code Label (always crisp for route hubs; expanded on hover/select) */}
+      <Html
+        distanceFactor={7.5}
+        position={[headPos.x + labelSideOffset, headPos.y + 0.075, headPos.z]}
+        center
+        style={{ pointerEvents: 'none' }}
+      >
+        <div
+          className={`rounded-[2px] backdrop-blur-md whitespace-nowrap transition-all ${
+            hovered || isSelected
+              ? 'px-2.5 py-1.5 bg-[#0B100D]/95 border border-[#C4A77D]/65 shadow-2xl'
+              : 'px-1.5 py-0.5 bg-[#0B100D]/80 border border-[#C4A77D]/25'
+          }`}
         >
-          <div className="px-2.5 py-1 rounded-lg bg-[#0B100D]/92 border border-[#C4A77D]/40 backdrop-blur-md shadow-xl whitespace-nowrap">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] font-mono font-bold text-[#C4A77D]">
-                {waypoint.code}
-              </span>
-              <span className="text-[11px] font-medium text-[#F1F3ED]">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[9.5px] font-mono tabular-nums font-semibold tracking-[0.14em] text-[#C4A77D]">
+              {waypoint.code}
+            </span>
+            {(hovered || isSelected) && (
+              <span className="text-[10.5px] font-atelier-sans text-[#F1F3ED]">
                 {waypoint.name}
               </span>
-            </div>
-            {waypoint.elevation && (
-              <div className="text-[9px] font-mono text-[#8F9E93]">
-                Elev. {waypoint.elevation}
-              </div>
             )}
           </div>
-        </Html>
-      )}
+          {(hovered || isSelected) && waypoint.elevation && (
+            <div className="text-[9px] font-mono tabular-nums text-[#8E9B90]">
+              Elev. {waypoint.elevation}
+            </div>
+          )}
+        </div>
+      </Html>
     </group>
   );
 }
 
 /**
- * Extracts unique ordered waypoints from the active route and renders 3D markers.
+ * Extracts unique ordered waypoints from the active route and renders architectural 3D markers.
  */
 export default function WaypointMarkers({
   route,
@@ -162,6 +192,7 @@ export default function WaypointMarkers({
         return (
           <WaypointNode
             key={wp.code}
+            index={idx}
             waypoint={wp}
             isOrigin={isOrigin}
             isDestination={isDestination}

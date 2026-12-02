@@ -4,6 +4,7 @@ import {
   Train, X, Search, Radio, Clock, MapPin, RefreshCw, Calendar
 } from 'lucide-react';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+import { AtelierStatusDot } from '../../features/ai-studio/components/StudioPrimitives';
 
 /**
  * Live Train Tracking Modal / Drawer displaying live running status,
@@ -29,10 +30,11 @@ export default function LiveTrainTrackerModal({
     if (!isOpen || reducedMotion || !modalRef.current) return;
     const ctx = gsap.context(() => {
       gsap.from(modalRef.current, {
-        y: 20,
+        y: 18,
         opacity: 0,
-        duration: 0.35,
+        duration: 0.55,
         ease: 'power3.out',
+        clearProps: 'transform,opacity',
       });
     }, modalRef);
     return () => ctx.revert();
@@ -44,26 +46,26 @@ export default function LiveTrainTrackerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm font-atelier-sans"
       role="dialog"
       aria-modal="true"
       aria-label="Live Train Running Status"
     >
       <div
         ref={modalRef}
-        className="w-full max-w-2xl rounded-2xl bg-[#0B100D]/95 border border-[#C4A77D]/35 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
+        className="w-full max-w-2xl rounded-[2px] bg-[#0B100D]/95 border border-[#C4A77D]/30 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3">
+        <div className="px-6 py-4 border-b border-[#C4A77D]/16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#315B40]/35 border border-[#315B40]/60 flex items-center justify-center">
-              <Radio className="w-4 h-4 text-[#C4A77D] animate-pulse" />
+            <div className="w-8 h-8 rounded-[2px] bg-[#142219] border border-[#C4A77D]/30 flex items-center justify-center">
+              <Radio className="w-4 h-4 text-[#C4A77D]" />
             </div>
             <div>
-              <h3 className="font-display text-base font-bold text-[#F1F3ED]">
-                Live Train Telemetry & Running Status
+              <h3 className="font-atelier text-2xl font-light text-[#F1F3ED]">
+                Live Rail <span className="italic text-[#C4A77D]">Telemetry</span>
               </h3>
-              <p className="text-[11px] font-mono text-[#8F9E93]">
+              <p className="text-[10.5px] font-mono text-[#8E9B90]">
                 {liveStatus?.source === 'live'
                   ? 'Connected to Express Live Rail Feed'
                   : 'Simulated Telemetry Fallback (Offline Mode)'}
@@ -75,7 +77,7 @@ export default function LiveTrainTrackerModal({
             type="button"
             onClick={onClose}
             aria-label="Close live tracker"
-            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-[#A6B1A7] hover:text-white cursor-pointer"
+            className="p-2 rounded-[2px] border border-[#C4A77D]/20 text-[#8E9B90] hover:text-[#F1F3ED] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -87,7 +89,7 @@ export default function LiveTrainTrackerModal({
             e.preventDefault();
             if (trainQuery.trim()) onFetchStatus?.(trainQuery.trim());
           }}
-          className="px-5 py-3 bg-[#111A14]/70 border-b border-white/10 flex items-center gap-2"
+          className="px-6 py-3 bg-[#111A14]/80 border-b border-[#C4A77D]/16 flex items-center gap-2.5"
         >
           <div className="relative flex-1">
             <Train className="w-4 h-4 text-[#C4A77D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -96,13 +98,13 @@ export default function LiveTrainTrackerModal({
               value={trainQuery}
               onChange={(e) => setTrainQuery(e.target.value)}
               placeholder="Enter train number (e.g. 12005, 22824)..."
-              className="glass-input w-full h-10 pl-9 pr-3 text-xs font-mono"
+              className="atelier-input w-full h-10 pl-9 pr-3 text-xs font-mono tabular-nums"
             />
           </div>
           <button
             type="submit"
             disabled={isLoading}
-            className="px-4 h-10 rounded-xl bg-[#315B40] hover:bg-[#3b6d4d] text-xs font-semibold text-[#F1F3ED] flex items-center gap-1.5 cursor-pointer"
+            className="atelier-btn-ivory px-5 h-10 inline-flex items-center gap-1.5 cursor-pointer"
           >
             {isLoading ? (
               <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -114,42 +116,43 @@ export default function LiveTrainTrackerModal({
         </form>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-4">
+        <div className="p-6 overflow-y-auto space-y-5">
           {isLoading ? (
             <div className="space-y-2.5" aria-busy="true">
               {[1, 2, 3, 4].map((n) => (
-                <div key={n} className="h-14 rounded-xl bg-white/5 animate-pulse" />
+                <div key={n} className="h-14 rounded-[2px] bg-[#142219]/60 animate-pulse" />
               ))}
             </div>
           ) : !liveStatus ? (
-            <div className="p-8 text-center text-xs text-[#8F9E93]">
-              Enter a train number above to inspect real-time route progress and station stops.
+            <div className="p-8 text-center text-xs text-[#8E9B90]">
+              Enter a train number above to inspect live route progress and station halts.
             </div>
           ) : (
             <>
               {/* Train Summary Banner */}
-              <div className="p-4 rounded-xl bg-[#17221A]/85 border border-[#C4A77D]/30 flex flex-wrap items-center justify-between gap-3">
+              <div className="p-4 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/25 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#C4A77D]">
+                  <span className="text-[10px] font-mono tabular-nums uppercase tracking-[0.2em] text-[#C4A77D]">
                     Train #{liveStatus.train_number}
                   </span>
-                  <h4 className="font-display text-sm sm:text-base font-bold text-[#F1F3ED]">
+                  <h4 className="font-atelier text-xl font-normal text-[#F1F3ED] mt-0.5">
                     {liveStatus.train_name}
                   </h4>
                   {liveStatus.current_station && (
-                    <p className="text-xs text-[#91B39A] mt-0.5 flex items-center gap-1">
+                    <p className="text-xs text-[#91B39A] mt-1 flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5" />
                       <span>Current Position: {liveStatus.current_station}</span>
                     </p>
                   )}
                 </div>
 
-                <div className="text-right">
-                  <span className="inline-block px-2.5 py-1 rounded-full bg-[#315B40]/40 border border-[#91B39A]/40 text-xs font-mono text-[#F1F3ED]">
-                    {liveStatus.running_status || 'On Time'}
-                  </span>
+                <div className="text-right space-y-1.5">
+                  <AtelierStatusDot
+                    tone="live"
+                    label={liveStatus.running_status || 'On Time'}
+                  />
                   {Array.isArray(liveStatus.runs_on) && (
-                    <div className="flex items-center justify-end gap-1 mt-1.5 text-[10px] font-mono text-[#8F9E93]">
+                    <div className="flex items-center justify-end gap-1 text-[10px] font-mono text-[#8E9B90]">
                       <Calendar className="w-3 h-3 text-[#C4A77D]" />
                       <span>{liveStatus.runs_on.join(' • ')}</span>
                     </div>
@@ -158,56 +161,53 @@ export default function LiveTrainTrackerModal({
               </div>
 
               {/* Stop-by-Stop Timeline */}
-              <div className="relative pl-6 space-y-3 before:content-[''] before:absolute before:left-[11px] before:top-2 before:bottom-2 before:w-[2px] before:bg-white/10">
+              <div className="relative pl-6 space-y-3 before:content-[''] before:absolute before:left-[11px] before:top-2 before:bottom-2 before:w-px before:bg-[#C4A77D]/25">
                 {timeline.map((stop, idx) => {
                   const isCurrent = stop.status === 'At Station' || idx === liveStatus.current_station_index;
                   const isDeparted = stop.status === 'Departed';
                   return (
                     <div
                       key={`${stop.station_code}-${idx}`}
-                      className={`relative p-3 rounded-xl border transition-colors ${
+                      className={`relative p-3.5 rounded-[2px] border transition-colors ${
                         isCurrent
-                          ? 'bg-[#17221A] border-[#C4A77D]/60'
-                          : 'bg-[#111A14]/75 border-white/10'
+                          ? 'bg-[#142219] border-[#C4A77D]/60'
+                          : 'bg-[#111A14]/75 border-[#C4A77D]/14'
                       }`}
                     >
-                      {/* Node dot */}
                       <span
-                        className={`absolute -left-[19px] top-4 w-3 h-3 rounded-full border-2 ${
+                        className={`absolute -left-[18px] top-4 w-2.5 h-2.5 rotate-45 border ${
                           isCurrent
-                            ? 'bg-[#C4A77D] border-[#0B100D] ring-4 ring-[#C4A77D]/25'
+                            ? 'bg-[#C4A77D] border-[#0B100D]'
                             : isDeparted
                             ? 'bg-[#315B40] border-[#91B39A]'
-                            : 'bg-[#111A14] border-white/30'
+                            : 'bg-[#0B100D] border-[#C4A77D]/40'
                         }`}
                       />
 
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <div className="flex items-center gap-2">
-                            <span className="text-xs font-mono font-bold text-[#C4A77D]">
+                            <span className="text-xs font-mono font-semibold text-[#C4A77D]">
                               {stop.station_code}
                             </span>
-                            <span className="text-xs font-semibold text-[#F1F3ED]">
+                            <span className="text-xs font-medium text-[#F1F3ED]">
                               {stop.station_name}
                             </span>
                             {isCurrent && (
-                              <span className="px-2 py-0.5 rounded-full bg-[#C4A77D]/20 text-[9.5px] font-mono text-[#C4A77D]">
-                                LIVE HERE
-                              </span>
+                              <AtelierStatusDot tone="standby" label="Live Here" />
                             )}
                           </div>
-                          <p className="text-[10.5px] font-mono text-[#8F9E93] mt-0.5">
+                          <p className="text-[10.5px] font-mono tabular-nums text-[#8E9B90] mt-0.5">
                             Day {stop.day_count || 1} • Platform {stop.platform || 'TBD'}
                           </p>
                         </div>
 
-                        <div className="text-right font-mono text-xs">
+                        <div className="text-right font-mono tabular-nums text-xs">
                           <span className="text-[#F1F3ED] flex items-center justify-end gap-1">
                             <Clock className="w-3 h-3 text-[#91B39A]" />
                             {stop.expected_arrival || stop.arrival_time || stop.departure_time || '—'}
                           </span>
-                          <span className="text-[10px] text-[#8F9E93]">{stop.status || 'Scheduled'}</span>
+                          <span className="text-[10px] text-[#8E9B90]">{stop.status || 'Scheduled'}</span>
                         </div>
                       </div>
                     </div>

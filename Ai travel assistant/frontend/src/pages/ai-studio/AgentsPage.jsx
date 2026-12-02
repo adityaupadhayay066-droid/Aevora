@@ -1,32 +1,36 @@
-import React, { useState } from 'react';
-import { Bot, Play, CheckCircle2, Terminal, AlertCircle } from 'lucide-react';
+import React, { useState, useRef } from 'react';
+import { Bot, Play, Terminal, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
+import { useAtelierReveal } from '../../features/ai-studio/hooks/useAtelierReveal';
 import {
   StudioSectionHeader,
   CapabilityGate,
   StudioErrorBanner,
   StudioLoadingSkeleton,
   EstimateDisclaimer,
+  AtelierStatusDot,
 } from '../../features/ai-studio/components/StudioPrimitives';
 
 const REGISTERED_AGENT_CATALOG = [
-  { id: 'route', name: 'Route Optimization Agent', role: 'Traces railway schedules & direct database tracks' },
-  { id: 'booking', name: 'Smart Booking Agent', role: 'Inspects static fare directory & reservation classes' },
-  { id: 'food', name: 'Gourmet Food Agent', role: 'Finds station eateries & regional specialties within meal budget' },
-  { id: 'budget', name: 'Budget Maximizer Agent', role: 'Allocates ticket, stay, meal, and contingency reserves' },
-  { id: 'weather', name: 'Climate Sentinel Agent', role: 'Evaluates corridor weather & delay risk indices' },
-  { id: 'safety', name: 'Security Guard Agent', role: 'Maps RPF assistance kiosks & station security coverage' },
-  { id: 'carbon', name: 'Carbon Tracker Agent', role: 'Compares electrified rail vs flight CO₂ footprint' },
-  { id: 'hotel', name: 'Hotel Aggregator Agent', role: 'Matches verified hotels & hostels near destination station' },
+  { id: 'route', numeral: 'I', name: 'Route Optimization Agent', role: 'Traces railway schedules & direct database tracks' },
+  { id: 'booking', numeral: 'II', name: 'Smart Booking Agent', role: 'Inspects static fare directory & reservation classes' },
+  { id: 'food', numeral: 'III', name: 'Gourmet Food Agent', role: 'Finds station eateries & regional specialties within meal budget' },
+  { id: 'budget', numeral: 'IV', name: 'Budget Maximizer Agent', role: 'Allocates ticket, stay, meal, and contingency reserves' },
+  { id: 'weather', numeral: 'V', name: 'Climate Sentinel Agent', role: 'Evaluates corridor weather & delay risk indices' },
+  { id: 'safety', numeral: 'VI', name: 'Security Guard Agent', role: 'Maps RPF assistance kiosks & station security coverage' },
+  { id: 'carbon', numeral: 'VII', name: 'Carbon Tracker Agent', role: 'Compares electrified rail vs flight CO₂ footprint' },
+  { id: 'hotel', numeral: 'VIII', name: 'Hotel Aggregator Agent', role: 'Matches verified hotels & hostels near destination station' },
 ];
 
 /**
- * AI Agent Center (/ai-studio/agents)
+ * 07 / Autonomous Agents (/ai-studio/agents)
  * Backed strictly by POST /api/agents/simulate (protected).
  */
 export default function AgentsPage() {
   const { isAuthenticated } = useAuth();
+  const pageRef = useRef(null);
+  useAtelierReveal(pageRef, []);
 
   const [source, setSource] = useState('NDLS');
   const [destination, setDestination] = useState('BBS');
@@ -39,7 +43,7 @@ export default function AgentsPage() {
   const [errorMsg, setErrorMsg] = useState('');
 
   const handleRunSimulation = async (e) => {
-    e.preventDefault();
+    if (e) e.preventDefault();
     if (!source.trim() || !destination.trim()) return;
 
     setIsRunning(true);
@@ -75,108 +79,109 @@ export default function AgentsPage() {
 
   if (!isAuthenticated) {
     return (
-      <div className="space-y-6">
+      <div ref={pageRef} className="space-y-6">
         <StudioSectionHeader
-          badge="Multi-Agent Pipeline"
-          title="AI Agent Center"
+          indexLabel="07 / Autonomous Agents"
+          title={
+            <>
+              Agent <span className="italic text-[#C4A77D]">Atelier</span>
+            </>
+          }
           subtitle="Execute the 8-agent simulation pipeline via POST /api/agents/simulate."
         />
         <CapabilityGate
           mode="auth"
           endpoint="POST /api/agents/simulate"
-          description="Sign in with your Aveora account to run multi-agent corridor simulations."
+          description="Sign in with your Aveora account to orchestrate multi-agent corridor simulations."
         />
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div ref={pageRef} className="space-y-8">
       <StudioSectionHeader
-        badge="Multi-Agent Pipeline"
-        title="AI Agent Center"
-        subtitle="Catalog and execution console for the 8 backend simulation agents registered under POST /api/agents/simulate."
+        indexLabel="07 / Autonomous Agents"
+        title={
+          <>
+            Agent <span className="italic text-[#C4A77D]">Atelier</span>
+          </>
+        }
+        subtitle="Catalog and execution console for the eight backend simulation disciplines registered under POST /api/agents/simulate."
       />
 
-      <EstimateDisclaimer text="Agent outputs combine database schedule/fare/hotel/food lookups with heuristic telemetry. Individual seat counts require live IRCTC transaction verification." />
+      <EstimateDisclaimer text="Agent dispatches combine database schedule/fare/hotel/food queries with heuristic telemetry. Live seat counts require direct IRCTC verification." />
 
-      {/* Execution Form */}
       <form
         onSubmit={handleRunSimulation}
-        className="p-5 rounded-2xl bg-[#111A14] border border-white/10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end"
+        data-atelier-row
+        className="p-5 rounded-[2px] bg-[#111A14] border atelier-hairline grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end"
       >
         <div>
-          <label className="block text-[11px] font-mono uppercase text-[#91B39A] mb-1">
-            Origin Code
-          </label>
+          <label className="atelier-kicker block mb-1.5">Origin Code</label>
           <input
             type="text"
             value={source}
             onChange={(e) => setSource(e.target.value)}
             required
-            className="glass-input w-full h-10 px-3 text-xs font-mono uppercase"
+            className="atelier-input w-full h-10 px-3 text-xs font-mono uppercase"
           />
         </div>
         <div>
-          <label className="block text-[11px] font-mono uppercase text-[#91B39A] mb-1">
-            Destination Code
-          </label>
+          <label className="atelier-kicker block mb-1.5">Destination Code</label>
           <input
             type="text"
             value={destination}
             onChange={(e) => setDestination(e.target.value)}
             required
-            className="glass-input w-full h-10 px-3 text-xs font-mono uppercase"
+            className="atelier-input w-full h-10 px-3 text-xs font-mono uppercase"
           />
         </div>
         <div>
-          <label className="block text-[11px] font-mono uppercase text-[#91B39A] mb-1">
-            Date
-          </label>
+          <label className="atelier-kicker block mb-1.5">Date</label>
           <input
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="glass-input w-full h-10 px-3 text-xs [color-scheme:dark]"
+            className="atelier-input w-full h-10 px-3 text-xs font-mono tabular-nums [color-scheme:dark]"
           />
         </div>
         <div>
-          <label className="block text-[11px] font-mono uppercase text-[#91B39A] mb-1">
-            Budget Cap (₹)
-          </label>
+          <label className="atelier-kicker block mb-1.5">Budget Cap (₹)</label>
           <input
             type="number"
             min={500}
             value={budget}
             onChange={(e) => setBudget(e.target.value)}
-            className="glass-input w-full h-10 px-3 text-xs font-mono"
+            className="atelier-input w-full h-10 px-3 text-xs font-mono tabular-nums"
           />
         </div>
         <button
           type="submit"
           disabled={isRunning}
-          className="h-10 px-4 rounded-xl bg-[#315B40] hover:bg-[#3b6d4d] disabled:opacity-50 text-xs font-semibold text-[#F1F3ED] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          className="atelier-btn-ivory h-10 px-5 disabled:opacity-45 inline-flex items-center justify-center gap-2 cursor-pointer"
         >
-          <Play className="w-3.5 h-3.5 text-[#C4A77D]" />
-          <span>{isRunning ? 'Simulating...' : 'Run 8 Agents'}</span>
+          <Play className="w-3 h-3" />
+          <span>{isRunning ? 'Executing...' : 'Simulate'}</span>
         </button>
       </form>
 
       <StudioErrorBanner message={errorMsg} onRetry={handleRunSimulation} />
 
-      {/* Registered Agent Catalog (Pre-Run) */}
       {!simData && !isRunning && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {REGISTERED_AGENT_CATALOG.map((ag) => (
             <div
               key={ag.id}
-              className="p-4 rounded-2xl bg-[#17221A] border border-white/10 space-y-1.5"
+              data-atelier-row
+              className="atelier-card p-5 space-y-2.5"
             >
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#F1F3ED]">
-                <Bot className="w-4 h-4 text-[#C4A77D] shrink-0" />
-                <span className="truncate">{ag.name}</span>
+              <div className="flex items-center justify-between">
+                <span className="font-atelier italic text-sm text-[#C4A77D]">{ag.numeral}.</span>
+                <Bot className="w-3.5 h-3.5 text-[#91B39A]" />
               </div>
-              <p className="text-[11px] text-[#A6B1A7] leading-relaxed">{ag.role}</p>
+              <h3 className="font-atelier text-lg font-normal text-[#F1F3ED]">{ag.name}</h3>
+              <p className="text-[11px] text-[#8E9B90] leading-relaxed">{ag.role}</p>
             </div>
           ))}
         </div>
@@ -184,44 +189,43 @@ export default function AgentsPage() {
 
       {isRunning && <StudioLoadingSkeleton rows={4} />}
 
-      {/* Live Agent Execution Results */}
       {simData?.agents && !isRunning && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {simData.agents.map((agent) => (
             <div
               key={agent.id}
-              className="p-5 rounded-2xl bg-[#17221A] border border-[#C4A77D]/25 space-y-3"
+              className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/25 space-y-3"
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b atelier-hairline">
                 <div className="flex items-center gap-2">
                   <Bot className="w-4 h-4 text-[#C4A77D]" />
-                  <h3 className="font-display text-sm font-bold text-[#F1F3ED]">
+                  <h3 className="font-atelier text-xl font-normal text-[#F1F3ED]">
                     {agent.name}
                   </h3>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-[#315B40]/40 border border-[#91B39A]/40 text-[10px] font-mono text-[#91B39A] inline-flex items-center gap-1">
-                  <CheckCircle2 className="w-3 h-3" />
-                  {agent.status} ({agent.progress}%)
-                </span>
+                <AtelierStatusDot
+                  tone="live"
+                  label={`${agent.status} ${agent.progress}%`}
+                />
               </div>
 
               <p className="text-xs text-[#F1F3ED] leading-relaxed">{agent.reasoning}</p>
 
               {Array.isArray(agent.logs) && agent.logs.length > 0 && (
-                <div className="p-3 rounded-xl bg-[#0B100D] border border-white/8 space-y-1">
-                  <div className="text-[10px] font-mono text-[#C4A77D] flex items-center gap-1 mb-1">
+                <div className="p-3.5 rounded-[2px] bg-[#0B100D] border atelier-hairline space-y-1">
+                  <div className="atelier-kicker text-[#C4A77D] flex items-center gap-1.5 mb-1.5">
                     <Terminal className="w-3 h-3" /> Execution Trace
                   </div>
                   {agent.logs.map((line, i) => (
-                    <p key={i} className="text-[10.5px] font-mono text-[#A6B1A7] leading-snug">
-                      &gt; {line}
+                    <p key={i} className="text-[10.5px] font-mono text-[#8E9B90] leading-snug">
+                      — {line}
                     </p>
                   ))}
                 </div>
               )}
 
               {agent.result && (
-                <div className="pt-2 border-t border-white/8 text-[11px] font-mono text-[#91B39A] space-y-1">
+                <div className="pt-2.5 border-t atelier-hairline text-[11px] font-mono tabular-nums text-[#91B39A] space-y-1">
                   {agent.result.primaryRoute && <p>Route: {agent.result.primaryRoute}</p>}
                   {agent.result.totalEstCost != null && (
                     <p>
@@ -239,7 +243,7 @@ export default function AgentsPage() {
                     </p>
                   )}
                   {agent.result.seat_availability_status && (
-                    <p className="text-[#A6B1A7] flex items-start gap-1">
+                    <p className="text-[#8E9B90] flex items-start gap-1.5">
                       <AlertCircle className="w-3 h-3 text-[#C4A77D] shrink-0 mt-0.5" />
                       <span>{agent.result.seat_availability_status}</span>
                     </p>
@@ -252,17 +256,12 @@ export default function AgentsPage() {
       )}
 
       {history.length > 0 && (
-        <div className="p-4 rounded-2xl bg-[#111A14] border border-white/10 text-xs space-y-2">
-          <span className="text-[10.5px] font-mono uppercase text-[#A6B1A7]">
-            Simulation Run History
-          </span>
-          <div className="flex flex-wrap gap-2">
+        <div className="pt-4 border-t atelier-hairline space-y-2">
+          <span className="atelier-kicker block">Simulation Archive</span>
+          <div className="flex flex-wrap gap-4 text-[11px] font-mono tabular-nums text-[#8E9B90]">
             {history.map((h) => (
-              <span
-                key={h.id}
-                className="px-3 py-1 rounded-full bg-[#17221A] border border-white/10 font-mono text-[11px] text-[#D4DDD6]"
-              >
-                {h.source} → {h.destination} (₹{h.budget}) • {h.count} agents
+              <span key={h.id}>
+                {h.source} → {h.destination} (₹{h.budget}) · {h.count} agents
               </span>
             ))}
           </div>

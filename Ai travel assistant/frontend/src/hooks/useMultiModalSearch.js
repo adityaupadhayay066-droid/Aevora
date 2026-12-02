@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { travelApi, aiApi } from '../services/api';
-import { CAMERA_PRESETS, GLOBE_RADIUS } from '../data/routeExplorerData';
+import { CAMERA_PRESETS } from '../data/routeExplorerData';
+import { computeCorridorCamera } from '../components/explorer/geoUtils';
 import {
   EXTENDED_MULTIMODAL_ROUTES,
   STATION_DIRECTORY,
@@ -175,7 +176,9 @@ export function useMultiModalSearch(initialParams = {}) {
   const [passengers, setPassengers] = useState(Number(initialParams.passengers) || 1);
   const [activeModes, setActiveModes] = useState(['rail', 'air', 'road', 'transit']);
   const [sortBy, setSortBy] = useState('recommended'); // 'recommended' | 'fastest' | 'cheapest' | 'fewest_transfers'
-  const [cameraTarget, setCameraTarget] = useState(EXTENDED_MULTIMODAL_ROUTES[0].cameraFocus);
+  const [cameraTarget, setCameraTarget] = useState(() =>
+    computeCorridorCamera(EXTENDED_MULTIMODAL_ROUTES[0])
+  );
 
   // Network & intelligence state
   const [isLoading, setIsLoading] = useState(false);
@@ -234,14 +237,14 @@ export function useMultiModalSearch(initialParams = {}) {
     return filteredRoutes.filter((r) => r.id !== activeRoute.id).slice(0, 3);
   }, [filteredRoutes, activeRoute]);
 
-  // Reset leg scrubber and update camera when activeRoute changes
+  // Reset leg scrubber and update angled corridor camera when activeRoute changes
   useEffect(() => {
     setActiveLegIndex(0);
     setSelectedWaypoint(null);
     setIsPlaying(false);
     setLiveTrainStatus(null);
-    if (activeRoute?.cameraFocus) {
-      setCameraTarget({ ...activeRoute.cameraFocus, _ts: Date.now() });
+    if (activeRoute) {
+      setCameraTarget(computeCorridorCamera(activeRoute));
     }
   }, [activeRoute?.id]);
 
@@ -388,9 +391,9 @@ export function useMultiModalSearch(initialParams = {}) {
     setSelectedWaypoint(waypoint);
     if (waypoint && typeof waypoint.lat === 'number' && typeof waypoint.lng === 'number') {
       setCameraTarget({
-        lat: waypoint.lat,
-        lng: waypoint.lng,
-        distance: 5.1,
+        lat: Math.max(-75, waypoint.lat - 2.4),
+        lng: waypoint.lng + 2.6,
+        distance: 4.35,
         _ts: Date.now(),
       });
     }

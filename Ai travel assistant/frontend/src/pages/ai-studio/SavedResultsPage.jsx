@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Bookmark, Trash2, Star } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
 import { useStudioStorage } from '../../features/ai-studio/hooks/useStudioStorage';
+import { useAtelierReveal } from '../../features/ai-studio/hooks/useAtelierReveal';
 import {
   StudioSectionHeader,
   StudioEmptyState,
@@ -11,13 +12,13 @@ import {
 } from '../../features/ai-studio/components/StudioPrimitives';
 
 /**
- * Saved Results (/ai-studio/saved)
- * Displays bookmarked AI Studio responses (local) and backend favorite corridors
- * (/api/users/favorites with confirmed deletion via DELETE /api/users/favorites/:id).
+ * 12 / Saved Results (/ai-studio/saved)
  */
 export default function SavedResultsPage() {
   const { isAuthenticated } = useAuth();
   const { savedResults, removeSavedResult } = useStudioStorage();
+  const pageRef = useRef(null);
+  useAtelierReveal(pageRef, []);
 
   const [favorites, setFavorites] = useState([]);
   const [loadingFavs, setLoadingFavs] = useState(false);
@@ -53,31 +54,35 @@ export default function SavedResultsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div ref={pageRef} className="space-y-8">
       <StudioSectionHeader
-        badge="Personal Workspace"
-        title="Saved Results & Corridors"
-        subtitle="Manage locally bookmarked AI outputs and account-persisted favorite routes (/api/users/favorites)."
+        indexLabel="12 / Saved Dossiers"
+        title={
+          <>
+            Curated <span className="italic text-[#C4A77D]">Dossiers</span>
+          </>
+        }
+        subtitle="Manage archived AI Studio insights and account-persisted favorite corridors (/api/users/favorites)."
       />
 
       <StudioErrorBanner message={errorMsg} />
 
       {/* Backend Favorite Corridors */}
-      <section className="space-y-3">
-        <h2 className="font-display text-sm font-bold text-[#F1F3ED] flex items-center gap-2">
-          <Star className="w-4 h-4 text-[#C4A77D]" />
+      <section className="space-y-3.5">
+        <h2 className="atelier-kicker text-[#C4A77D] flex items-center gap-2">
+          <Star className="w-3.5 h-3.5" />
           Account Favorite Corridors (/api/users/favorites)
         </h2>
 
         {!isAuthenticated ? (
-          <p className="text-xs text-[#A6B1A7]">
+          <p className="text-xs text-[#8E9B90]">
             Sign in to view and manage your account favorite routes.
           </p>
         ) : loadingFavs ? (
           <StudioLoadingSkeleton rows={2} />
         ) : favorites.length === 0 ? (
           <StudioEmptyState
-            title="No favorite station pairs saved"
+            title="No favorite corridors archived"
             description="Favorite routes saved in your account appear here."
           />
         ) : (
@@ -85,7 +90,7 @@ export default function SavedResultsPage() {
             {favorites.map((fav) => (
               <div
                 key={fav.id}
-                className="p-4 rounded-xl bg-[#17221A] border border-white/10 flex items-center justify-between gap-3 text-xs"
+                className="p-4 rounded-[2px] bg-[#111A14] border atelier-hairline flex items-center justify-between gap-3 text-xs"
               >
                 <div>
                   <span className="font-mono text-[#C4A77D] font-bold">
@@ -97,18 +102,18 @@ export default function SavedResultsPage() {
                 </div>
 
                 {confirmDeleteFavId === fav.id ? (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => handleDeleteFavorite(fav.id)}
-                      className="px-2 py-1 rounded bg-rose-500/25 text-rose-200 text-[11px] cursor-pointer"
+                      className="px-2.5 py-1 border border-[#9E5A5A] text-[#E4B8B8] text-[10px] uppercase tracking-wider cursor-pointer"
                     >
                       Confirm
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteFavId(null)}
-                      className="px-2 py-1 rounded bg-white/5 text-[#A6B1A7] text-[11px] cursor-pointer"
+                      className="px-2.5 py-1 border atelier-hairline text-[#8E9B90] text-[10px] uppercase tracking-wider cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -118,7 +123,7 @@ export default function SavedResultsPage() {
                     type="button"
                     onClick={() => setConfirmDeleteFavId(fav.id)}
                     aria-label="Delete favorite route"
-                    className="p-1.5 rounded-lg bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                    className="p-1.5 text-[#8E9B90] hover:text-[#C98B8B] cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -130,34 +135,38 @@ export default function SavedResultsPage() {
       </section>
 
       {/* Bookmarked AI Outputs */}
-      <section className="space-y-3">
-        <h2 className="font-display text-sm font-bold text-[#F1F3ED] flex items-center gap-2">
-          <Bookmark className="w-4 h-4 text-[#91B39A]" />
-          Bookmarked AI Outputs ({savedResults.length})
+      <section className="space-y-3.5">
+        <h2 className="atelier-kicker text-[#91B39A] flex items-center gap-2">
+          <Bookmark className="w-3.5 h-3.5" />
+          Archived AI Outputs ({savedResults.length})
         </h2>
 
         {savedResults.length === 0 ? (
           <StudioEmptyState
-            title="No saved AI results yet"
-            description="Use the Save button inside AI Assistant, Trip Planner, or RAG Explorer to bookmark insights."
+            title="No archived outputs yet"
+            description="Use the Archive button inside Concierge Assistant, Itinerary Atelier, or Archive RAG to preserve notes."
           />
         ) : (
-          <div className="space-y-3">
+          <div className="divide-y divide-[#C4A77D]/14 border-y atelier-hairline">
             {savedResults.map((item) => (
               <div
                 key={item.id}
-                className="p-4 rounded-xl bg-[#111A14] border border-white/10 flex items-start justify-between gap-3 text-xs"
+                className="py-5 flex items-start justify-between gap-4 text-xs"
               >
                 <div className="space-y-1.5 min-w-0">
-                  <div className="flex items-center gap-2 font-mono text-[10.5px] text-[#C4A77D]">
+                  <div className="flex items-center gap-2.5 font-mono text-[10px] uppercase tracking-[0.16em] text-[#C4A77D]">
                     <span>{item.module}</span>
                     <span>•</span>
-                    <span className="text-[#A6B1A7]">
+                    <span className="text-[#8E9B90]">
                       {new Date(item.createdAt).toLocaleString()}
                     </span>
                   </div>
-                  {item.title && <h3 className="font-semibold text-[#F1F3ED]">{item.title}</h3>}
-                  <p className="text-[#A6B1A7] whitespace-pre-wrap leading-relaxed">
+                  {item.title && (
+                    <h3 className="font-atelier text-xl font-normal text-[#F1F3ED]">
+                      {item.title}
+                    </h3>
+                  )}
+                  <p className="text-[#8E9B90] whitespace-pre-wrap leading-relaxed">
                     {item.content}
                   </p>
                 </div>
@@ -166,7 +175,7 @@ export default function SavedResultsPage() {
                   type="button"
                   onClick={() => removeSavedResult(item.id)}
                   aria-label="Remove saved result"
-                  className="p-1.5 rounded-lg bg-white/5 hover:bg-rose-500/20 text-[#A6B1A7] hover:text-rose-300 shrink-0 cursor-pointer"
+                  className="p-1.5 text-[#8E9B90] hover:text-[#C98B8B] shrink-0 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>

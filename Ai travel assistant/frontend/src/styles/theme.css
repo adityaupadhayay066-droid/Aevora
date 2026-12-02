@@ -245,3 +245,148 @@
     animation-play-state: paused;
   }
 }
+
+/* ─── Aveora Digital Atelier (AI Studio Editorial System) ─── */
+.font-atelier {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+}
+
+.font-atelier-sans {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.atelier-kicker {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 10px;
+  line-height: 1.4;
+  text-transform: uppercase;
+  letter-spacing: 0.24em;
+  color: #8E9B90;
+}
+
+.atelier-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
+}
+
+.atelier-hairline {
+  border-color: rgba(196, 167, 125, 0.16);
+}
+
+.atelier-input {
+  background-color: #111A14;
+  border: 1px solid rgba(196, 167, 125, 0.2);
+  border-radius: 2px;
+  color: #F1F3ED;
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  transition: border-color 0.35s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.35s ease;
+}
+
+.atelier-input:focus {
+  outline: none;
+  border-color: #C4A77D;
+  background-color: #142219;
+}
+
+.atelier-input::placeholder {
+  color: #8E9B90;
+}
+
+.atelier-underline {
+  position: relative;
+}
+
+.atelier-underline::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background-color: #C4A77D;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.atelier-underline:hover::after,
+.atelier-underline[data-active='true']::after {
+  transform: scaleX(1);
+}
+
+.atelier-card {
+  position: relative;
+  background-color: #111A14;
+  border: 1px solid rgba(196, 167, 125, 0.16);
+  border-radius: 2px;
+  transition: background-color 0.45s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.atelier-card:hover {
+  background-color: #16211A;
+  border-color: rgba(196, 167, 125, 0.44);
+}
+
+.atelier-card .atelier-arrow {
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.atelier-card:hover .atelier-arrow {
+  transform: translateX(4px);
+}
+
+.atelier-btn-ivory {
+  background-color: #F1F3ED;
+  color: #0B100D;
+  border: 1px solid #F1F3ED;
+  border-radius: 2px;
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  transition: background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1), color 0.35s ease, border-color 0.35s ease;
+}
+
+.atelier-btn-ivory:hover:not(:disabled) {
+  background-color: #C4A77D;
+  border-color: #C4A77D;
+  color: #0B100D;
+}
+
+.atelier-btn-brass {
+  background-color: transparent;
+  color: #C4A77D;
+  border: 1px solid rgba(196, 167, 125, 0.45);
+  border-radius: 2px;
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  transition: background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.35s ease, color 0.35s ease;
+}
+
+.atelier-btn-brass:hover:not(:disabled) {
+  background-color: rgba(196, 167, 125, 0.12);
+  border-color: #C4A77D;
+  color: #F1F3ED;
+}
+
+.atelier-btn-ghost {
+  background-color: transparent;
+  color: #A6B1A7;
+  border: 1px solid rgba(196, 167, 125, 0.16);
+  border-radius: 2px;
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  transition: border-color 0.35s ease, color 0.35s ease, background-color 0.35s ease;
+}
+
+.atelier-btn-ghost:hover:not(:disabled) {
+  border-color: rgba(196, 167, 125, 0.45);
+  color: #F1F3ED;
+  background-color: rgba(20, 34, 25, 0.6);
+}

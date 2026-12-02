@@ -96,14 +96,16 @@ export default function StationAutocompleteInput({
           placeholder={placeholder}
           required={required}
           autoComplete="off"
-          className={`glass-input w-full ${
-            compact ? 'h-9 pl-8 pr-2.5 text-xs' : 'h-12 pl-10 pr-3.5 text-sm font-medium'
-          } rounded-xl`}
+          className={`${
+            compact
+              ? 'atelier-input h-9 pl-8 pr-2.5 text-xs'
+              : 'glass-input h-12 pl-10 pr-3.5 text-sm font-medium rounded-xl'
+          } w-full`}
         />
       </div>
 
       {open && (suggestions.length > 0 || loading) && (
-        <div className="absolute left-0 right-0 mt-1.5 z-50 rounded-xl bg-[#0B100D]/95 backdrop-blur-xl border border-[#C4A77D]/30 shadow-2xl overflow-hidden max-h-64 overflow-y-auto">
+        <div className={`absolute left-0 right-0 mt-1.5 z-50 ${compact ? 'rounded-[2px]' : 'rounded-xl'} bg-[#0B100D]/95 backdrop-blur-xl border border-[#C4A77D]/30 shadow-2xl overflow-hidden max-h-64 overflow-y-auto`}>
           {loading && suggestions.length === 0 ? (
             <div className="px-3.5 py-2.5 text-xs text-[#8F9E93] font-mono">
               Resolving stations & hubs...

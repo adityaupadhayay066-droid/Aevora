@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import {
-  CalendarRange, Sparkles, Utensils, ShieldCheck, Leaf, Bookmark, CheckCircle2, Save
-} from 'lucide-react';
+import { CalendarRange, Utensils, ShieldCheck, Leaf, Bookmark, CheckCircle2, Save } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
 import { useStudioStorage } from '../../features/ai-studio/hooks/useStudioStorage';
+import { useAtelierReveal } from '../../features/ai-studio/hooks/useAtelierReveal';
 import {
   StudioSectionHeader,
   CapabilityGate,
@@ -17,13 +16,16 @@ import {
 const INTEREST_OPTIONS = ['Heritage', 'Alpine & Scenic', 'Culinary', 'Eco-Rail', 'Culture & Museums'];
 
 /**
- * AI Trip Planner (/ai-studio/trip-planner)
+ * 03 / Itinerary Atelier (/ai-studio/trip-planner)
  * Backed by POST /api/ai/copilot/query, POST /api/ai/recommend-food, and POST /api/travel/save-trip.
  */
 export default function TripPlannerPage() {
   const [searchParams] = useSearchParams();
   const { isAuthenticated } = useAuth();
   const { saveResult, appendSessionHistory } = useStudioStorage();
+  const pageRef = useRef(null);
+
+  useAtelierReveal(pageRef, []);
 
   const [origin, setOrigin] = useState('New Delhi');
   const [destination, setDestination] = useState(searchParams.get('q') || 'Shimla');
@@ -32,7 +34,7 @@ export default function TripPlannerPage() {
   );
   const [days, setDays] = useState(3);
   const [budget, setBudget] = useState(12000);
-  const [travelers, setTravelers] = useState(2);
+  const [travelers] = useState(2);
   const [interests, setInterests] = useState(['Heritage', 'Alpine & Scenic']);
   const [refinement, setRefinement] = useState('');
 
@@ -110,104 +112,99 @@ export default function TripPlannerPage() {
         predicted_price: planResult?.cost_breakdown?.predicted_total || Number(budget),
         predicted_time: `${days} days`,
       });
-      setSaveTripMessage(res?.message || 'Trip saved to your MySQL history.');
+      setSaveTripMessage(res?.message || 'Trip dossier persisted to your account.');
     } catch (err) {
       setErrorMsg(err?.response?.data?.message || 'Failed to save trip to /api/travel/save-trip.');
     }
   };
 
   return (
-    <div className="space-y-6">
+    <div ref={pageRef} className="space-y-8">
       <StudioSectionHeader
-        badge="Copilot Planning"
-        title="AI Trip Planner"
-        subtitle="Build structured multi-day itineraries using POST /api/ai/copilot/query and POST /api/ai/recommend-food."
+        indexLabel="03 / Itinerary Atelier"
+        title={
+          <>
+            Itinerary <span className="italic text-[#C4A77D]">Composition</span>
+          </>
+        }
+        subtitle="Bespoke journey composition utilizing POST /api/ai/copilot/query and POST /api/ai/recommend-food."
       />
 
-      <EstimateDisclaimer text="Important: AI-generated itineraries, estimated budgets, and suggested schedules are planning drafts—not confirmed ticket or hotel reservations." />
+      <EstimateDisclaimer text="Important: AI-composed itineraries, estimated allocations, and suggested corridors are planning drafts—not confirmed ticket or hotel reservations." />
 
       {!isAuthenticated ? (
         <CapabilityGate
           mode="auth"
           endpoint="POST /api/ai/copilot/query"
-          description="Sign in with your Aveora account to run personalized AI Copilot planning and save trips to your account."
+          description="Sign in with your Aveora account to compose personalized AI Copilot itineraries and archive trips."
         />
       ) : (
         <>
           <StudioErrorBanner message={errorMsg} />
 
-          {/* Builder Form */}
+          {/* Architectural Form Strip */}
           <form
             onSubmit={(e) => handleGeneratePlan(e)}
-            className="p-5 sm:p-6 rounded-2xl bg-[#111A14] border border-white/10 space-y-4"
+            data-atelier-row
+            className="p-6 rounded-[2px] bg-[#111A14] border atelier-hairline space-y-5"
           >
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               <div>
-                <label className="block text-[11px] font-mono uppercase text-[#91B39A] mb-1">
-                  Origin City
-                </label>
+                <label className="atelier-kicker block mb-1.5">Origin City</label>
                 <input
                   type="text"
                   value={origin}
                   onChange={(e) => setOrigin(e.target.value)}
                   required
-                  className="glass-input w-full h-10 px-3 text-xs"
+                  className="atelier-input w-full h-10 px-3 text-xs"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-mono uppercase text-[#91B39A] mb-1">
-                  Destination
-                </label>
+                <label className="atelier-kicker block mb-1.5">Destination</label>
                 <input
                   type="text"
                   value={destination}
                   onChange={(e) => setDestination(e.target.value)}
                   required
-                  className="glass-input w-full h-10 px-3 text-xs"
+                  className="atelier-input w-full h-10 px-3 text-xs"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-mono uppercase text-[#91B39A] mb-1">
-                  Start Date
-                </label>
+                <label className="atelier-kicker block mb-1.5">Departure Date</label>
                 <input
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="glass-input w-full h-10 px-3 text-xs [color-scheme:dark]"
+                  className="atelier-input w-full h-10 px-3 text-xs font-mono tabular-nums [color-scheme:dark]"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-mono uppercase text-[#91B39A] mb-1">
-                  Duration (Days)
-                </label>
+                <label className="atelier-kicker block mb-1.5">Duration (Days)</label>
                 <input
                   type="number"
                   min={1}
                   max={14}
                   value={days}
                   onChange={(e) => setDays(Number(e.target.value) || 1)}
-                  className="glass-input w-full h-10 px-3 text-xs font-mono"
+                  className="atelier-input w-full h-10 px-3 text-xs font-mono tabular-nums"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-mono uppercase text-[#91B39A] mb-1">
-                  Budget (₹)
-                </label>
+                <label className="atelier-kicker block mb-1.5">Budget Cap (₹)</label>
                 <input
                   type="number"
                   min={1000}
                   step={500}
                   value={budget}
                   onChange={(e) => setBudget(Number(e.target.value) || 1000)}
-                  className="glass-input w-full h-10 px-3 text-xs font-mono"
+                  className="atelier-input w-full h-10 px-3 text-xs font-mono tabular-nums"
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-mono text-[#A6B1A7] mr-1">Interests:</span>
+            <div className="pt-3 border-t atelier-hairline flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="atelier-kicker mr-2">Sensibilities</span>
                 {INTEREST_OPTIONS.map((tag) => {
                   const active = interests.includes(tag);
                   return (
@@ -215,10 +212,10 @@ export default function TripPlannerPage() {
                       key={tag}
                       type="button"
                       onClick={() => toggleInterest(tag)}
-                      className={`px-2.5 py-1 rounded-full text-[11px] border cursor-pointer transition-colors ${
+                      className={`px-3 py-1 rounded-[2px] text-[10px] uppercase tracking-[0.16em] border cursor-pointer transition-colors ${
                         active
-                          ? 'bg-[#315B40] border-[#C4A77D]/50 text-[#F1F3ED]'
-                          : 'bg-[#17221A] border-white/10 text-[#A6B1A7]'
+                          ? 'bg-[#142219] border-[#C4A77D] text-[#F1F3ED]'
+                          : 'bg-transparent border-[#C4A77D]/18 text-[#8E9B90] hover:text-[#F1F3ED]'
                       }`}
                     >
                       {tag}
@@ -230,10 +227,10 @@ export default function TripPlannerPage() {
               <button
                 type="submit"
                 disabled={isGenerating}
-                className="px-5 py-2.5 rounded-xl bg-[#315B40] hover:bg-[#3b6d4d] disabled:opacity-50 text-xs font-semibold text-[#F1F3ED] inline-flex items-center gap-2 cursor-pointer"
+                className="atelier-btn-ivory px-6 py-2.5 disabled:opacity-45 inline-flex items-center gap-2 cursor-pointer"
               >
-                <CalendarRange className="w-4 h-4 text-[#C4A77D]" />
-                <span>{isGenerating ? 'Synthesizing...' : 'Generate Plan'}</span>
+                <CalendarRange className="w-3.5 h-3.5" />
+                <span>{isGenerating ? 'Composing...' : 'Compose'}</span>
               </button>
             </div>
           </form>
@@ -241,23 +238,21 @@ export default function TripPlannerPage() {
           {isGenerating && <StudioLoadingSkeleton rows={3} />}
 
           {planResult && !isGenerating && (
-            <div className="space-y-5">
-              {/* Summary & Actions */}
-              <div className="p-5 rounded-2xl bg-[#17221A] border border-[#C4A77D]/30 space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <span className="text-[10.5px] font-mono uppercase text-[#C4A77D]">
-                      Copilot Reasoning
-                    </span>
-                    <p className="text-sm text-[#F1F3ED] mt-1 leading-relaxed">
+            <div className="space-y-6">
+              {/* Reasoning Dossier */}
+              <div className="p-6 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/25 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="space-y-2 max-w-2xl">
+                    <span className="atelier-kicker text-[#C4A77D]">Copilot Synthesis</span>
+                    <p className="font-atelier text-xl sm:text-2xl font-light text-[#F1F3ED] leading-relaxed">
                       {planResult.reasoning}
                     </p>
                     {Array.isArray(planResult.sources) && planResult.sources.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 mt-2">
+                      <div className="flex flex-wrap gap-3 pt-1">
                         {planResult.sources.map((src) => (
                           <span
                             key={src}
-                            className="px-2 py-0.5 rounded bg-[#111A14] border border-white/10 text-[10px] font-mono text-[#91B39A]"
+                            className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#91B39A]"
                           >
                             Source: {src}
                           </span>
@@ -266,130 +261,128 @@ export default function TripPlannerPage() {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5">
                     <button
                       type="button"
                       onClick={() => {
                         saveResult({
-                          module: 'Trip Planner',
+                          module: 'Itinerary Atelier',
                           title: `${origin} → ${destination} (${days}d)`,
                           content: planResult.reasoning,
                         });
                         setBookmarked(true);
                       }}
-                      className="px-3 py-1.5 rounded-xl bg-[#111A14] border border-white/10 text-xs text-[#D4DDD6] hover:text-[#C4A77D] inline-flex items-center gap-1.5 cursor-pointer"
+                      className="atelier-btn-brass px-4 py-2 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Bookmark className="w-3.5 h-3.5" />
-                      <span>{bookmarked ? 'Bookmarked' : 'Save Draft'}</span>
+                      <span>{bookmarked ? 'Archived' : 'Archive Draft'}</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setConfirmSaveOpen(true)}
-                      className="px-3 py-1.5 rounded-xl bg-[#315B40] hover:bg-[#3b6d4d] text-xs font-semibold text-[#F1F3ED] inline-flex items-center gap-1.5 cursor-pointer"
+                      className="atelier-btn-ivory px-4 py-2 inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Save className="w-3.5 h-3.5 text-[#C4A77D]" />
-                      <span>Save to Account</span>
+                      <Save className="w-3.5 h-3.5" />
+                      <span>Save Trip</span>
                     </button>
                   </div>
                 </div>
 
                 {confirmSaveOpen && (
-                  <div className="p-3.5 rounded-xl bg-[#111A14] border border-[#C4A77D]/40 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="p-4 rounded-[2px] bg-[#0B100D] border border-[#C4A77D]/45 flex flex-wrap items-center justify-between gap-3 text-xs">
                     <span className="text-[#F1F3ED]">
-                      Confirm saving this trip estimate ({origin} → {destination}, ₹{budget}) to `/api/travel/save-trip`?
+                      Confirm persisting this itinerary draft ({origin} → {destination}, ₹{budget}) to /api/travel/save-trip?
                     </span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => setConfirmSaveOpen(false)}
-                        className="px-3 py-1 rounded-lg bg-white/5 text-[#A6B1A7] cursor-pointer"
+                        className="atelier-btn-ghost px-3 py-1.5 cursor-pointer"
                       >
                         Cancel
                       </button>
                       <button
                         type="button"
                         onClick={handleConfirmSaveTrip}
-                        className="px-3 py-1 rounded-lg bg-[#315B40] text-white font-semibold cursor-pointer"
+                        className="atelier-btn-ivory px-3.5 py-1.5 cursor-pointer"
                       >
-                        Confirm Save
+                        Confirm
                       </button>
                     </div>
                   </div>
                 )}
 
                 {saveTripMessage && (
-                  <div className="text-xs font-mono text-[#91B39A] flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4" />
+                  <div className="text-xs font-mono text-[#91B39A] flex items-center gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>{saveTripMessage}</span>
                   </div>
                 )}
               </div>
 
-              {/* Cost, Risk & Carbon Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* 3-Column Architectural Breakdown */}
+              <div className="grid grid-cols-1 md:grid-cols-3 border-y atelier-hairline divide-y md:divide-y-0 md:divide-x divide-[#C4A77D]/16">
                 {planResult.cost_breakdown && (
-                  <div className="p-4 rounded-2xl bg-[#111A14] border border-white/10 space-y-2 text-xs">
-                    <span className="text-[10.5px] font-mono uppercase text-[#C4A77D]">
-                      Estimated Cost Breakdown
-                    </span>
+                  <div className="py-5 md:pr-6 space-y-2.5 text-xs">
+                    <span className="atelier-kicker text-[#C4A77D] block">Estimated Allocation</span>
                     <div className="flex justify-between">
-                      <span className="text-[#A6B1A7]">Transit Est.</span>
-                      <span className="font-mono text-[#F1F3ED]">₹{planResult.cost_breakdown.ticket_fare}</span>
+                      <span className="text-[#8E9B90]">Transit Estimate</span>
+                      <span className="font-mono tabular-nums text-[#F1F3ED]">₹{planResult.cost_breakdown.ticket_fare}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-[#A6B1A7]">Meals Est.</span>
-                      <span className="font-mono text-[#F1F3ED]">₹{planResult.cost_breakdown.catering_meals}</span>
+                      <span className="text-[#8E9B90]">Dining Estimate</span>
+                      <span className="font-mono tabular-nums text-[#F1F3ED]">₹{planResult.cost_breakdown.catering_meals}</span>
                     </div>
-                    <div className="flex justify-between pt-1.5 border-t border-white/10 font-semibold">
-                      <span className="text-[#F1F3ED]">Predicted Total</span>
-                      <span className="font-mono text-[#C4A77D]">₹{planResult.cost_breakdown.predicted_total}</span>
+                    <div className="flex justify-between pt-2 border-t atelier-hairline font-medium">
+                      <span className="text-[#F1F3ED]">Projected Total</span>
+                      <span className="font-mono tabular-nums text-[#C4A77D]">₹{planResult.cost_breakdown.predicted_total}</span>
                     </div>
                   </div>
                 )}
 
                 {planResult.risk_analysis && (
-                  <div className="p-4 rounded-2xl bg-[#111A14] border border-white/10 space-y-2 text-xs">
-                    <span className="text-[10.5px] font-mono uppercase text-[#91B39A] flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5" /> Risk & Safety Signals
+                  <div className="py-5 md:px-6 space-y-2 text-xs">
+                    <span className="atelier-kicker text-[#91B39A] flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5" /> Advisory Signals
                     </span>
-                    <p className="text-[#D4DDD6]">Weather: {planResult.risk_analysis.weather_warning}</p>
-                    <p className="text-[#A6B1A7]">Safety: {planResult.risk_analysis.safety_profile}</p>
-                    <p className="text-[#A6B1A7] font-mono">Crowd: {planResult.risk_analysis.crowd_density_rating}</p>
+                    <p className="text-[#F1F3ED]">Weather: {planResult.risk_analysis.weather_warning}</p>
+                    <p className="text-[#8E9B90]">Security: {planResult.risk_analysis.safety_profile}</p>
+                    <p className="text-[#8E9B90] font-mono">Crowd: {planResult.risk_analysis.crowd_density_rating}</p>
                   </div>
                 )}
 
                 {planResult.carbon_footprint && (
-                  <div className="p-4 rounded-2xl bg-[#111A14] border border-white/10 space-y-2 text-xs">
-                    <span className="text-[10.5px] font-mono uppercase text-[#91B39A] flex items-center gap-1">
-                      <Leaf className="w-3.5 h-3.5" /> Eco Footprint Estimate
+                  <div className="py-5 md:pl-6 space-y-2 text-xs">
+                    <span className="atelier-kicker text-[#91B39A] flex items-center gap-1.5">
+                      <Leaf className="w-3.5 h-3.5" /> Carbon Footprint
                     </span>
-                    <p className="text-[#F1F3ED] font-mono">
+                    <p className="text-[#F1F3ED] font-mono tabular-nums">
                       Rail: {planResult.carbon_footprint.rail_emissions_co2} kg CO₂
                     </p>
-                    <p className="text-[#A6B1A7] font-mono">
+                    <p className="text-[#8E9B90] font-mono tabular-nums">
                       Saved vs Flight: {planResult.carbon_footprint.net_co2_saved_kg} kg
                     </p>
                   </div>
                 )}
               </div>
 
-              {/* Culinary Guidance from /api/ai/recommend-food */}
+              {/* Culinary Guidance */}
               {foodResult && (
-                <div className="p-4 rounded-2xl bg-[#111A14] border border-white/10 space-y-2">
-                  <div className="flex items-center gap-2 text-xs font-mono uppercase text-[#C4A77D]">
+                <div className="p-5 rounded-[2px] bg-[#111A14] border atelier-hairline space-y-2.5">
+                  <div className="flex items-center gap-2 atelier-kicker text-[#C4A77D]">
                     <Utensils className="w-3.5 h-3.5" />
-                    <span>Culinary Intelligence ({foodResult.destination})</span>
+                    <span>Culinary Notes — {foodResult.destination}</span>
                   </div>
-                  <p className="text-xs text-[#D4DDD6] leading-relaxed">{foodResult.reasoning}</p>
+                  <p className="text-xs sm:text-sm text-[#F1F3ED] leading-relaxed">{foodResult.reasoning}</p>
                   {Array.isArray(foodResult.recommended_tags) && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
+                    <div className="flex flex-wrap gap-3 pt-1">
                       {foodResult.recommended_tags.map((t) => (
                         <span
                           key={t}
-                          className="px-2 py-0.5 rounded-full bg-[#17221A] border border-white/10 text-[10.5px] text-[#91B39A]"
+                          className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#91B39A]"
                         >
-                          {t}
+                          — {t}
                         </span>
                       ))}
                     </div>
@@ -406,21 +399,20 @@ export default function TripPlannerPage() {
                     setRefinement('');
                   }
                 }}
-                className="flex gap-2"
+                className="flex items-stretch gap-3"
               >
                 <input
                   type="text"
                   value={refinement}
                   onChange={(e) => setRefinement(e.target.value)}
-                  placeholder="Refine this itinerary (e.g. prioritize morning trains or lower budget)..."
-                  className="glass-input flex-1 h-10 px-3.5 text-xs"
+                  placeholder="Refine this dossier (e.g., morning departures or lower budget)..."
+                  className="atelier-input flex-1 h-11 px-4 text-xs"
                 />
                 <button
                   type="submit"
-                  className="px-4 h-10 rounded-xl bg-[#17221A] hover:bg-[#142219] border border-[#C4A77D]/40 text-xs font-medium text-[#C4A77D] inline-flex items-center gap-1.5 cursor-pointer"
+                  className="atelier-btn-brass px-6 h-11 cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Refine</span>
+                  Refine
                 </button>
               </form>
             </div>

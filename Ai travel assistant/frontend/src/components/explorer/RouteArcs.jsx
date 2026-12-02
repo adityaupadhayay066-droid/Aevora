@@ -5,9 +5,10 @@ import { GLOBE_RADIUS, TRANSPORT_MODES } from '../../data/routeExplorerData';
 import { createGeodesicCurve } from './geoUtils';
 
 /**
- * Renders a single multi-modal route leg as an elevated 3D geodesic arc
- * with mode-specific elevation, dash/solid styling, hover feedback, and
- * an animated traveler pulse when active.
+ * Renders a single multi-modal route leg as an elevated 3D geodesic arc:
+ * - Active leg: luminous brushed champagne gold (#C4A77D), draw-in reveal,
+ *   traveling ivory-gold light pulse + trailing halo.
+ * - Inactive legs: muted sage-emerald (#315B40) preserving full corridor context.
  */
 function RouteLegArc({
   leg,
@@ -17,10 +18,12 @@ function RouteLegArc({
   onSelectLeg,
 }) {
   const pulseRef = useRef(null);
+  const pulseAuraRef = useRef(null);
+  const drawProgressRef = useRef(isActive && !reducedMotion ? 0 : 1);
   const [hovered, setHovered] = useState(false);
   const modeMeta = TRANSPORT_MODES[leg.mode] || TRANSPORT_MODES.rail;
 
-  const { curve, tubeGeom, lineGeom, dashMat } = useMemo(() => {
+  const { curve, tubeGeom, haloGeom, lineGeom, dashMat } = useMemo(() => {
     const c = createGeodesicCurve(
       leg.from,
       leg.to,
@@ -28,24 +31,24 @@ function RouteLegArc({
       modeMeta.elevationFactor
     );
 
-    const radius = isActive ? modeMeta.tubeRadius * 1.35 : modeMeta.tubeRadius;
-    const tGeom = new THREE.TubeGeometry(c, 56, radius, 8, false);
+    const coreRadius = isActive ? modeMeta.tubeRadius * 1.15 : modeMeta.tubeRadius * 0.72;
+    const tGeom = new THREE.TubeGeometry(c, 64, coreRadius, 10, false);
+    const hGeom = new THREE.TubeGeometry(c, 64, coreRadius * 2.1, 10, false);
 
-    // Dashed centerline for air & local/ferry modes
-    const points = c.getPoints(64);
+    // Subtle centerline / dashed trace for air & local/ferry modes
+    const points = c.getPoints(72);
     const lGeom = new THREE.BufferGeometry().setFromPoints(points);
     const dMat = new THREE.LineDashedMaterial({
-      color: isActive ? '#F1F3ED' : modeMeta.color,
-      dashSize: modeMeta.dashed ? 0.09 : 1.0,
-      gapSize: modeMeta.dashed ? 0.06 : 0.0,
+      color: isActive ? '#C4A77D' : '#315B40',
+      dashSize: modeMeta.dashed ? 0.08 : 1.0,
+      gapSize: modeMeta.dashed ? 0.05 : 0.0,
       transparent: true,
-      opacity: isDimmed ? 0.25 : 0.9,
+      opacity: isDimmed ? 0.2 : isActive ? 0.95 : 0.55,
     });
 
-    return { curve: c, tubeGeom: tGeom, lineGeom: lGeom, dashMat: dMat };
+    return { curve: c, tubeGeom: tGeom, haloGeom: hGeom, lineGeom: lGeom, dashMat: dMat };
   }, [leg.from, leg.to, modeMeta, isActive, isDimmed]);
 
-  // Compute line distances for dashed material & dispose geometries/materials on unmount
   const lineObj = useMemo(() => {
     const l = new THREE.Line(lineGeom, dashMat);
     l.computeLineDistances();
@@ -53,14 +56,22 @@ function RouteLegArc({
   }, [lineGeom, dashMat]);
 
   useEffect(() => {
+    if (isActive && !reducedMotion) {
+      drawProgressRef.current = 0;
+    } else {
+      drawProgressRef.current = 1;
+    }
+  }, [isActive, leg.id, reducedMotion]);
+
+  useEffect(() => {
     return () => {
       tubeGeom.dispose();
+      haloGeom.dispose();
       lineGeom.dispose();
       dashMat.dispose();
     };
-  }, [tubeGeom, lineGeom, dashMat]);
+  }, [tubeGeom, haloGeom, lineGeom, dashMat]);
 
-  // Cursor feedback on hover
   useEffect(() => {
     if (hovered) {
       document.body.style.cursor = 'pointer';
@@ -72,68 +83,85 @@ function RouteLegArc({
 
   const tempPos = useMemo(() => new THREE.Vector3(), []);
 
-  useFrame((state) => {
-    if (!pulseRef.current || !isActive || reducedMotion) return;
-    const t = (state.clock.elapsedTime * modeMeta.speed) % 1;
+  useFrame((state, delta) => {
+    if (!isActive || reducedMotion) return;
+
+    // Smooth draw-in animation when leg activates
+    if (drawProgressRef.current < 1) {
+      drawProgressRef.current = Math.min(1, drawProgressRef.current + Math.min(delta, 0.05) * 1.45);
+      const totalIdx = tubeGeom.index ? tubeGeom.index.count : 0;
+      if (totalIdx > 0) {
+        tubeGeom.setDrawRange(0, Math.floor(totalIdx * drawProgressRef.current));
+      }
+    } else if (tubeGeom.index) {
+      tubeGeom.setDrawRange(0, tubeGeom.index.count);
+    }
+
+    // Smooth traveling light pulse along curve
+    const t = (state.clock.elapsedTime * (modeMeta.speed || 0.36)) % 1;
     curve.getPointAt(t, tempPos);
-    pulseRef.current.position.copy(tempPos);
+    if (pulseRef.current) {
+      pulseRef.current.position.copy(tempPos);
+    }
+    if (pulseAuraRef.current) {
+      pulseAuraRef.current.position.copy(tempPos);
+      const s = 1 + Math.sin(state.clock.elapsedTime * 5.0) * 0.25;
+      pulseAuraRef.current.scale.setScalar(s);
+    }
   });
 
-  const opacity = isDimmed ? 0.22 : isActive || hovered ? 0.95 : 0.6;
+  const activeColor = hovered ? '#F1F3ED' : isActive ? '#C4A77D' : '#315B40';
+  const emissiveColor = isActive ? '#C4A77D' : '#142219';
+  const opacity = isDimmed ? 0.2 : isActive || hovered ? 0.95 : 0.58;
 
   return (
     <group>
-      {/* Solid or translucent outer tube */}
-      {!modeMeta.dashed ? (
-        <mesh
-          geometry={tubeGeom}
-          onClick={(e) => {
-            e.stopPropagation();
-            onSelectLeg?.(leg.index);
-          }}
-          onPointerOver={(e) => {
-            e.stopPropagation();
-            setHovered(true);
-          }}
-          onPointerOut={() => setHovered(false)}
-        >
-          <meshStandardMaterial
-            color={hovered ? '#F1F3ED' : modeMeta.color}
-            emissive={modeMeta.emissive}
-            emissiveIntensity={isActive ? 0.9 : 0.3}
-            transparent
-            opacity={opacity}
-            roughness={0.35}
-            metalness={0.2}
-          />
+      {/* Core geodesic tube */}
+      <mesh
+        geometry={tubeGeom}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelectLeg?.(leg.index);
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          setHovered(true);
+        }}
+        onPointerOut={() => setHovered(false)}
+      >
+        <meshStandardMaterial
+          color={activeColor}
+          emissive={emissiveColor}
+          emissiveIntensity={isActive ? 0.85 : 0.22}
+          transparent
+          opacity={modeMeta.dashed ? (isActive ? 0.35 : 0.14) : opacity}
+          roughness={0.3}
+          metalness={0.35}
+        />
+      </mesh>
+
+      {/* Luminous subtle outer aura on active leg */}
+      {isActive && !isDimmed && (
+        <mesh geometry={haloGeom}>
+          <meshBasicMaterial color="#C4A77D" transparent opacity={0.14} />
         </mesh>
-      ) : (
-        <>
-          {/* Invisible wider hit-tube for easy clicking on dashed arcs */}
-          <mesh
-            geometry={tubeGeom}
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelectLeg?.(leg.index);
-            }}
-            onPointerOver={(e) => {
-              e.stopPropagation();
-              setHovered(true);
-            }}
-            onPointerOut={() => setHovered(false)}
-          >
-            <meshBasicMaterial transparent opacity={0.14} color={modeMeta.color} />
-          </mesh>
-          <primitive object={lineObj} />
-        </>
       )}
 
-      {/* Animated traveler beacon along the active leg */}
-      {isActive && (
-        <mesh ref={pulseRef}>
-          <sphereGeometry args={[0.048, 14, 14]} />
-          <meshBasicMaterial color="#F1F3ED" />
-        </mesh>
+      {/* Dashed architectural trace for air & ferry legs */}
+      {modeMeta.dashed && <primitive object={lineObj} />}
+
+      {/* Traveling light pulse + soft halo */}
+      {isActive && !isDimmed && (
+        <>
+          <mesh ref={pulseRef}>
+            <sphereGeometry args={[0.036, 14, 14]} />
+            <meshBasicMaterial color="#F1F3ED" />
+          </mesh>
+          <mesh ref={pulseAuraRef}>
+            <sphereGeometry args={[0.068, 14, 14]} />
+            <meshBasicMaterial color="#C4A77D" transparent opacity={0.38} />
+          </mesh>
+        </>
       )}
     </group>
   );

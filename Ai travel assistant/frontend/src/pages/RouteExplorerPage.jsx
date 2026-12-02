@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
-import { Sparkles, Ticket, LayoutGrid, X } from 'lucide-react';
+import { Ticket, LayoutGrid, X } from 'lucide-react';
 import { useMultiModalSearch } from '../hooks/useMultiModalSearch';
 import { useBookingLifecycle } from '../hooks/useBookingLifecycle';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
@@ -13,7 +13,7 @@ import BookingModal from '../components/booking/BookingModal';
 import BookingTrackerPanel from '../components/booking/BookingTrackerPanel';
 
 /**
- * Phase 3 — Route Explorer Page
+ * Phase 3 — Route Explorer Page (Luxury Atelier Cartography HUD)
  * Full-viewport interactive 3D globe, multi-modal search & comparison,
  * AI forecast intelligence, live train tracking, and booking creation/lifecycle.
  */
@@ -88,7 +88,6 @@ export default function RouteExplorerPage() {
   const [bookingClass, setBookingClass] = useState('3A');
   const [trackerOpen, setTrackerOpen] = useState(false);
 
-  // Trigger backend route search if navigated with ?from=...&to=...
   useEffect(() => {
     if (initialFrom && initialTo) {
       searchMultiModalRoutes();
@@ -102,15 +101,15 @@ export default function RouteExplorerPage() {
     fetchLiveTrainTracking(num);
   };
 
-  const handleOpenBooking = (route, travelClass = '3A') => {
+  const handleOpenBooking = (_route, travelClass = '3A') => {
     setBookingError('');
     setBookingClass(travelClass);
     setBookingModalOpen(true);
   };
 
   return (
-    <div className="relative min-h-screen lg:h-screen w-full bg-[#0B100D] text-[#F1F3ED] overflow-x-hidden lg:overflow-hidden pt-16 sm:pt-[68px]">
-      {/* 3D Globe Canvas */}
+    <div className="relative min-h-screen lg:h-screen w-full bg-[#080C0A] text-[#F1F3ED] overflow-x-hidden lg:overflow-hidden pt-16 sm:pt-[68px] font-atelier-sans">
+      {/* 3D Luxury Cartography Globe */}
       <div className="relative h-[46vh] min-h-[320px] lg:absolute lg:inset-0 lg:h-full w-full z-0">
         <GlobeCanvas
           activeRoute={activeRoute}
@@ -126,27 +125,26 @@ export default function RouteExplorerPage() {
           onSelectWaypoint={focusWaypoint}
         />
 
-        {/* Top-Center Spatial Hint + Quick Navigation Pills */}
+        {/* Quiet Top-Center Telemetry & Action Strip */}
         <div className="absolute top-3 lg:top-20 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 max-w-[95vw]">
-          <div className="pointer-events-none hidden md:flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0B100D]/80 border border-[#C4A77D]/25 backdrop-blur-md text-[11px] font-mono text-[#D4DDD6]">
-            <Sparkles className="w-3.5 h-3.5 text-[#C4A77D]" />
-            <span>Drag to orbit • Scroll to zoom • Click node or arc</span>
+          <div className="pointer-events-none hidden md:flex items-center px-3.5 py-1.5 rounded-[2px] bg-[#0E1511]/85 border border-[#C4A77D]/18 backdrop-blur-md text-[10px] uppercase tracking-[0.22em] text-[#8E9B90]">
+            <span>Orbit • Zoom • Select Waypoint</span>
           </div>
 
           <button
             type="button"
             onClick={() => setTrackerOpen(true)}
-            className="px-3 py-1.5 rounded-full bg-[#111A14]/90 hover:bg-[#17221A] border border-[#C4A77D]/35 backdrop-blur-md text-[11px] font-mono text-[#F1F3ED] flex items-center gap-1.5 shadow-lg cursor-pointer"
+            className="px-3.5 py-1.5 rounded-[2px] bg-[#0E1511]/90 hover:bg-[#142219] border border-[#C4A77D]/30 backdrop-blur-md text-[10px] font-mono tabular-nums uppercase tracking-[0.18em] text-[#F1F3ED] flex items-center gap-1.5 cursor-pointer transition-colors"
           >
-            <Ticket className="w-3.5 h-3.5 text-[#C4A77D]" />
+            <Ticket className="w-3 h-3 text-[#C4A77D]" />
             <span>Bookings ({bookings.length})</span>
           </button>
 
           <Link
             to="/plan"
-            className="px-3 py-1.5 rounded-full bg-[#315B40]/85 hover:bg-[#315B40] border border-[#91B39A]/40 backdrop-blur-md text-[11px] font-mono text-[#F1F3ED] flex items-center gap-1.5 shadow-lg"
+            className="px-3.5 py-1.5 rounded-[2px] bg-[#142219]/90 hover:bg-[#315B40] border border-[#C4A77D]/40 backdrop-blur-md text-[10px] uppercase tracking-[0.18em] text-[#F1F3ED] flex items-center gap-1.5 transition-colors"
           >
-            <LayoutGrid className="w-3.5 h-3.5 text-[#C4A77D]" />
+            <LayoutGrid className="w-3 h-3 text-[#C4A77D]" />
             <span>Compare Matrix</span>
           </Link>
         </div>
@@ -201,7 +199,7 @@ export default function RouteExplorerPage() {
           </div>
         </div>
 
-        {/* Bottom Row: Journey Timeline & Step Scrubber */}
+        {/* Bottom Scrubber Bar */}
         <div className="lg:pointer-events-auto order-2 lg:order-3">
           <JourneyTimelineHUD
             route={activeRoute}
@@ -243,7 +241,7 @@ export default function RouteExplorerPage() {
         onSubmitBooking={createBooking}
       />
 
-      {/* Booking Lifecycle Drawer Overlay */}
+      {/* Booking Lifecycle Overlay */}
       {trackerOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
@@ -251,12 +249,12 @@ export default function RouteExplorerPage() {
           aria-modal="true"
           aria-label="Booking Lifecycle Tracker"
         >
-          <div className="w-full max-w-2xl max-h-[88vh] overflow-y-auto relative rounded-2xl">
+          <div className="w-full max-w-2xl max-h-[88vh] overflow-y-auto relative rounded-[2px]">
             <button
               type="button"
               onClick={() => setTrackerOpen(false)}
               aria-label="Close booking tracker"
-              className="absolute top-4 right-4 z-10 p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-[#A6B1A7] hover:text-white cursor-pointer"
+              className="absolute top-4 right-4 z-10 p-2 rounded-[2px] border border-[#C4A77D]/25 bg-[#0E1511] text-[#8E9B90] hover:text-[#F1F3ED] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>

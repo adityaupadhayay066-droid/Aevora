@@ -1,17 +1,19 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
-import { Send, Copy, Check, Bookmark, Sparkles, BookOpen, Bot, User } from 'lucide-react';
+import { Send, Copy, Check, Bookmark, BookOpen } from 'lucide-react';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
 import { useStudioStorage } from '../../features/ai-studio/hooks/useStudioStorage';
+import { useAtelierReveal } from '../../features/ai-studio/hooks/useAtelierReveal';
 import {
   StudioSectionHeader,
   StudioErrorBanner,
   EstimateDisclaimer,
+  AtelierEmblem,
 } from '../../features/ai-studio/components/StudioPrimitives';
 
 /**
- * AI Travel Assistant (/ai-studio/assistant)
- * Grounded in POST /api/chatbot/message (JSON response) & GET /api/chatbot/questions.
+ * 02 / Concierge Assistant (/ai-studio/assistant)
+ * Grounded strictly in POST /api/chatbot/message (JSON response) & GET /api/chatbot/questions.
  */
 export default function AssistantPage() {
   const [searchParams] = useSearchParams();
@@ -22,7 +24,7 @@ export default function AssistantPage() {
       id: 'welcome',
       role: 'assistant',
       content:
-        'Hello! I am the Aveora AI Travel Assistant. Ask about verified train numbers, corridor routing, booking procedures, food recommendations, or travel guidance.',
+        'Welcome to the Aveora Concierge Salon. Inquire regarding verified train numbers, corridor routing, booking procedures, or regional culinary guidance.',
       confidence: null,
       createdAt: new Date().toISOString(),
     },
@@ -34,9 +36,12 @@ export default function AssistantPage() {
   const [copiedId, setCopiedId] = useState(null);
   const [savedIds, setSavedIds] = useState({});
 
+  const pageRef = useRef(null);
   const bottomRef = useRef(null);
   const sentInitialRef = useRef(false);
   const { saveResult, appendSessionHistory } = useStudioStorage();
+
+  useAtelierReveal(pageRef, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,7 +75,8 @@ export default function AssistantPage() {
 
     try {
       const data = await aiStudioApi.sendChatMessage(text);
-      const replyContent = data?.response || 'No response payload returned by /api/chatbot/message.';
+      const replyContent =
+        data?.response || 'No response payload returned by /api/chatbot/message.';
       const botMsg = {
         id: `a-${Date.now()}`,
         role: 'assistant',
@@ -117,7 +123,7 @@ export default function AssistantPage() {
 
   const handleSave = (msg) => {
     saveResult({
-      module: 'AI Assistant',
+      module: 'Concierge Assistant',
       title: msg.content.slice(0, 64),
       content: msg.content,
     });
@@ -125,64 +131,72 @@ export default function AssistantPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <div ref={pageRef} className="space-y-6">
       <StudioSectionHeader
-        badge="Conversational Intelligence"
-        title="AI Travel Assistant"
-        subtitle="Direct chat connected to POST /api/chatbot/message (zero-hallucination deterministic rail lookup + Gemini / PyTorch intent fallback)."
+        indexLabel="02 / Concierge Assistant"
+        title={
+          <>
+            Concierge <span className="italic text-[#C4A77D]">Dialogue</span>
+          </>
+        }
+        subtitle="Direct transit dialogue connected to POST /api/chatbot/message (zero-hallucination deterministic rail lookup with Gemini and PyTorch intent fallback)."
         actions={
           <Link
             to="/ai-studio/knowledge"
-            className="px-3 py-1.5 rounded-xl bg-[#17221A] hover:bg-[#142219] border border-white/10 text-xs text-[#D4DDD6] inline-flex items-center gap-1.5"
+            className="atelier-btn-brass px-4 py-2 inline-flex items-center gap-2"
           >
-            <BookOpen className="w-3.5 h-3.5 text-[#C4A77D]" />
-            <span>RAG Citations</span>
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Archive RAG</span>
           </Link>
         }
       />
 
-      <EstimateDisclaimer text="Note: /api/chatbot/message returns single-turn JSON responses (non-streaming) without document chunk citations. For source-excerpt retrieval, use RAG Knowledge Explorer." />
+      <EstimateDisclaimer text="Notice: /api/chatbot/message returns single-turn JSON responses (non-streaming) without document chunk citations. Consult Archive RAG Explorer for source-excerpt retrieval." />
 
       <StudioErrorBanner message={errorMsg} />
 
-      {/* Chat Transcript Surface */}
-      <div className="rounded-2xl bg-[#111A14] border border-white/10 flex flex-col h-[58vh] min-h-[420px]">
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+      {/* Architectural Transcript Surface */}
+      <div
+        data-atelier-row
+        className="rounded-[2px] bg-[#111A14]/70 border atelier-hairline flex flex-col h-[58vh] min-h-[420px]"
+      >
+        <div className="flex-1 overflow-y-auto p-5 sm:p-8 space-y-6">
           {messages.map((msg) => {
             const isUser = msg.role === 'user';
             return (
               <div
                 key={msg.id}
-                className={`flex items-start gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
+                className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
               >
-                {!isUser && (
-                  <div className="w-8 h-8 rounded-xl bg-[#17221A] border border-[#C4A77D]/30 flex items-center justify-center shrink-0 text-[#C4A77D]">
-                    <Bot className="w-4 h-4" />
-                  </div>
-                )}
+                <div className="flex items-center gap-2 mb-1.5">
+                  {!isUser && <AtelierEmblem className="w-3 h-3 text-[#C4A77D]" />}
+                  <span className="atelier-kicker text-[#C4A77D]">
+                    {isUser ? 'Patron Inquiry' : 'Aveora Concierge'}
+                  </span>
+                </div>
 
                 <div
-                  className={`max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-3 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[88%] sm:max-w-[74%] rounded-[2px] px-5 py-4 text-xs sm:text-[13.5px] leading-relaxed whitespace-pre-wrap ${
                     isUser
-                      ? 'bg-[#315B40] text-[#F1F3ED] border border-[#91B39A]/30'
-                      : 'bg-[#17221A] text-[#F1F3ED] border border-white/10'
+                      ? 'bg-[#142219] text-[#F1F3ED] border border-[#315B40]/60'
+                      : 'bg-[#0B100D]/90 text-[#F1F3ED] border atelier-hairline'
                   }`}
                 >
                   <div>{msg.content}</div>
 
                   {!isUser && msg.id !== 'welcome' && (
-                    <div className="mt-2.5 pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono text-[#A6B1A7]">
+                    <div className="mt-3 pt-2.5 border-t atelier-hairline flex flex-wrap items-center justify-between gap-3 text-[10px] font-mono tabular-nums uppercase tracking-[0.18em] text-[#8E9B90]">
                       <span>
                         {msg.confidence !== null
-                          ? `Model confidence: ${Math.round(msg.confidence * 100)}%`
-                          : 'Verified assistant response'}
+                          ? `Confidence: ${Math.round(msg.confidence * 100)}%`
+                          : 'Verified Concierge Dispatch'}
                       </span>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-4">
                         <button
                           type="button"
                           onClick={() => handleCopy(msg.id, msg.content)}
-                          className="inline-flex items-center gap-1 hover:text-[#F1F3ED] cursor-pointer"
+                          className="inline-flex items-center gap-1.5 hover:text-[#F1F3ED] cursor-pointer"
                         >
                           {copiedId === msg.id ? (
                             <>
@@ -199,44 +213,38 @@ export default function AssistantPage() {
                         <button
                           type="button"
                           onClick={() => handleSave(msg)}
-                          className="inline-flex items-center gap-1 hover:text-[#C4A77D] cursor-pointer"
+                          className="inline-flex items-center gap-1.5 hover:text-[#C4A77D] cursor-pointer"
                         >
                           <Bookmark className="w-3 h-3" />
-                          <span>{savedIds[msg.id] ? 'Saved' : 'Save'}</span>
+                          <span>{savedIds[msg.id] ? 'Saved' : 'Archive'}</span>
                         </button>
                       </div>
                     </div>
                   )}
                 </div>
-
-                {isUser && (
-                  <div className="w-8 h-8 rounded-xl bg-[#142219] border border-white/10 flex items-center justify-center shrink-0 text-[#91B39A]">
-                    <User className="w-4 h-4" />
-                  </div>
-                )}
               </div>
             );
           })}
 
           {isSending && (
-            <div className="flex items-center gap-2 text-xs font-mono text-[#C4A77D] px-2">
-              <Sparkles className="w-3.5 h-3.5 animate-pulse" />
-              <span>Querying /api/chatbot/message...</span>
+            <div className="flex items-center gap-2.5 text-[10.5px] font-mono uppercase tracking-[0.2em] text-[#C4A77D]">
+              <AtelierEmblem className="w-3.5 h-3.5 text-[#C4A77D] animate-pulse" />
+              <span>Consulting /api/chatbot/message...</span>
             </div>
           )}
           <div ref={bottomRef} />
         </div>
 
-        {/* Contextual Suggested Follow-ups */}
+        {/* Suggested Inquiries */}
         {quickQuestions.length > 0 && (
-          <div className="px-4 py-2.5 border-t border-white/8 bg-[#0B100D]/50 flex items-center gap-2 overflow-x-auto">
-            <span className="text-[10px] font-mono text-[#A6B1A7] shrink-0">Suggested:</span>
+          <div className="px-5 py-3 border-t atelier-hairline bg-[#0B100D]/60 flex items-center gap-4 overflow-x-auto">
+            <span className="atelier-kicker shrink-0">Suggested</span>
             {quickQuestions.map((q) => (
               <button
                 key={q.id}
                 type="button"
                 onClick={() => sendMessageText(q.question)}
-                className="px-2.5 py-1 rounded-full bg-[#17221A] hover:bg-[#142219] border border-white/10 text-[11px] text-[#A6B1A7] hover:text-white shrink-0 cursor-pointer"
+                className="atelier-underline text-[11px] text-[#8E9B90] hover:text-[#F1F3ED] shrink-0 py-0.5 cursor-pointer"
               >
                 {q.question}
               </button>
@@ -244,29 +252,29 @@ export default function AssistantPage() {
           </div>
         )}
 
-        {/* Composer */}
+        {/* Architectural Composer */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             sendMessageText(input);
           }}
-          className="p-3 sm:p-4 border-t border-white/10 flex items-center gap-2.5"
+          className="p-3 sm:p-4 border-t atelier-hairline bg-[#0B100D]/80 flex items-stretch gap-3"
         >
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask about train #12801, routes between NDLS and BBS, or travel guidance..."
-            aria-label="Message AI Travel Assistant"
-            className="glass-input flex-1 h-11 px-3.5 text-sm"
+            placeholder="Ask regarding train #12801, routes between NDLS and BBS, or travel etiquette..."
+            aria-label="Message Concierge Assistant"
+            className="atelier-input flex-1 h-11 px-4 text-sm"
           />
           <button
             type="submit"
             disabled={isSending || !input.trim()}
-            className="h-11 px-4 rounded-xl bg-[#315B40] hover:bg-[#3b6d4d] disabled:opacity-50 text-xs font-semibold text-[#F1F3ED] inline-flex items-center gap-1.5 cursor-pointer"
+            className="atelier-btn-ivory h-11 px-6 disabled:opacity-40 inline-flex items-center gap-2 cursor-pointer shrink-0"
           >
-            <Send className="w-3.5 h-3.5 text-[#C4A77D]" />
-            <span>Send</span>
+            <span>Inquire</span>
+            <Send className="w-3.5 h-3.5" />
           </button>
         </form>
       </div>

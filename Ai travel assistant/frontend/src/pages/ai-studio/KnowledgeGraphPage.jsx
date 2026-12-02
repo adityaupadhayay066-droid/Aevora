@@ -6,6 +6,7 @@ import { Share2, Search, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+import { useAtelierReveal } from '../../features/ai-studio/hooks/useAtelierReveal';
 import {
   StudioSectionHeader,
   CapabilityGate,
@@ -18,13 +19,10 @@ const GROUP_COLORS = {
   user: '#C4A77D',
   booking: '#91B39A',
   city: '#315B40',
-  station: '#D4DDD6',
+  station: '#F1F3ED',
   route: '#C4A77D',
 };
 
-/**
- * 3D Force-Sphere Graph Scene with proper geometry disposal.
- */
 function GraphScene({ nodes, links, selectedNodeId, onSelectNode, reducedMotion }) {
   const groupRef = useRef(null);
 
@@ -32,7 +30,6 @@ function GraphScene({ nodes, links, selectedNodeId, onSelectNode, reducedMotion 
     const posMap = new Map();
     const total = Math.max(1, nodes.length);
     nodes.forEach((node, idx) => {
-      // Fibonacci sphere distribution for clean non-overlapping 3D placement
       const phi = Math.acos(1 - (2 * (idx + 0.5)) / total);
       const theta = Math.PI * (1 + Math.sqrt(5)) * idx;
       const r = node.group === 'user' || node.group === 'booking' ? 0.9 : 2.8;
@@ -96,7 +93,7 @@ function GraphScene({ nodes, links, selectedNodeId, onSelectNode, reducedMotion 
             </mesh>
             {isSelected && (
               <Html distanceFactor={9} position={[0, 0.24, 0]} center>
-                <div className="px-2 py-1 rounded-lg bg-[#0B100D]/95 border border-[#C4A77D]/50 text-[10.5px] font-mono text-[#F1F3ED] whitespace-nowrap">
+                <div className="px-2.5 py-1 rounded-[2px] bg-[#0B100D]/95 border border-[#C4A77D]/50 text-[10.5px] font-mono text-[#F1F3ED] whitespace-nowrap">
                   {node.label} ({node.group})
                 </div>
               </Html>
@@ -109,12 +106,14 @@ function GraphScene({ nodes, links, selectedNodeId, onSelectNode, reducedMotion 
 }
 
 /**
- * Knowledge Graph Studio (/ai-studio/knowledge-graph)
+ * 09 / Knowledge Graph (/ai-studio/knowledge-graph)
  * Backed by GET /api/graph/data (protected).
  */
 export default function KnowledgeGraphPage() {
   const { isAuthenticated } = useAuth();
   const reducedMotion = usePrefersReducedMotion();
+  const pageRef = useRef(null);
+  useAtelierReveal(pageRef, []);
 
   const [graphData, setGraphData] = useState({ nodes: [], links: [] });
   const [searchTerm, setSearchTerm] = useState('');
@@ -148,16 +147,20 @@ export default function KnowledgeGraphPage() {
 
   if (!isAuthenticated) {
     return (
-      <div className="space-y-6">
+      <div ref={pageRef} className="space-y-6">
         <StudioSectionHeader
-          badge="Entity Network"
-          title="Knowledge Graph Studio"
-          subtitle="Interactive 3D graph of stations, cities, trains, and user sessions via GET /api/graph/data."
+          indexLabel="09 / Knowledge Graph"
+          title={
+            <>
+              Entity <span className="italic text-[#C4A77D]">Constellation</span>
+            </>
+          }
+          subtitle="Interactive 3D network of stations, cities, trains, and patron bookings via GET /api/graph/data."
         />
         <CapabilityGate
           mode="auth"
           endpoint="GET /api/graph/data"
-          description="Sign in with your Aveora account to explore the protected Knowledge Graph."
+          description="Sign in with your Aveora account to inspect the protected Knowledge Graph."
         />
       </div>
     );
@@ -184,27 +187,33 @@ export default function KnowledgeGraphPage() {
     : [];
 
   return (
-    <div className="space-y-6">
+    <div ref={pageRef} className="space-y-7">
       <StudioSectionHeader
-        badge="Entity Network"
-        title="Knowledge Graph Studio"
+        indexLabel="09 / Knowledge Graph"
+        title={
+          <>
+            Entity <span className="italic text-[#C4A77D]">Constellation</span>
+          </>
+        }
         subtitle="Inspect station-city hierarchies, active bookings, and train entities returned by GET /api/graph/data."
         actions={
           <button
             type="button"
             onClick={loadGraph}
-            className="px-3 py-1.5 rounded-xl bg-[#17221A] border border-white/10 text-xs text-[#D4DDD6] inline-flex items-center gap-1.5 cursor-pointer"
+            className="atelier-btn-brass px-4 py-2 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>Refresh Graph</span>
+            <span>Refresh</span>
           </button>
         }
       />
 
       <StudioErrorBanner message={errorMsg} onRetry={loadGraph} />
 
-      {/* Client-side Entity Filter */}
-      <div className="p-4 rounded-2xl bg-[#111A14] border border-white/10 flex flex-wrap items-center justify-between gap-3">
+      <div
+        data-atelier-row
+        className="p-4 rounded-[2px] bg-[#111A14] border atelier-hairline flex flex-wrap items-center justify-between gap-4"
+      >
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-[#C4A77D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -212,20 +221,19 @@ export default function KnowledgeGraphPage() {
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Filter entities by name or ID..."
-            className="glass-input w-full h-10 pl-9 pr-3 text-xs"
+            className="atelier-input w-full h-10 pl-9 pr-3 text-xs"
           />
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-3">
           {['all', 'city', 'station', 'route', 'booking', 'user'].map((g) => (
             <button
               key={g}
               type="button"
               onClick={() => setGroupFilter(g)}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-mono border capitalize cursor-pointer ${
-                groupFilter === g
-                  ? 'bg-[#315B40] border-[#C4A77D]/50 text-[#F1F3ED]'
-                  : 'bg-[#17221A] border-white/10 text-[#A6B1A7]'
+              data-active={groupFilter === g ? 'true' : 'false'}
+              className={`atelier-underline pb-1 text-[10.5px] font-mono uppercase tracking-[0.18em] cursor-pointer ${
+                groupFilter === g ? 'text-[#F1F3ED]' : 'text-[#8E9B90] hover:text-[#F1F3ED]'
               }`}
             >
               {g}
@@ -242,9 +250,8 @@ export default function KnowledgeGraphPage() {
           description="Clear your search text or switch entity group filters."
         />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* 3D Graph Canvas */}
-          <div className="lg:col-span-8 h-[380px] lg:h-[460px] rounded-2xl overflow-hidden border border-[#C4A77D]/25 bg-[#0B100D]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-8 h-[380px] lg:h-[460px] rounded-[2px] overflow-hidden border border-[#C4A77D]/25 bg-[#0B100D]">
             <Canvas camera={{ position: [0, 1.5, 6.2], fov: 45 }}>
               <color attach="background" args={['#0B100D']} />
               <ambientLight intensity={0.8} />
@@ -262,36 +269,33 @@ export default function KnowledgeGraphPage() {
             </Canvas>
           </div>
 
-          {/* Entity Inspector */}
-          <div className="lg:col-span-4 p-5 rounded-2xl bg-[#17221A] border border-white/10 space-y-4">
-            <div className="flex items-center gap-2 text-xs font-mono uppercase text-[#C4A77D]">
-              <Share2 className="w-4 h-4" />
-              <span>Entity Inspector</span>
+          <div className="lg:col-span-4 p-5 rounded-[2px] bg-[#111A14] border atelier-hairline space-y-4">
+            <div className="flex items-center gap-2 atelier-kicker text-[#C4A77D] pb-2 border-b atelier-hairline">
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Entity Dossier</span>
             </div>
 
             {selectedNode ? (
-              <div className="space-y-3 text-xs">
-                <div className="p-3.5 rounded-xl bg-[#111A14] border border-white/10">
-                  <span className="text-[10px] font-mono uppercase text-[#91B39A]">
-                    {selectedNode.group}
-                  </span>
-                  <h3 className="font-display text-base font-bold text-[#F1F3ED] mt-0.5">
+              <div className="space-y-4 text-xs">
+                <div className="p-4 rounded-[2px] bg-[#0B100D] border atelier-hairline">
+                  <span className="atelier-kicker text-[#91B39A]">{selectedNode.group}</span>
+                  <h3 className="font-atelier text-2xl font-light text-[#F1F3ED] mt-1">
                     {selectedNode.label}
                   </h3>
-                  <p className="text-[10.5px] font-mono text-[#A6B1A7] mt-1">
+                  <p className="text-[10.5px] font-mono text-[#8E9B90] mt-1">
                     ID: {selectedNode.id}
                   </p>
                 </div>
 
-                <div className="space-y-1.5">
-                  <span className="text-[10.5px] font-mono uppercase text-[#A6B1A7]">
-                    Relationships ({selectedConnections.length})
+                <div className="space-y-2">
+                  <span className="atelier-kicker block">
+                    Connections ({selectedConnections.length})
                   </span>
                   <div className="space-y-1.5 max-h-48 overflow-y-auto">
                     {selectedConnections.map((link, idx) => (
                       <div
                         key={idx}
-                        className="px-3 py-2 rounded-lg bg-[#111A14] border border-white/8 text-[11px] font-mono text-[#D4DDD6]"
+                        className="px-3 py-2 rounded-[2px] bg-[#0B100D] border atelier-hairline text-[10.5px] font-mono text-[#D4DDD6]"
                       >
                         {link.source} —[{link.label}]→ {link.target}
                       </div>
@@ -300,14 +304,14 @@ export default function KnowledgeGraphPage() {
                 </div>
               </div>
             ) : (
-              <p className="text-xs text-[#A6B1A7]">
-                Click any node in the 3D graph or select from the list below to inspect connections.
+              <p className="text-xs text-[#8E9B90]">
+                Select any node in the 3D constellation to inspect its relationships.
               </p>
             )}
 
-            <div className="pt-2 border-t border-white/10">
-              <span className="block text-[10px] font-mono uppercase text-[#A6B1A7] mb-1.5">
-                Quick Node Jump ({filteredNodes.length})
+            <div className="pt-3 border-t atelier-hairline">
+              <span className="atelier-kicker block mb-2">
+                Nodes ({filteredNodes.length})
               </span>
               <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
                 {filteredNodes.slice(0, 14).map((n) => (
@@ -315,10 +319,10 @@ export default function KnowledgeGraphPage() {
                     key={n.id}
                     type="button"
                     onClick={() => setSelectedNode(n)}
-                    className={`px-2 py-1 rounded text-[10.5px] font-mono border cursor-pointer ${
+                    className={`px-2 py-1 rounded-[2px] text-[10.5px] font-mono border cursor-pointer ${
                       selectedNode?.id === n.id
-                        ? 'bg-[#315B40] border-[#C4A77D]/50 text-white'
-                        : 'bg-[#111A14] border-white/10 text-[#A6B1A7]'
+                        ? 'bg-[#142219] border-[#C4A77D] text-[#F1F3ED]'
+                        : 'bg-[#0B100D] border-[#C4A77D]/16 text-[#8E9B90]'
                     }`}
                   >
                     {n.label}

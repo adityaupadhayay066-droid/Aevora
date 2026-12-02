@@ -3,17 +3,18 @@ import {
   Ticket, CheckCircle2, Clock, XCircle, PlayCircle,
   RefreshCw, Radio
 } from 'lucide-react';
+import { AtelierStatusDot } from '../../features/ai-studio/components/StudioPrimitives';
 
-const STATUS_BADGES = {
-  Pending: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
-  Confirmed: 'bg-[#315B40]/40 text-[#91B39A] border-[#91B39A]/40',
-  'In Progress': 'bg-[#C4A77D]/20 text-[#C4A77D] border-[#C4A77D]/50',
-  Completed: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
-  Cancelled: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
+const STATUS_TONES = {
+  Pending: 'standby',
+  Confirmed: 'live',
+  'In Progress': 'standby',
+  Completed: 'live',
+  Cancelled: 'offline',
 };
 
 /**
- * Booking Lifecycle Tracker showing active/historical reservations,
+ * Architectural Booking Lifecycle Tracker showing active/historical reservations,
  * status progression, live tracking shortcut, and cancellation controls.
  */
 export default function BookingTrackerPanel({
@@ -25,18 +26,18 @@ export default function BookingTrackerPanel({
   onTrackLive,
 }) {
   return (
-    <div className="p-5 sm:p-6 rounded-2xl bg-[#111A14]/85 backdrop-blur-xl border border-[#C4A77D]/25 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#17221A] border border-[#C4A77D]/30 flex items-center justify-center">
+    <div className="p-5 sm:p-6 rounded-[2px] bg-[#0E1511]/95 backdrop-blur-md border border-[#C4A77D]/25 space-y-5 font-atelier-sans">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#C4A77D]/16">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-[2px] bg-[#142219] border border-[#C4A77D]/25 flex items-center justify-center">
             <Ticket className="w-4 h-4 text-[#C4A77D]" />
           </div>
           <div>
-            <h3 className="font-display text-base font-bold text-[#F1F3ED]">
-              Booking Lifecycle Tracker
+            <h3 className="font-atelier text-2xl font-light text-[#F1F3ED]">
+              Reservation <span className="italic text-[#C4A77D]">Ledger</span>
             </h3>
-            <p className="text-xs text-[#8F9E93]">
-              Monitor pending, confirmed, active in-transit, completed, and cancelled trips.
+            <p className="text-xs text-[#8E9B90]">
+              Monitor pending, confirmed, in-transit, completed, and cancelled reservations.
             </p>
           </div>
         </div>
@@ -45,9 +46,9 @@ export default function BookingTrackerPanel({
           type="button"
           onClick={onRefresh}
           disabled={isLoading}
-          className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-[#D4DDD6] flex items-center gap-1.5 cursor-pointer"
+          className="atelier-btn-brass px-3.5 py-1.5 inline-flex items-center gap-1.5 cursor-pointer"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} />
           <span>Sync</span>
         </button>
       </div>
@@ -55,75 +56,69 @@ export default function BookingTrackerPanel({
       {isLoading ? (
         <div className="space-y-3" aria-busy="true">
           {[1, 2].map((n) => (
-            <div key={n} className="h-24 rounded-xl bg-white/5 animate-pulse" />
+            <div key={n} className="h-24 rounded-[2px] bg-[#142219]/60 animate-pulse" />
           ))}
         </div>
       ) : bookings.length === 0 ? (
-        <div className="p-6 rounded-xl bg-[#0B100D]/70 border border-white/10 text-center">
-          <p className="text-xs font-medium text-[#D4DDD6] mb-1">
-            No active bookings yet
+        <div className="p-8 rounded-[2px] bg-[#111A14]/75 border border-[#C4A77D]/14 text-center space-y-1.5">
+          <p className="font-atelier text-xl text-[#F1F3ED]">
+            No Active Reservations
           </p>
-          <p className="text-[11px] text-[#8F9E93]">
-            Select any multi-modal route above and click "Book / Configure" to create a reservation.
+          <p className="text-xs text-[#8E9B90]">
+            Select any corridor and open Fare & Book to reserve an itinerary.
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="divide-y divide-[#C4A77D]/14 border-y border-[#C4A77D]/16">
           {bookings.map((bk) => {
             const status = bk.booking_status || 'Confirmed';
-            const badgeStyle = STATUS_BADGES[status] || STATUS_BADGES.Confirmed;
+            const tone = STATUS_TONES[status] || 'live';
             const isCancelled = status === 'Cancelled';
             const isCompleted = status === 'Completed';
 
             return (
-              <div
-                key={bk.id}
-                className="p-4 rounded-xl bg-[#0B100D]/80 border border-white/10 hover:border-[#C4A77D]/30 transition-colors space-y-3"
-              >
+              <div key={bk.id} className="py-4 space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-[10.5px] font-mono font-bold text-[#C4A77D]">
+                    <div className="flex flex-wrap items-center gap-3 mb-1">
+                      <span className="text-[10.5px] font-mono tabular-nums font-semibold text-[#C4A77D]">
                         {bk.booking_reference || bk.pnr || `#${bk.id}`}
                       </span>
-                      <span className={`px-2 py-0.5 rounded-full border text-[10px] font-mono ${badgeStyle}`}>
-                        {status}
-                      </span>
+                      <AtelierStatusDot tone={tone} label={status} />
                       {bk.isLocalPreview && (
-                        <span className="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[9.5px] font-mono text-[#8F9E93]">
+                        <span className="text-[9.5px] font-mono uppercase tracking-[0.16em] text-[#8E9B90]">
                           Itinerary Pass
                         </span>
                       )}
                     </div>
 
-                    <h4 className="text-sm font-semibold text-[#F1F3ED]">
+                    <h4 className="font-atelier text-lg text-[#F1F3ED]">
                       {bk.route_name || `${bk.source_station_code || 'ORG'} → ${bk.destination_station_code || 'DST'}`}
                     </h4>
-                    <p className="text-[11px] font-mono text-[#8F9E93] mt-0.5">
+                    <p className="text-[11px] font-mono tabular-nums text-[#8E9B90] mt-0.5">
                       Service {bk.train_number || 'MULTI'} • Class {bk.travel_class || '3A'} • Date {String(bk.journey_date || bk.booking_date || '').slice(0, 10)}
                     </p>
                   </div>
 
                   <div className="text-right">
-                    <span className="block text-sm font-mono font-bold text-[#C4A77D]">
+                    <span className="font-atelier text-xl text-[#C4A77D] tabular-nums block">
                       ₹{Number(bk.ticket_fare || 0).toLocaleString('en-IN')}
                     </span>
-                    <span className="text-[10px] font-mono text-[#91B39A]">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-[#91B39A]">
                       {bk.payment_status || 'Paid'}
                     </span>
                   </div>
                 </div>
 
-                {/* Actions Row */}
-                <div className="pt-2.5 border-t border-white/8 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-[10.5px] font-mono text-[#8F9E93]">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex items-center gap-2 text-[10.5px] font-mono text-[#8E9B90]">
                     {status === 'Confirmed' && <CheckCircle2 className="w-3.5 h-3.5 text-[#91B39A]" />}
-                    {status === 'Pending' && <Clock className="w-3.5 h-3.5 text-amber-300" />}
+                    {status === 'Pending' && <Clock className="w-3.5 h-3.5 text-[#C4A77D]" />}
                     {status === 'In Progress' && <PlayCircle className="w-3.5 h-3.5 text-[#C4A77D]" />}
-                    {status === 'Cancelled' && <XCircle className="w-3.5 h-3.5 text-rose-400" />}
+                    {status === 'Cancelled' && <XCircle className="w-3.5 h-3.5 text-[#C98B8B]" />}
                     <span>
                       {Array.isArray(bk.passengers) && bk.passengers.length > 0
-                        ? `${bk.passengers.length} Traveller(s)`
+                        ? `${bk.passengers.length} Patron(s)`
                         : 'Verified Ticket'}
                     </span>
                   </div>
@@ -133,7 +128,7 @@ export default function BookingTrackerPanel({
                       <button
                         type="button"
                         onClick={() => onTrackLive(bk.train_number)}
-                        className="px-2.5 py-1 rounded-lg bg-[#17221A] hover:bg-[#315B40]/40 border border-[#C4A77D]/30 text-[11px] text-[#C4A77D] flex items-center gap-1 cursor-pointer"
+                        className="atelier-btn-brass px-2.5 py-1 inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Radio className="w-3 h-3" />
                         <span>Live Track</span>
@@ -149,7 +144,7 @@ export default function BookingTrackerPanel({
                             status === 'Confirmed' ? 'In Progress' : 'Completed'
                           )
                         }
-                        className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-[#D4DDD6] cursor-pointer"
+                        className="atelier-btn-ghost px-2.5 py-1 cursor-pointer"
                       >
                         {status === 'Confirmed' ? 'Start Trip' : 'Mark Completed'}
                       </button>
@@ -159,7 +154,7 @@ export default function BookingTrackerPanel({
                       <button
                         type="button"
                         onClick={() => onCancelBooking(bk.id)}
-                        className="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-[11px] text-rose-300 cursor-pointer"
+                        className="px-2.5 py-1 rounded-[2px] border border-[#9E5A5A]/45 text-[#C98B8B] hover:bg-[#1B1212] text-[10px] uppercase tracking-[0.16em] cursor-pointer"
                       >
                         Cancel
                       </button>
