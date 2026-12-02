@@ -134,29 +134,31 @@ export default function Navbar() {
             </span>
           </Link>
 
-          {/* Primary Navigation Links */}
-          <div className="hidden lg:flex items-center gap-5 xl:gap-7">
-            {navLinks.map((link) => {
-              const active = isActive(link);
-              const LinkIcon = link.icon;
-              return (
-                <Link
-                  key={link.name}
-                  to={toPath(link)}
-                  data-active={active ? 'true' : 'false'}
-                  aria-current={active ? 'page' : undefined}
-                  className={`atelier-underline inline-flex items-center gap-1.5 font-atelier-sans text-[10.5px] uppercase tracking-[0.2em] transition-colors py-1.5 whitespace-nowrap ${focusRing} ${
-                    active
-                      ? 'text-[#F1F3ED] font-medium'
-                      : 'text-[#8E9B90] hover:text-[#F1F3ED]'
-                  }`}
-                >
-                  {LinkIcon && <LinkIcon className="w-3 h-3 text-[#C4A77D] shrink-0" />}
-                  <span>{link.name}</span>
-                </Link>
-              );
-            })}
-          </div>
+          {/* Primary Navigation Links (revealed after sign in / sign up) */}
+          {isAuthenticated && user && (
+            <div className="hidden lg:flex items-center gap-5 xl:gap-7">
+              {navLinks.map((link) => {
+                const active = isActive(link);
+                const LinkIcon = link.icon;
+                return (
+                  <Link
+                    key={link.name}
+                    to={toPath(link)}
+                    data-active={active ? 'true' : 'false'}
+                    aria-current={active ? 'page' : undefined}
+                    className={`atelier-underline inline-flex items-center gap-1.5 font-atelier-sans text-[10.5px] uppercase tracking-[0.2em] transition-colors py-1.5 whitespace-nowrap ${focusRing} ${
+                      active
+                        ? 'text-[#F1F3ED] font-medium'
+                        : 'text-[#8E9B90] hover:text-[#F1F3ED]'
+                    }`}
+                  >
+                    {LinkIcon && <LinkIcon className="w-3 h-3 text-[#C4A77D] shrink-0" />}
+                    <span>{link.name}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
 
           {/* Auth & SOS Actions */}
           <div className="hidden lg:flex items-center gap-3.5 shrink-0">
@@ -348,29 +350,33 @@ export default function Navbar() {
                 </>
               )}
 
-              {navLinks.map((link) => {
-                const active = isActive(link);
-                const LinkIcon = link.icon;
-                return (
-                  <Link
-                    key={link.name}
-                    to={toPath(link)}
-                    onClick={() => setMobileMenuOpen(false)}
-                    aria-current={active ? 'page' : undefined}
-                    className={`flex items-center justify-between p-3 rounded-[2px] text-[11px] uppercase tracking-[0.2em] transition-colors ${
-                      active ? 'text-[#F1F3ED] bg-[#142219]' : 'text-[#8E9B90] hover:text-[#F1F3ED]'
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      {LinkIcon && <LinkIcon className="w-3.5 h-3.5 text-[#C4A77D] shrink-0" />}
-                      <span>{link.name}</span>
-                    </span>
-                    <ArrowUpRight className={`w-4 h-4 ${active ? 'text-[#C4A77D]' : 'text-[#8E9B90]'}`} />
-                  </Link>
-                );
-              })}
+              {isAuthenticated && user && (
+                <>
+                  {navLinks.map((link) => {
+                    const active = isActive(link);
+                    const LinkIcon = link.icon;
+                    return (
+                      <Link
+                        key={link.name}
+                        to={toPath(link)}
+                        onClick={() => setMobileMenuOpen(false)}
+                        aria-current={active ? 'page' : undefined}
+                        className={`flex items-center justify-between p-3 rounded-[2px] text-[11px] uppercase tracking-[0.2em] transition-colors ${
+                          active ? 'text-[#F1F3ED] bg-[#142219]' : 'text-[#8E9B90] hover:text-[#F1F3ED]'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          {LinkIcon && <LinkIcon className="w-3.5 h-3.5 text-[#C4A77D] shrink-0" />}
+                          <span>{link.name}</span>
+                        </span>
+                        <ArrowUpRight className={`w-4 h-4 ${active ? 'text-[#C4A77D]' : 'text-[#8E9B90]'}`} />
+                      </Link>
+                    );
+                  })}
 
-              <div className="h-px bg-[#C4A77D]/16 my-3" />
+                  <div className="h-px bg-[#C4A77D]/16 my-3" />
+                </>
+              )}
 
               {isAuthenticated ? (
                 <button
