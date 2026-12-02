@@ -171,29 +171,6 @@ export default function BackgroundImage({
           </>
         )}
       </div>
-
-      {/* Accessible Pause/Play Control for Persistent Background Motion */}
-      {!prefersReducedMotion && (
-        <button
-          type="button"
-          onClick={() => setIsPaused((prev) => !prev)}
-          aria-label={isPaused ? 'Play background animation' : 'Pause background animation'}
-          title={isPaused ? 'Play background motion' : 'Pause background motion'}
-          className="fixed bottom-5 right-5 z-30 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#111A14]/75 hover:bg-[#17221A]/90 border border-white/15 hover:border-white/30 text-[11px] font-medium text-[#D4DDD6] hover:text-white backdrop-blur-md shadow-lg transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C4A77D]"
-        >
-          {isPaused ? (
-            <>
-              <Play className="w-3 h-3 text-[#C4A77D]" />
-              <span className="hidden sm:inline">Play Backdrop</span>
-            </>
-          ) : (
-            <>
-              <Pause className="w-3 h-3 text-[#91B39A]" />
-              <span className="hidden sm:inline">Pause Backdrop</span>
-            </>
-          )}
-        </button>
-      )}
     </>
   );
 }
