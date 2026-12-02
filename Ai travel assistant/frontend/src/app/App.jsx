@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Lenis from 'lenis';
 import { AuthProvider, useAuth } from '../context/AuthContext';
+import { SOSProvider } from '../context/SOSContext';
 import Navbar from '../components/layout/Navbar';
 import Footer from '../components/layout/Footer';
 
@@ -64,19 +65,21 @@ export default function App() {
 
   return (
     <AuthProvider>
-      <SessionExpiryWatcher />
-      <div className="min-h-screen flex flex-col bg-[#0B100D] text-[#F1F3ED] font-sans selection:bg-[#315B40] selection:text-[#F1F3ED] overflow-x-clip">
-        {/* Single Unified Dark Luxury Glass Topbar */}
-        <Navbar />
+      <SOSProvider>
+        <SessionExpiryWatcher />
+        <div className="min-h-screen flex flex-col bg-[#0B100D] text-[#F1F3ED] font-sans selection:bg-[#315B40] selection:text-[#F1F3ED] overflow-x-clip">
+          {/* Single Unified Dark Luxury Glass Topbar */}
+          <Navbar />
 
-        {/* Main Page Outlet */}
-        <div className="flex-1">
-          <Outlet />
+          {/* Main Page Outlet */}
+          <div className="flex-1">
+            <Outlet />
+          </div>
+
+          {/* Global Luxury Footer (omitted inside full-height AI Studio and Traveler Dashboard workspaces) */}
+          {!isStudioRoute && !isDashboardRoute && <Footer />}
         </div>
-
-        {/* Global Luxury Footer (omitted inside full-height AI Studio and Traveler Dashboard workspaces) */}
-        {!isStudioRoute && !isDashboardRoute && <Footer />}
-      </div>
+      </SOSProvider>
     </AuthProvider>
   );
 }

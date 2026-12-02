@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useScrollState } from '../../hooks/useScrollState';
 import { useAuth } from '../../context/AuthContext';
+import { useSOS } from '../../context/SOSContext';
 import { resolveMediaUrl } from '../../services/api';
 import { AtelierEmblem } from '../../features/ai-studio/components/StudioPrimitives';
 
@@ -29,6 +30,7 @@ export default function Navbar() {
 
   const { isScrolled } = useScrollState(16);
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
+  const { openSOS } = useSOS();
   const location = useLocation();
 
   // Close menus on navigation
@@ -162,14 +164,15 @@ export default function Navbar() {
 
           {/* Auth & SOS Actions */}
           <div className="hidden lg:flex items-center gap-3.5 shrink-0">
-            <Link
-              to={isAuthenticated ? '/dashboard/sos' : '/sos'}
-              aria-label="Emergency SOS Dispatch"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] border border-[#8B2635]/70 bg-[#8B2635]/15 hover:bg-[#8B2635]/30 text-[10px] font-atelier-sans uppercase tracking-[0.2em] text-[#E4B8B8] transition-colors whitespace-nowrap ${focusRing}`}
+            <button
+              type="button"
+              onClick={openSOS}
+              aria-label="Open Emergency SOS Dispatch"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] border border-[#C81E32]/65 bg-[#C81E32]/15 hover:bg-[#C81E32]/30 text-[10px] font-atelier-sans uppercase tracking-[0.2em] text-[#F8F4F0] transition-colors whitespace-nowrap cursor-pointer ${focusRing}`}
             >
-              <ShieldAlert className="w-3.5 h-3.5 text-[#E4B8B8] shrink-0" />
+              <ShieldAlert className="w-3.5 h-3.5 text-[#DC2626] shrink-0" />
               <span>SOS</span>
-            </Link>
+            </button>
 
             {isAuthenticated && user ? (
               <div className="relative" ref={userMenuRef}>
@@ -284,14 +287,15 @@ export default function Navbar() {
 
           {/* Mobile trigger & SOS */}
           <div className="flex lg:hidden items-center gap-2">
-            <Link
-              to={isAuthenticated ? '/dashboard/sos' : '/sos'}
-              aria-label="Emergency SOS Dispatch"
-              className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-[2px] border border-[#8B2635]/70 bg-[#8B2635]/20 text-[10px] font-atelier-sans uppercase tracking-[0.18em] text-[#E4B8B8] ${focusRing}`}
+            <button
+              type="button"
+              onClick={openSOS}
+              aria-label="Open Emergency SOS Dispatch"
+              className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-[2px] border border-[#C81E32]/65 bg-[#C81E32]/20 text-[10px] font-atelier-sans uppercase tracking-[0.18em] text-[#F8F4F0] cursor-pointer ${focusRing}`}
             >
-              <ShieldAlert className="w-3.5 h-3.5" />
+              <ShieldAlert className="w-3.5 h-3.5 text-[#DC2626]" />
               <span>SOS</span>
-            </Link>
+            </button>
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}

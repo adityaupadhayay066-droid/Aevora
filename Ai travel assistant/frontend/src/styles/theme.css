@@ -525,3 +525,26 @@
     100% { --drawer-backdrop: 0; }
   }
 }
+
+/* ─── Urgent Crimson Emergency SOS Native Modal Dialog ─── */
+dialog.aveora-sos-dialog {
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-width: min(460px, calc(100vw - 2rem));
+  width: 100%;
+  max-height: calc(100svh - 2rem);
+}
+
+dialog.aveora-sos-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.aveora-sos-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(10, 4, 5, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}

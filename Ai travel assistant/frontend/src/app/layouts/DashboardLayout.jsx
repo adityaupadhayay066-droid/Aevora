@@ -31,6 +31,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useSOS } from '../../context/SOSContext';
 import { resolveMediaUrl } from '../../services/api';
 import { dashboardApi } from '../../services/api/dashboardApi';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
@@ -95,6 +96,7 @@ const FLAT_NAV_ITEMS = DASHBOARD_NAV_GROUPS.flatMap((group) =>
  */
 export default function DashboardLayout() {
   const { user, isAdmin, logout } = useAuth();
+  const { openSOS } = useSOS();
   const location = useLocation();
   const navigate = useNavigate();
   const reducedMotion = usePrefersReducedMotion();
@@ -325,6 +327,32 @@ export default function DashboardLayout() {
           <div className="space-y-0.5">
             {group.items.map((item) => {
               const Icon = item.icon;
+              if (item.isSos) {
+                return (
+                  <button
+                    key={item.code}
+                    type="button"
+                    title={compact ? `${item.code} ${item.name}` : undefined}
+                    onClick={() => {
+                      closeDrawer();
+                      openSOS();
+                    }}
+                    className={`w-full flex items-center ${
+                      compact ? 'justify-center px-2' : 'justify-between px-2.5'
+                    } py-2.5 rounded-[2px] text-[12px] font-atelier-sans transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C81E32] border border-[#C81E32]/35 bg-[#C81E32]/12 text-[#F8F4F0] hover:bg-[#C81E32]/25 hover:border-[#C81E32]/70 cursor-pointer`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0 w-full">
+                      {!compact && (
+                        <span className="text-[9px] font-mono tabular-nums w-4 shrink-0 text-[#E59A3C]">
+                          {item.code}
+                        </span>
+                      )}
+                      <Icon className="w-3.5 h-3.5 shrink-0 text-[#DC2626]" />
+                      {!compact && <span className="truncate tracking-[0.01em]">{item.name}</span>}
+                    </span>
+                  </button>
+                );
+              }
               const customPrefixMatch =
                 item.matchPrefix && location.pathname.startsWith(item.matchPrefix);
 
@@ -336,15 +364,6 @@ export default function DashboardLayout() {
                   title={compact ? `${item.code} ${item.name}` : undefined}
                   className={({ isActive }) => {
                     const active = isActive || Boolean(customPrefixMatch);
-                    if (item.isSos) {
-                      return `flex items-center ${
-                        compact ? 'justify-center px-2' : 'justify-between px-2.5'
-                      } py-2.5 rounded-[2px] text-[12px] font-atelier-sans transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C4A77D] border ${
-                        active
-                          ? 'bg-[#8B2635]/28 border-[#8B2635]/75 text-[#F1F3ED]'
-                          : 'border-[#8B2635]/28 bg-[#8B2635]/10 text-[#E4B8B8] hover:bg-[#8B2635]/20 hover:border-[#8B2635]/55'
-                      }`;
-                    }
                     return `atelier-underline flex items-center ${
                       compact ? 'justify-center px-2' : 'justify-between px-2.5'
                     } py-2.5 rounded-[2px] text-[12px] font-atelier-sans transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C4A77D] ${
@@ -358,17 +377,13 @@ export default function DashboardLayout() {
                     const active = isActive || Boolean(customPrefixMatch);
                     return (
                       <span
-                        data-active={active && !item.isSos ? 'true' : 'false'}
+                        data-active={active ? 'true' : 'false'}
                         className="flex items-center gap-2.5 min-w-0 w-full"
                       >
                         {!compact && (
                           <span
                             className={`text-[9px] font-mono tabular-nums w-4 shrink-0 ${
-                              item.isSos
-                                ? 'text-[#E4B8B8]'
-                                : active
-                                ? 'text-[#C4A77D]'
-                                : 'text-[#8E9B90]/60'
+                              active ? 'text-[#C4A77D]' : 'text-[#8E9B90]/60'
                             }`}
                           >
                             {item.code}
@@ -376,11 +391,7 @@ export default function DashboardLayout() {
                         )}
                         <Icon
                           className={`w-3.5 h-3.5 shrink-0 ${
-                            item.isSos
-                              ? 'text-[#E4B8B8]'
-                              : active
-                              ? 'text-[#C4A77D]'
-                              : 'text-[#8E9B90]'
+                            active ? 'text-[#C4A77D]' : 'text-[#8E9B90]'
                           }`}
                         />
                         {!compact && (
@@ -538,7 +549,8 @@ export default function DashboardLayout() {
                       onChange={(e) => setSearchQuery(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && filteredQuickJump.length > 0) {
-                          navigate(filteredQuickJump[0].to);
+                          if (filteredQuickJump[0].isSos) openSOS();
+                          else navigate(filteredQuickJump[0].to);
                           setSearchOpen(false);
                         }
                       }}
@@ -557,8 +569,9 @@ export default function DashboardLayout() {
                           key={item.code}
                           type="button"
                           onClick={() => {
-                            navigate(item.to);
                             setSearchOpen(false);
+                            if (item.isSos) openSOS();
+                            else navigate(item.to);
                           }}
                           className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-xs hover:bg-[#142219] text-[#D4DDD6] hover:text-[#F1F3ED] transition-colors cursor-pointer"
                         >
@@ -594,14 +607,15 @@ export default function DashboardLayout() {
             </Link>
 
             {/* Discreet Emergency SOS Quick-Access */}
-            <Link
-              to="/dashboard/sos"
+            <button
+              type="button"
+              onClick={openSOS}
               aria-label="Open Emergency SOS Dispatch"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] border border-[#8B2635]/65 bg-[#8B2635]/15 hover:bg-[#8B2635]/30 text-[10px] font-atelier-sans uppercase tracking-[0.2em] text-[#E4B8B8] transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] border border-[#C81E32]/65 bg-[#C81E32]/15 hover:bg-[#C81E32]/30 text-[10px] font-atelier-sans uppercase tracking-[0.2em] text-[#F8F4F0] transition-colors cursor-pointer"
             >
-              <ShieldAlert className="w-3.5 h-3.5 text-[#E4B8B8]" />
+              <ShieldAlert className="w-3.5 h-3.5 text-[#DC2626]" />
               <span className="hidden sm:inline">SOS</span>
-            </Link>
+            </button>
 
             {/* User Profile Dropdown */}
             <div className="relative" ref={profileMenuRef}>
