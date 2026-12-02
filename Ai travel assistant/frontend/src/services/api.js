@@ -35,6 +35,11 @@ export const authApi = {
     return api.post('/auth/login', { email, password });
   },
 
+  // Verify Two-Factor Authentication OTP / backup code
+  verify2FA: async ({ userId, otpCode, challengeToken, deviceId, trustDevice = true }) => {
+    return api.post('/auth/verify-2fa', { userId, otpCode, challengeToken, deviceId, trustDevice });
+  },
+
   // Register new user
   register: async ({ name, email, password, phone }) => {
     return api.post('/auth/register', { name, email, password, phone });

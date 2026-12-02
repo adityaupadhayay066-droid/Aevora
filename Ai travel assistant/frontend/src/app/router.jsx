@@ -86,6 +86,14 @@ export const router = createBrowserRouter([
         element: <LoginPage />,
       },
       {
+        path: 'register',
+        element: <LoginPage defaultMode="register" />,
+      },
+      {
+        path: 'signup',
+        element: <LoginPage defaultMode="register" />,
+      },
+      {
         path: '*',
         element: (
           <PlaceholderPage
