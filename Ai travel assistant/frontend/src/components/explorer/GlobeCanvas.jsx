@@ -311,7 +311,7 @@ export default function GlobeCanvas({
       <div className="relative w-full h-full bg-[#080C0A]">
         <Canvas
           dpr={[1, 2]}
-          camera={{ position: [0.8, 2.5, 6.2], fov: 40, near: 0.1, far: 100 }}
+          camera={{ position: [0.8, 2.5, 7.6], fov: 40, near: 0.1, far: 100 }}
           gl={{ antialias: true, powerPreference: 'high-performance' }}
         >
           <color attach="background" args={['#080C0A']} />
@@ -365,7 +365,7 @@ export default function GlobeCanvas({
               enableDamping
               dampingFactor={0.07}
               enablePan={false}
-              minDistance={3.95}
+              minDistance={4.8}
               maxDistance={12.0}
               rotateSpeed={0.62}
               zoomSpeed={0.85}

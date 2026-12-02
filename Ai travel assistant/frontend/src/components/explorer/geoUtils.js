@@ -67,8 +67,8 @@ export function computeCorridorCamera(route) {
   const midLng = (minLng + maxLng) / 2;
   const span = Math.max(maxLat - minLat, maxLng - minLng);
 
-  // Tighter zoom + stronger oblique South-East camera angle for compact corridors (e.g. Delhi -> Kalka -> Shimla)
-  const distance = THREE.MathUtils.clamp(4.05 + span * 0.32, 4.15, 7.2);
+  // Balanced orbital framing so compact corridors (e.g. Delhi -> Kalka -> Shimla) remain centered without clipping
+  const distance = THREE.MathUtils.clamp(5.8 + span * 0.25, 6.2, 8.2);
   const tiltLat = span < 5 ? -4.8 : -6.5;
   const tiltLng = span < 5 ? 5.2 : 6.0;
 

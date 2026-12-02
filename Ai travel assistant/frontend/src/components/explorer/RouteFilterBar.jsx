@@ -88,7 +88,7 @@ export default function RouteFilterBar({
       </div>
 
       {!collapsed && (
-        <div className="p-4 space-y-4 max-h-[58vh] lg:max-h-[calc(100vh-15.5rem)] overflow-y-auto">
+        <div className="p-4 space-y-4 max-h-[58vh] lg:max-h-[calc(100vh-18rem)] overflow-y-auto">
           {/* Station Autocomplete Search */}
           <form
             onSubmit={(e) => {

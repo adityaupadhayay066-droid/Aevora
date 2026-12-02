@@ -126,7 +126,7 @@ export default function RouteExplorerPage() {
         />
 
         {/* Quiet Top-Center Telemetry & Action Strip */}
-        <div className="absolute top-3 lg:top-20 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 max-w-[95vw]">
+        <div className="absolute top-3 lg:top-[84px] left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 max-w-[95vw]">
           <div className="pointer-events-none hidden md:flex items-center px-3.5 py-1.5 rounded-[2px] bg-[#0E1511]/85 border border-[#C4A77D]/18 backdrop-blur-md text-[10px] uppercase tracking-[0.22em] text-[#8E9B90]">
             <span>Orbit • Zoom • Select Waypoint</span>
           </div>
@@ -151,7 +151,7 @@ export default function RouteExplorerPage() {
       </div>
 
       {/* Responsive HUD Overlay Grid */}
-      <div className="relative z-10 lg:pointer-events-none lg:h-[calc(100vh-68px)] p-4 sm:p-5 lg:p-6 flex flex-col justify-between gap-4">
+      <div className="relative z-10 lg:pointer-events-none lg:h-[calc(100vh-68px)] p-4 sm:p-5 lg:p-4 lg:pb-5 flex flex-col justify-between gap-3">
         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
           <div className="lg:pointer-events-auto">
             <RouteFilterBar

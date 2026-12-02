@@ -90,7 +90,7 @@ export default function RouteDetailsDrawer({
     <aside
       ref={drawerRef}
       aria-label="Corridor Dossier and Telemetry"
-      className="w-full sm:w-[348px] lg:w-[380px] rounded-[2px] bg-[#0E1511]/88 backdrop-blur-md border border-[#C4A77D]/18 shadow-[0_24px_60px_rgba(0,0,0,0.65)] overflow-hidden flex flex-col max-h-[68vh] lg:max-h-[calc(100vh-14.5rem)] font-atelier-sans"
+      className="w-full sm:w-[348px] lg:w-[380px] rounded-[2px] bg-[#0E1511]/88 backdrop-blur-md border border-[#C4A77D]/18 shadow-[0_24px_60px_rgba(0,0,0,0.65)] overflow-hidden flex flex-col max-h-[68vh] lg:max-h-[calc(100vh-17rem)] font-atelier-sans"
     >
       {/* Dossier Header */}
       <div className="p-4 border-b border-[#C4A77D]/16 shrink-0">
