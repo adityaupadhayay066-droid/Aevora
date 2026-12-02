@@ -209,12 +209,17 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const isAdmin = Boolean(
+    user && (user.role === 'admin' || Boolean(user.admin_role))
+  );
+
   const value = {
     user,
     setUser,
     loading,
     error,
     isAuthenticated: Boolean(user),
+    isAdmin,
     pendingChallenge,
     setPendingChallenge,
     clearPendingChallenge: () => setPendingChallenge(null),

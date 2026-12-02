@@ -23,6 +23,7 @@ import {
   Search,
   Shield,
   ShieldAlert,
+  ShieldCheck,
   Tag,
   Ticket,
   User as UserIcon,
@@ -93,7 +94,7 @@ const FLAT_NAV_ITEMS = DASHBOARD_NAV_GROUPS.flatMap((group) =>
  * compact top header with breadcrumbs, quick module search, notification count, profile menu, and discreet SOS trigger.
  */
 export default function DashboardLayout() {
-  const { user, logout } = useAuth();
+  const { user, isAdmin, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const reducedMotion = usePrefersReducedMotion();
@@ -645,6 +646,22 @@ export default function DashboardLayout() {
                       {user?.email}
                     </p>
                   </div>
+                  {isAdmin && (
+                    <Link
+                      role="menuitem"
+                      to="/admin"
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-[#C4A77D] bg-[#142219]/60 hover:bg-[#142219] border border-[#C4A77D]/25 rounded-[2px] mb-1"
+                    >
+                      <span className="flex items-center gap-2">
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#C4A77D]" />
+                        <span>Admin Console</span>
+                      </span>
+                      <span className="text-[9px] font-mono uppercase tracking-[0.16em] text-[#91B39A]">
+                        ADMIN
+                      </span>
+                    </Link>
+                  )}
                   <Link
                     role="menuitem"
                     to="/dashboard/profile"

@@ -10,7 +10,7 @@ import Button from '../components/ui/Button';
 import { useAuth } from '../context/AuthContext';
 
 export default function ProfilePage() {
-  const { user, isAuthenticated, loading, logout } = useAuth();
+  const { user, isAuthenticated, isAdmin, loading, logout } = useAuth();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -87,14 +87,25 @@ export default function ProfilePage() {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="px-4 py-2 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-300 text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Log Out</span>
-                </button>
+                <div className="flex items-center gap-2.5">
+                  {isAdmin && (
+                    <Link
+                      to="/admin"
+                      className="px-4 py-2 rounded-[2px] bg-[#142219] hover:bg-[#1b2e22] border border-[#C4A77D]/55 text-[#C4A77D] text-xs font-semibold uppercase tracking-[0.16em] flex items-center gap-2 transition-colors"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>Admin Console</span>
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="px-4 py-2 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-300 text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Log Out</span>
+                  </button>
+                </div>
               </div>
 
               {/* Real Account Details Grid */}

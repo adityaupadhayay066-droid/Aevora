@@ -276,9 +276,19 @@ export default function AIStudioLayout() {
             <span className="h-3.5 w-px bg-[#C4A77D]/20 hidden sm:block" aria-hidden="true" />
 
             {isAuthenticated ? (
-              <span className="text-[10px] uppercase tracking-[0.2em] text-[#91B39A] max-w-[140px] truncate">
-                {user?.name || 'Patron'}
-              </span>
+              <div className="flex items-center gap-3">
+                {isAdmin && (
+                  <Link
+                    to="/admin"
+                    className="px-2 py-0.5 rounded-[2px] border border-[#C4A77D]/45 text-[9.5px] font-mono uppercase tracking-[0.18em] text-[#C4A77D] hover:bg-[#142219] transition-colors"
+                  >
+                    Admin
+                  </Link>
+                )}
+                <span className="text-[10px] uppercase tracking-[0.2em] text-[#91B39A] max-w-[140px] truncate">
+                  {user?.name || 'Patron'}
+                </span>
+              </div>
             ) : (
               <Link
                 to="/login"

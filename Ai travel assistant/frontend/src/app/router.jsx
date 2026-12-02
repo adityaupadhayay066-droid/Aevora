@@ -1,5 +1,5 @@
 import React from 'react';
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, Navigate } from 'react-router-dom';
 import App from './App';
 import HomePage from '../pages/HomePage';
 import DestinationsPage from '../pages/DestinationsPage';
@@ -8,11 +8,15 @@ import RouteExplorerPage from '../pages/RouteExplorerPage';
 import JourneyPlannerPage from '../pages/JourneyPlannerPage';
 import LoginPage from '../pages/LoginPage';
 import ProfilePage from '../pages/ProfilePage';
+import SosPage from '../pages/SosPage';
+import AboutPage from '../pages/AboutPage';
 import PlaceholderPage from '../pages/PlaceholderPage';
 
 import AuthLayout from './layouts/AuthLayout';
 import AuthCheckpointPreview from '../components/auth/AuthCheckpointPreview';
 import RequireAuth from '../components/auth/RequireAuth';
+import RequireAdmin from '../components/auth/RequireAdmin';
+import AdminConsolePage from '../pages/admin/AdminConsolePage';
 import DashboardLayout from './layouts/DashboardLayout';
 import { CheckpointModulePreview } from '../components/dashboard/DashboardPrimitives';
 
@@ -451,21 +455,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'sos',
-            element: (
-              <CheckpointModulePreview
-                index="19"
-                category="Security & Safety"
-                title="Emergency SOS Dispatch"
-                routePath="/dashboard/sos"
-                verifiedEndpoints={[
-                  'POST /api/security/sos',
-                  'POST /api/sos/trigger',
-                  'GET /api/security/alerts',
-                ]}
-                unconfiguredNote="GET /api/sos/alerts is admin-only; active passenger dispatches appear in user Security Alerts."
-                isSos
-              />
-            ),
+            element: <SosPage embedded />,
           },
         ],
       },
@@ -495,12 +485,24 @@ export const router = createBrowserRouter([
         element: <ProfilePage />,
       },
       {
+        path: 'admin',
+        element: (
+          <RequireAdmin>
+            <AdminConsolePage />
+          </RequireAdmin>
+        ),
+      },
+      {
+        path: 'sos',
+        element: <SosPage />,
+      },
+      {
         path: 'about',
-        element: <PlaceholderPage />,
+        element: <AboutPage />,
       },
       {
         path: 'ai-assistant',
-        element: <PlaceholderPage />,
+        element: <Navigate to="/ai-studio/assistant" replace />,
       },
       {
         path: '*',

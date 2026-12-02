@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   Menu, X, ArrowUpRight,
-  ChevronDown, LogOut, User as UserIcon, Compass
+  ChevronDown, LogOut, User as UserIcon, Compass, ShieldCheck, ShieldAlert
 } from 'lucide-react';
 import { useScrollState } from '../../hooks/useScrollState';
 import { useAuth } from '../../context/AuthContext';
@@ -12,9 +12,9 @@ import { AtelierEmblem } from '../../features/ai-studio/components/StudioPrimiti
 const navLinks = [
   { name: 'Explore', path: '/explore' },
   { name: 'Destinations', path: '/destinations' },
-  { name: 'Route Map', path: '/explore', search: '?view=map' },
+  { name: 'Planner', path: '/plan' },
   { name: 'AI Studio', path: '/ai-studio', icon: AtelierEmblem },
-  { name: 'Concierge', path: '/ai-assistant' },
+  { name: 'Concierge', path: '/ai-studio/assistant' },
   { name: 'About', path: '/about' },
 ];
 
@@ -28,7 +28,7 @@ export default function Navbar() {
   const userButtonRef = useRef(null);
 
   const { isScrolled } = useScrollState(16);
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const location = useLocation();
 
   // Close menus on navigation
@@ -77,9 +77,14 @@ export default function Navbar() {
       location.pathname === link.path ||
       location.pathname.startsWith(`${link.path}/`);
     if (!onPath) return false;
-    if (link.search) return location.search.includes(link.search.replace('?', ''));
-    const mapLink = navLinks.find((l) => l.path === link.path && l.search);
-    if (mapLink && location.search.includes(mapLink.search.replace('?', ''))) return false;
+    // Prevent parent path (e.g. /ai-studio) from staying active when a more specific nav link (e.g. /ai-studio/assistant) matches
+    const moreSpecificMatch = navLinks.some(
+      (other) =>
+        other.path !== link.path &&
+        other.path.startsWith(`${link.path}/`) &&
+        (location.pathname === other.path || location.pathname.startsWith(`${other.path}/`))
+    );
+    if (moreSpecificMatch) return false;
     return true;
   };
 
@@ -130,7 +135,7 @@ export default function Navbar() {
           </Link>
 
           {/* Primary Navigation Links */}
-          <div className="hidden md:flex items-center gap-7 lg:gap-8">
+          <div className="hidden lg:flex items-center gap-5 xl:gap-7">
             {navLinks.map((link) => {
               const active = isActive(link);
               const LinkIcon = link.icon;
@@ -140,7 +145,7 @@ export default function Navbar() {
                   to={toPath(link)}
                   data-active={active ? 'true' : 'false'}
                   aria-current={active ? 'page' : undefined}
-                  className={`atelier-underline inline-flex items-center gap-1.5 font-atelier-sans text-[10.5px] uppercase tracking-[0.2em] transition-colors py-1.5 ${focusRing} ${
+                  className={`atelier-underline inline-flex items-center gap-1.5 font-atelier-sans text-[10.5px] uppercase tracking-[0.2em] transition-colors py-1.5 whitespace-nowrap ${focusRing} ${
                     active
                       ? 'text-[#F1F3ED] font-medium'
                       : 'text-[#8E9B90] hover:text-[#F1F3ED]'
@@ -153,8 +158,17 @@ export default function Navbar() {
             })}
           </div>
 
-          {/* Auth Actions */}
-          <div className="hidden md:flex items-center gap-5">
+          {/* Auth & SOS Actions */}
+          <div className="hidden lg:flex items-center gap-3.5 shrink-0">
+            <Link
+              to={isAuthenticated ? '/dashboard/sos' : '/sos'}
+              aria-label="Emergency SOS Dispatch"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] border border-[#8B2635]/70 bg-[#8B2635]/15 hover:bg-[#8B2635]/30 text-[10px] font-atelier-sans uppercase tracking-[0.2em] text-[#E4B8B8] transition-colors whitespace-nowrap ${focusRing}`}
+            >
+              <ShieldAlert className="w-3.5 h-3.5 text-[#E4B8B8] shrink-0" />
+              <span>SOS</span>
+            </Link>
+
             {isAuthenticated && user ? (
               <div className="relative" ref={userMenuRef}>
                 <button
@@ -190,6 +204,22 @@ export default function Navbar() {
                         </span>
                       )}
                     </div>
+                    {isAdmin && (
+                      <Link
+                        role="menuitem"
+                        to="/admin"
+                        onClick={() => setUserMenuOpen(false)}
+                        className={`flex items-center justify-between gap-2.5 px-3 py-2 rounded-[2px] text-xs text-[#C4A77D] bg-[#142219]/60 hover:bg-[#142219] border border-[#C4A77D]/25 transition-colors mb-1.5 ${focusRing}`}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <ShieldCheck className="w-3.5 h-3.5 text-[#C4A77D]" />
+                          <span>Admin Console</span>
+                        </span>
+                        <span className="text-[9px] font-mono uppercase tracking-[0.18em] text-[#91B39A]">
+                          ADMIN
+                        </span>
+                      </Link>
+                    )}
                     <Link
                       role="menuitem"
                       to="/dashboard"
@@ -236,13 +266,13 @@ export default function Navbar() {
               <div className="flex items-center gap-5">
                 <Link
                   to="/login"
-                  className={`atelier-underline py-1.5 font-atelier-sans text-[10.5px] uppercase tracking-[0.2em] text-[#D4DDD6] hover:text-[#F1F3ED] transition-colors ${focusRing}`}
+                  className={`atelier-underline py-1.5 font-atelier-sans text-[10.5px] uppercase tracking-[0.2em] text-[#D4DDD6] hover:text-[#F1F3ED] transition-colors whitespace-nowrap ${focusRing}`}
                 >
                   Sign In
                 </Link>
                 <Link
-                  to="/login?mode=register"
-                  className={`px-4 py-2 rounded-[2px] bg-[#111A14] hover:bg-[#17221A] border border-[#C4A77D] text-[#F1F3ED] font-atelier-sans text-[10.5px] font-medium uppercase tracking-[0.2em] transition-colors ${focusRing}`}
+                  to="/register"
+                  className={`px-4 py-2 rounded-[2px] bg-[#111A14] hover:bg-[#17221A] border border-[#C4A77D] text-[#F1F3ED] font-atelier-sans text-[10.5px] font-medium uppercase tracking-[0.2em] transition-colors whitespace-nowrap ${focusRing}`}
                 >
                   Create Account
                 </Link>
@@ -250,8 +280,16 @@ export default function Navbar() {
             )}
           </div>
 
-          {/* Mobile trigger */}
-          <div className="flex md:hidden items-center gap-2">
+          {/* Mobile trigger & SOS */}
+          <div className="flex lg:hidden items-center gap-2">
+            <Link
+              to={isAuthenticated ? '/dashboard/sos' : '/sos'}
+              aria-label="Emergency SOS Dispatch"
+              className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-[2px] border border-[#8B2635]/70 bg-[#8B2635]/20 text-[10px] font-atelier-sans uppercase tracking-[0.18em] text-[#E4B8B8] ${focusRing}`}
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+              <span>SOS</span>
+            </Link>
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
@@ -274,25 +312,40 @@ export default function Navbar() {
             aria-label="Close navigation menu"
             tabIndex={-1}
             onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 z-40 bg-black/65 md:hidden cursor-default"
+            className="fixed inset-0 z-40 bg-black/65 lg:hidden cursor-default"
           />
           <div
             id="mobile-nav-drawer"
-            className="fixed inset-x-4 top-20 z-50 max-h-[calc(100vh-6rem)] overflow-y-auto bg-[#0E1511] border border-[#C4A77D]/30 rounded-[2px] p-5 shadow-2xl md:hidden"
+            className="fixed inset-x-4 top-20 z-50 max-h-[calc(100vh-6rem)] overflow-y-auto bg-[#0E1511] border border-[#C4A77D]/30 rounded-[2px] p-5 shadow-2xl lg:hidden"
           >
             <div className="flex flex-col gap-1">
               {isAuthenticated && user && (
-                <Link
-                  to="/dashboard"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="p-3 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/20 mb-2 flex items-center justify-between"
-                >
-                  <div className="min-w-0">
-                    <p className="font-atelier text-base text-[#F1F3ED] truncate">{user.name || 'Account'}</p>
-                    <p className="text-xs text-[#8E9B90] font-mono truncate">{user.email}</p>
-                  </div>
-                  <ArrowUpRight className="w-4 h-4 text-[#C4A77D] shrink-0" />
-                </Link>
+                <>
+                  <Link
+                    to="/dashboard"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="p-3 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/20 mb-2 flex items-center justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-atelier text-base text-[#F1F3ED] truncate">{user.name || 'Account'}</p>
+                      <p className="text-xs text-[#8E9B90] font-mono truncate">{user.email}</p>
+                    </div>
+                    <ArrowUpRight className="w-4 h-4 text-[#C4A77D] shrink-0" />
+                  </Link>
+                  {isAdmin && (
+                    <Link
+                      to="/admin"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex items-center justify-between p-3 rounded-[2px] bg-[#142219]/75 border border-[#C4A77D]/30 text-[11px] uppercase tracking-[0.2em] text-[#C4A77D] mb-2"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#C4A77D] shrink-0" />
+                        <span>Admin Console</span>
+                      </span>
+                      <ArrowUpRight className="w-4 h-4 text-[#C4A77D]" />
+                    </Link>
+                  )}
+                </>
               )}
 
               {navLinks.map((link) => {
