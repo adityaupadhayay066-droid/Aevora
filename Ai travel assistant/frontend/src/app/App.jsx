@@ -60,9 +60,7 @@ export default function App() {
     }
   }, []);
 
-  const isStudioRoute = location.pathname.startsWith('/ai-studio');
-  const isDashboardRoute = location.pathname.startsWith('/dashboard');
-  const isAdminRoute = location.pathname.startsWith('/admin');
+  const isHomeRoute = location.pathname === '/';
 
   return (
     <AuthProvider>
@@ -73,12 +71,12 @@ export default function App() {
           <Navbar />
 
           {/* Main Page Outlet */}
-          <div className="flex-1">
+          <div className="flex-1 flex flex-col">
             <Outlet />
           </div>
 
-          {/* Global Luxury Footer (omitted inside full-height AI Studio, Traveler Dashboard, and Admin Command workspaces) */}
-          {!isStudioRoute && !isDashboardRoute && !isAdminRoute && <Footer />}
+          {/* Render Global Luxury Footer strictly on the Landing Page (/) */}
+          {isHomeRoute && <Footer />}
         </div>
       </SOSProvider>
     </AuthProvider>
