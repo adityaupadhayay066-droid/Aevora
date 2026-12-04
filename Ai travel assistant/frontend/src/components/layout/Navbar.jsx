@@ -11,22 +11,31 @@ import { resolveMediaUrl } from '../../services/api';
 import { AtelierEmblem } from '../../features/ai-studio/components/StudioPrimitives';
 
 const navLinks = [
-  { name: 'Explore', path: '/explore' },
+  { name: 'Home', path: '/' },
   { name: 'Destinations', path: '/destinations' },
-  { name: 'Planner', path: '/plan' },
+  { name: 'AI Planner', path: '/plan' },
+  { name: 'Experiences', path: '/explore' },
   { name: 'AI Studio', path: '/ai-studio', icon: AtelierEmblem },
-  { name: 'Concierge', path: '/ai-studio/assistant' },
   { name: 'About', path: '/about' },
 ];
 
+const LANGUAGES = [
+  { code: 'EN', label: 'English' },
+  { code: 'JA', label: '日本語' },
+  { code: 'HI', label: 'हिन्दी' },
+];
+
 const focusRing =
-  'focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C4A77D] focus-visible:ring-offset-0';
+  'focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C7AD85] focus-visible:ring-offset-0';
 
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [language, setLanguage] = useState('EN');
   const userMenuRef = useRef(null);
   const userButtonRef = useRef(null);
+  const langMenuRef = useRef(null);
 
   const { isScrolled } = useScrollState(16);
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
@@ -54,6 +63,9 @@ export default function Navbar() {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
         setUserMenuOpen(false);
       }
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target)) {
+        setLangMenuOpen(false);
+      }
     };
 
     window.addEventListener('keydown', handleKeyDown);
@@ -75,13 +87,16 @@ export default function Navbar() {
   }, [mobileMenuOpen]);
 
   const isActive = (link) => {
+    if (link.path === '/') {
+      return location.pathname === '/';
+    }
     const onPath =
       location.pathname === link.path ||
       location.pathname.startsWith(`${link.path}/`);
     if (!onPath) return false;
-    // Prevent parent path (e.g. /ai-studio) from staying active when a more specific nav link (e.g. /ai-studio/assistant) matches
     const moreSpecificMatch = navLinks.some(
       (other) =>
+        other.path !== '/' &&
         other.path !== link.path &&
         other.path.startsWith(`${link.path}/`) &&
         (location.pathname === other.path || location.pathname.startsWith(`${other.path}/`))
@@ -107,8 +122,8 @@ export default function Navbar() {
     <header
       className={`fixed top-0 inset-x-0 z-50 w-full transition-all duration-500 ${
         isScrolled
-          ? 'bg-[#0B100D]/92 backdrop-blur-md border-b border-[#C4A77D]/20 shadow-[0_8px_30px_rgba(0,0,0,0.45)]'
-          : 'bg-gradient-to-b from-[#0B100D]/85 via-[#0B100D]/40 to-transparent border-b border-[#C4A77D]/10'
+          ? 'bg-[#05080D]/90 backdrop-blur-md border-b border-white/[0.16] shadow-[0_12px_36px_rgba(0,0,0,0.55)]'
+          : 'bg-gradient-to-b from-[#05080D]/75 via-[#05080D]/28 to-transparent border-b border-white/[0.08]'
       }`}
     >
       <div className="max-w-7xl mx-auto px-5 sm:px-8">
@@ -162,8 +177,44 @@ export default function Navbar() {
             </div>
           )}
 
-          {/* Auth & SOS Actions */}
-          <div className="hidden lg:flex items-center gap-3.5 shrink-0">
+          {/* Auth, Language & SOS Actions */}
+          <div className="hidden lg:flex items-center gap-3 shrink-0">
+            {/* Compact Language Selector */}
+            <div className="relative" ref={langMenuRef}>
+              <button
+                type="button"
+                onClick={() => setLangMenuOpen((v) => !v)}
+                aria-expanded={langMenuOpen}
+                aria-label="Select Language"
+                className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-[2px] border border-white/[0.16] bg-[#0B111A]/60 hover:border-[#C7AD85]/60 text-[10px] font-sans uppercase tracking-[0.2em] text-[#B8BEC7] hover:text-white transition-colors cursor-pointer ${focusRing}`}
+              >
+                <span>{language}</span>
+                <ChevronDown className={`w-3 h-3 transition-transform ${langMenuOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {langMenuOpen && (
+                <div className="absolute right-0 mt-2 w-28 rounded-[2px] bg-[#0B111A]/96 backdrop-blur-md border border-white/[0.18] py-1 shadow-2xl z-50">
+                  {LANGUAGES.map((lang) => (
+                    <button
+                      key={lang.code}
+                      type="button"
+                      onClick={() => {
+                        setLanguage(lang.code);
+                        setLangMenuOpen(false);
+                      }}
+                      className={`w-full px-3 py-1.5 text-left text-[11px] flex items-center justify-between transition-colors cursor-pointer ${
+                        language === lang.code
+                          ? 'text-[#C7AD85] bg-white/[0.06]'
+                          : 'text-[#B8BEC7] hover:text-white hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      <span>{lang.label}</span>
+                      <span className="text-[9px] font-mono opacity-70">{lang.code}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {isAuthenticated && user ? (
               <div className="relative" ref={userMenuRef}>
                 <button

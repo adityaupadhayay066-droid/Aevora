@@ -1,228 +1,291 @@
 import React, { useState } from 'react';
-import { 
-  Sparkles, Bot, Send, ArrowRight, Train, 
-  MapPin, Clock, ShieldCheck, CheckCircle2, ChevronRight 
-} from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, Compass, MapPin, Send, Sparkles } from 'lucide-react';
 import Container from '../ui/Container';
-import GlassCard from '../ui/GlassCard';
-import Button from '../ui/Button';
+import { aiStudioApi } from '../../services/api/aiStudioApi';
 
-export default function AIConciergePreview() {
-  const samplePrompts = [
-    {
-      id: 'kashmir',
-      label: '4-Day Scenic Rail to Kashmir',
-      query: 'Plan a 4-day scenic rail journey from Delhi to Kashmir with heritage stops.',
-      response: {
-        title: 'Alpine Corridor Itinerary: Delhi ➔ Jammu ➔ Srinagar',
-        duration: '4 Days / 3 Nights',
-        highlights: [
-          'Vande Bharat Express (NDLS ➔ JAT) departing 06:00, arrival 14:00 (AC Chair Car: ₹1,630).',
-          'Scenic transfer along the Chenab Rail Arch Bridge — the world’s highest railway crossing.',
-          'Overnight heritage stay on Dal Lake with shikara sunset traverse.',
-          'Day excursion to Gulmarg cedar forests via high-altitude gondola.',
-        ],
-        fareEstimate: '₹4,850 per traveler (Rail + Scenic Transfers)',
-        confidence: '99.8% Grounded IRCTC Timetable Verification',
-      },
-    },
-    {
-      id: 'bengaluru',
-      label: 'Tatanagar ➔ Bengaluru (Friday)',
-      query: 'What is the verified direct train from Tatanagar to Bengaluru on Friday?',
-      response: {
-        title: 'Weekly Superfast Express: TATA ➔ SMVB',
-        duration: '33h 30m Direct Transit',
-        highlights: [
-          'Train #12889 (TATA SMVB SF Express) departs Tatanagar on Friday at 17:45.',
-          'Traverses Rourkela, Jharsuguda, Rayagada, and Vijayawada corridors without change of train.',
-          'Arrives at Sir M. Visvesvaraya Terminal (SMVB) Bengaluru on Sunday at 03:15.',
-          'Authentic telescopic fare tiers: Sleeper ₹900, 3E ₹2,515, 3A ₹2,730, 2A ₹3,930.',
-        ],
-        fareEstimate: '₹900 – ₹2,730 (Authoritative IRCTC Fares)',
-        confidence: 'Zero Hallucination Database Verification',
-      },
-    },
-    {
-      id: 'goa',
-      label: 'Coastal Rail & Ferry to Goa',
-      query: 'Best coastal multimodal train and ferry connection to South Goa beaches.',
-      response: {
-        title: 'Arabian Coastal Synthesis: Mumbai ➔ Mandwa ➔ Madgaon',
-        duration: '2 Days Coastal Passage',
-        highlights: [
-          'Ro-Pax Ferry from Bhaucha Dhakka to Mandwa (1h coastal cruise across Mumbai harbor).',
-          'Vande Bharat or Tejas Express along scenic Konkan Railway through Western Ghat tunnels.',
-          'Direct arrival into Madgaon Jn (MAO) with rental e-bike connectivity to coastal cliffs.',
-        ],
-        fareEstimate: '₹2,420 (Integrated Multimodal Fare)',
-        confidence: 'Verified Multi-Provider Adapter',
-      },
-    },
-  ];
+const SUGGESTED_PROMPTS = [
+  {
+    id: 'japan',
+    label: 'Plan my Japan adventure',
+    query: 'Plan my Japan adventure',
+    title: 'Kyoto Cedar Sanctuaries & Mount Fuji Rail Crescent',
+    duration: '10 Days • Cultural & Scenic Rail',
+    summary:
+      'Pair dawn temple walks in Higashiyama with reserved Shinkansen connections through Hakone volcanic valleys and Lake Kawaguchi.',
+    highlights: [
+      'Tokyo → Hakone Romancecar observatory carriage with Mount Fuji lake reflections.',
+      'Private machiya residence stay in Gion paired with early-morning bamboo forest walks.',
+      'Kanazawa cedar tea districts and Hokuriku alpine transit corridor.',
+    ],
+    destinations: ['Kyoto', 'Hakone', 'Kanazawa', 'Mount Fuji'],
+  },
+  {
+    id: 'switzerland',
+    label: 'Find hidden places in Switzerland',
+    query: 'Find hidden places in Switzerland',
+    title: 'Engadin Glacial Passes & Silent Alpine Villages',
+    duration: '7 Days • Panoramic Mountain Rail',
+    summary:
+      'Step off the primary tourist circuit into Sils Maria, Guarda sandstone hamlets, and high-altitude timber valleys of Graubünden.',
+    highlights: [
+      'Bernina Express panoramic rail traverse across snowy Landwasser masonry arches.',
+      'Quiet twilight lakeside promenades in Sils Maria surrounded by larch forests.',
+      'Lauterbrunnen valley cliffside waterfalls accessed via historic mountain cogwheel.',
+    ],
+    destinations: ['Sils Maria', 'Zermatt', 'Guarda', 'Lauterbrunnen'],
+  },
+  {
+    id: 'kashmir',
+    label: 'Create a 7-day Kashmir itinerary',
+    query: 'Create a 7-day Kashmir itinerary',
+    title: 'Chenab Rail Crossing, Dal Lake & Gulmarg Sanctuary',
+    duration: '7 Days • Verified Alpine & Rail Corridor',
+    summary:
+      'Journey north by Vande Bharat Express into the Pir Panjal basin, balancing serene Dal Lake waters with cedar pine meadows.',
+    highlights: [
+      'Day 1–2: New Delhi (NDLS) → Katra Vande Bharat Express & Chenab Arch crossing.',
+      'Day 3–4: Heritage walnut-wood houseboat anchorage on tranquil Dal Lake.',
+      'Day 5–7: Gulmarg alpine ridge gondola & Pahalgam Lidder Valley cedar trails.',
+    ],
+    destinations: ['Srinagar', 'Gulmarg', 'Pahalgam', 'Sonamarg'],
+    to: '/destinations/kashmir',
+  },
+  {
+    id: 'budget',
+    label: 'Plan a budget-friendly international trip',
+    query: 'Plan a budget-friendly international trip',
+    title: 'High-Value Coastal & Highland Escape: Bali & Northern Thailand',
+    duration: '8 Days • Curated Value',
+    summary:
+      'Combine off-peak direct regional flights, scenic overnight rail corridors, and boutique courtyard retreats without compromising serenity.',
+    highlights: [
+      'Off-season advance regional air links paired with walkable heritage districts.',
+      'Boutique forest homestays in Ubud & Chiang Mai ridge villages.',
+      'Integrated multi-modal ferry and regional express rail transfers.',
+    ],
+    destinations: ['Ubud, Bali', 'Chiang Mai', 'Krabi'],
+  },
+];
 
-  const [activePrompt, setActivePrompt] = useState(samplePrompts[0]);
-  const [isTyping, setIsTyping] = useState(false);
+export default function AIConciergePreview({ onPickDestination }) {
+  const [inputValue, setInputValue] = useState('');
+  const [activeQuery, setActiveQuery] = useState(SUGGESTED_PROMPTS[0].query);
+  const [activeResponse, setActiveResponse] = useState(SUGGESTED_PROMPTS[0]);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handlePromptClick = (p) => {
-    if (p.id === activePrompt.id) return;
-    setIsTyping(true);
-    setTimeout(() => {
-      setActivePrompt(p);
-      setIsTyping(false);
-    }, 280);
+  const runPrompt = async (promptObjOrText) => {
+    const isPreset = typeof promptObjOrText !== 'string';
+    const text = (isPreset ? promptObjOrText.query : promptObjOrText).trim();
+    if (!text || isLoading) return;
+
+    setActiveQuery(text);
+    setIsLoading(true);
+
+    const matchedPreset = isPreset
+      ? promptObjOrText
+      : SUGGESTED_PROMPTS.find((p) => text.toLowerCase().includes(p.id));
+
+    try {
+      const apiRes = await aiStudioApi.sendChatMessage(text);
+      const replyText = apiRes?.response || apiRes?.reply || apiRes?.message;
+      if (replyText) {
+        setActiveResponse({
+          title: matchedPreset?.title || 'Aveora Personalized Recommendation',
+          duration: apiRes?.confidence
+            ? `AI Confidence ${(apiRes.confidence * 100).toFixed(0)}%`
+            : 'Grounded Travel Synthesis',
+          summary: replyText,
+          highlights: matchedPreset?.highlights || [
+            'Matches verified corridor preferences and seasonal climate windows.',
+            'Explore multi-modal connections inside the AI Planner or Route Atlas.',
+          ],
+          destinations: matchedPreset?.destinations || ['Kashmir', 'Japan', 'Switzerland'],
+          to: matchedPreset?.to || '/ai-studio/assistant',
+        });
+        setIsLoading(false);
+        return;
+      }
+    } catch {
+      // Backend optional on landing preview: graceful curated editorial synthesis
+    }
+
+    window.setTimeout(() => {
+      if (matchedPreset) {
+        setActiveResponse(matchedPreset);
+      } else {
+        setActiveResponse({
+          title: `Curated Direction for "${text}"`,
+          duration: 'Editorial Synthesis',
+          summary:
+            'Aveora pairs serene heritage sanctuaries with verified rail, air, and local transfers tailored to your pace and seasonal window.',
+          highlights: [
+            'Synchronized multi-modal routing with comfortable station & airport buffers.',
+            'Curated boutique mountain lodges and architectural coastal retreats.',
+            'Continue inside the full AI Assistant workspace for custom day-by-day planning.',
+          ],
+          destinations: ['Japan', 'Switzerland', 'Kashmir'],
+          to: '/ai-studio/assistant',
+        });
+      }
+      setIsLoading(false);
+    }, 260);
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!inputValue.trim()) return;
+    const next = inputValue;
+    setInputValue('');
+    runPrompt(next);
   };
 
   return (
-    <section className="py-24 sm:py-32 bg-[#0B100D] relative border-b border-white/5">
+    <section
+      id="ai-assistant-section"
+      className="py-24 sm:py-36 bg-[#0B111A] border-t border-white/[0.12] relative"
+    >
       <Container>
-        {/* Section Header */}
-        <div className="text-center max-w-2xl mx-auto mb-16">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#17221A] border border-white/10 text-xs font-semibold text-[#91B39A] uppercase tracking-wider mb-4">
-            <Sparkles className="w-3.5 h-3.5 text-[#C4A77D]" />
-            <span>AI Travel Intelligence</span>
+        {/* Editorial Heading */}
+        <div className="max-w-3xl mx-auto text-center mb-14">
+          <div className="inline-flex items-center gap-3 mb-4">
+            <span className="h-px w-6 bg-[#C7AD85]" />
+            <span className="font-sans text-[10px] uppercase tracking-[0.32em] text-[#C7AD85]">
+              Aveora AI Companion
+            </span>
+            <span className="h-px w-6 bg-[#C7AD85]" />
           </div>
-          <h2 className="font-display font-bold text-3xl sm:text-5xl text-[#F1F3ED] tracking-tight">
-            Conversational concierge, <span className="font-editorial italic font-normal text-[#C4A77D]">grounded</span>.
+          <h2 className="font-atelier font-normal text-4xl sm:text-5xl lg:text-[54px] text-white tracking-[-0.015em] leading-[1.08]">
+            Your Next Journey Starts{' '}
+            <span className="italic text-[#C7AD85]">With a Conversation.</span>
           </h2>
-          <p className="text-[#A6B1A7] text-base sm:text-lg mt-3 font-light">
-            Ask complex travel queries in plain words. Aveora cross-references official transit tables, dynamic fares, and layovers with zero hallucination.
+          <p className="mt-4 text-sm sm:text-base text-[#B8BEC7] font-light max-w-2xl mx-auto leading-relaxed">
+            Tell us where you dream of going. Aveora helps transform your ideas into personalized
+            travel experiences.
           </p>
         </div>
 
-        {/* Interactive Glass Chat Card Mockup */}
+        {/* Minimal Nocturnal Editorial Composer */}
         <div className="max-w-4xl mx-auto">
-          {/* Prompt Selector Pills */}
-          <div className="flex flex-wrap items-center justify-center gap-2.5 mb-6">
-            <span className="text-xs uppercase tracking-wider text-[#6F8D76] font-mono mr-1 hidden sm:inline">
-              Try Prompt:
-            </span>
-            {samplePrompts.map((p) => {
-              const isSelected = p.id === activePrompt.id;
+          {/* Suggested Prompt Chips */}
+          <div className="flex flex-wrap items-center justify-center gap-2 mb-6">
+            {SUGGESTED_PROMPTS.map((item) => {
+              const selected = activeQuery.toLowerCase() === item.query.toLowerCase();
               return (
                 <button
-                  key={p.id}
-                  onClick={() => handlePromptClick(p)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-[#315B40] text-[#F1F3ED] border border-[#91B39A]/40 shadow-sm'
-                      : 'bg-[#17221A] text-[#A6B1A7] hover:text-[#F1F3ED] hover:bg-[#1D2A21] border border-white/5'
+                  key={item.id}
+                  type="button"
+                  onClick={() => runPrompt(item)}
+                  className={`px-3.5 py-2 rounded-[2px] text-[10.5px] font-sans tracking-[0.06em] border transition-colors cursor-pointer ${
+                    selected
+                      ? 'bg-[#C7AD85] text-[#05080D] border-[#C7AD85] font-medium'
+                      : 'bg-[#05080D]/60 text-[#B8BEC7] hover:text-white border-white/[0.14] hover:border-white/35'
                   }`}
                 >
-                  {p.label}
+                  {item.label}
                 </button>
               );
             })}
           </div>
 
-          {/* Frosted Glass Chat Window */}
-          <GlassCard elevated className="p-6 sm:p-9 border border-white/12 shadow-2xl">
-            {/* Top Bar of Chat Window */}
-            <div className="flex items-center justify-between pb-5 border-b border-white/10 mb-6">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-[#315B40] border border-[#91B39A]/40 flex items-center justify-center text-[#F1F3ED]">
-                  <Bot className="w-4 h-4" />
+          <div className="rounded-[2px] bg-[#05080D] border border-white/[0.18] p-6 sm:p-10">
+            {/* Conversational Input Bar */}
+            <form onSubmit={handleSubmit} className="pb-7 border-b border-white/[0.12]">
+              <label htmlFor="landing-ai-prompt" className="sr-only">
+                Ask Aveora AI Travel Assistant
+              </label>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <div className="relative flex-1">
+                  <Sparkles className="w-4 h-4 text-[#C7AD85] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="landing-ai-prompt"
+                    type="text"
+                    value={inputValue}
+                    onChange={(e) => setInputValue(e.target.value)}
+                    placeholder="Ask Aveora: Kyoto in autumn, glacial rail through Switzerland, or 7 days in Kashmir..."
+                    className="w-full h-13 pl-11 pr-4 rounded-[2px] bg-[#0B111A] border border-white/[0.18] focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#858D99] transition-colors"
+                  />
                 </div>
-                <div>
-                  <h4 className="font-display font-bold text-sm text-[#F1F3ED] flex items-center gap-1.5">
-                    <span>Aevora AI Concierge</span>
-                    <span className="w-2 h-2 rounded-full bg-[#91B39A]" />
-                  </h4>
-                  <span className="text-[11px] text-[#A6B1A7]">RAG Transit Intelligence Pipeline</span>
-                </div>
-              </div>
-
-              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-white/5 text-[#C4A77D] border border-white/10 hidden sm:inline">
-                FastAPI / PyTorch Engine
-              </span>
-            </div>
-
-            {/* User Message Bubble */}
-            <div className="flex justify-end mb-6">
-              <div className="max-w-lg rounded-2xl rounded-tr-sm bg-[#1D2A21] border border-white/10 p-4 text-sm text-[#F1F3ED] font-medium shadow-md">
-                {activePrompt.query}
-              </div>
-            </div>
-
-            {/* AI Response Card */}
-            <div className="flex items-start gap-3.5 mb-8">
-              <div className="w-7 h-7 rounded-lg bg-[#C4A77D]/15 border border-[#C4A77D]/30 flex items-center justify-center text-[#C4A77D] shrink-0 mt-0.5">
-                <Sparkles className="w-3.5 h-3.5" />
-              </div>
-
-              <div className="flex-1 rounded-2xl rounded-tl-sm bg-[#111A14]/90 border border-white/10 p-5 sm:p-6 shadow-inner">
-                {isTyping ? (
-                  <div className="flex items-center gap-2 text-xs text-[#A6B1A7] py-4">
-                    <div className="w-2 h-2 rounded-full bg-[#C4A77D] animate-ping" />
-                    <span>Synthesizing railway schedules and multimodal fares...</span>
-                  </div>
-                ) : (
-                  <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-3 border-b border-white/10">
-                      <h5 className="font-display font-bold text-base sm:text-lg text-[#F1F3ED]">
-                        {activePrompt.response.title}
-                      </h5>
-                      <span className="text-xs font-mono text-[#C4A77D] bg-[#17221A] px-2.5 py-1 rounded-md border border-white/5">
-                        {activePrompt.response.duration}
-                      </span>
-                    </div>
-
-                    <ul className="space-y-2.5 mb-5">
-                      {activePrompt.response.highlights.map((item, i) => (
-                        <li key={i} className="flex items-start gap-2.5 text-xs sm:text-sm text-[#A6B1A7] font-light leading-relaxed">
-                          <CheckCircle2 className="w-4 h-4 text-[#91B39A] shrink-0 mt-0.5" />
-                          <span>{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
-                      <div className="text-[#91B39A]">
-                        <span className="text-[#A6B1A7] block text-[10px] uppercase">Fare Estimation</span>
-                        <span className="font-semibold text-sm text-[#F1F3ED]">{activePrompt.response.fareEstimate}</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 text-[11px] text-[#6F8D76]">
-                        <ShieldCheck className="w-3.5 h-3.5 text-[#C4A77D]" />
-                        <span>{activePrompt.response.confidence}</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Chat Input Bar with CTA to full assistant */}
-            <div className="flex items-center gap-3 pt-3">
-              <div className="relative flex-1">
-                <input
-                  type="text"
-                  placeholder="Ask Aevora anything about trains, flights, transfers or stays..."
-                  className="glass-input w-full pl-4 pr-10 py-3 rounded-xl text-xs sm:text-sm"
-                  readOnly
-                  onClick={() => window.location.href = '/ai-assistant'}
-                />
                 <button
-                  type="button"
-                  onClick={() => window.location.href = '/ai-assistant'}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg bg-[#315B40] text-white hover:bg-[#3b6d4d] transition-colors"
-                  aria-label="Send query"
+                  type="submit"
+                  disabled={isLoading || !inputValue.trim()}
+                  className="h-13 px-7 rounded-[2px] bg-[#C7AD85] hover:bg-[#D5BE9A] disabled:opacity-45 text-[#05080D] font-sans text-[11px] font-semibold uppercase tracking-[0.22em] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shrink-0"
                 >
+                  <span>Send</span>
                   <Send className="w-3.5 h-3.5" />
                 </button>
               </div>
+            </form>
 
-              <Button
-                to="/ai-assistant"
-                variant="forest"
-                size="md"
-                icon={ArrowRight}
-                iconPosition="right"
-                className="whitespace-nowrap hidden sm:inline-flex"
-              >
-                Open Full Concierge
-              </Button>
+            {/* AI Response Stage */}
+            <div className="pt-7 space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-sans uppercase tracking-[0.2em]">
+                <span className="text-[#858D99]">
+                  Prompt: <span className="text-white normal-case tracking-normal ml-1">"{activeQuery}"</span>
+                </span>
+                <span className="text-[#C7AD85]">{activeResponse.duration}</span>
+              </div>
+
+              {isLoading ? (
+                <div className="py-8 flex items-center gap-3 text-xs text-[#B8BEC7]">
+                  <span className="w-2 h-2 rounded-full bg-[#C7AD85] animate-ping" />
+                  <span>Composing personalized editorial itinerary...</span>
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  <div>
+                    <h3 className="font-atelier text-2xl sm:text-3xl text-white font-normal tracking-[-0.01em]">
+                      {activeResponse.title}
+                    </h3>
+                    <p className="mt-2.5 text-sm text-[#B8BEC7] font-light leading-relaxed">
+                      {activeResponse.summary}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+                    {activeResponse.highlights.map((line, i) => (
+                      <div
+                        key={i}
+                        className="p-4 rounded-[2px] bg-[#0B111A] border border-white/[0.12] space-y-2"
+                      >
+                        <span className="text-[10px] font-mono text-[#C7AD85]">0{i + 1}</span>
+                        <p className="text-xs text-[#B8BEC7] font-light leading-relaxed">{line}</p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Destination Suggestions & Full Assistant Link */}
+                  <div className="pt-5 border-t border-white/[0.12] flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[10px] font-sans uppercase tracking-[0.2em] text-[#858D99] mr-1">
+                        Suggested:
+                      </span>
+                      {activeResponse.destinations.map((dest) => (
+                        <button
+                          key={dest}
+                          type="button"
+                          onClick={() => onPickDestination?.(dest)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] bg-[#0B111A] border border-white/[0.14] hover:border-[#C7AD85] text-[11px] text-[#B8BEC7] hover:text-white transition-colors cursor-pointer"
+                        >
+                          <MapPin className="w-3 h-3 text-[#C7AD85]" />
+                          <span>{dest}</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    <Link
+                      to={activeResponse.to || '/ai-studio/assistant'}
+                      className="inline-flex items-center gap-2 text-[10.5px] font-sans uppercase tracking-[0.22em] text-[#C7AD85] hover:text-white transition-colors"
+                    >
+                      <Compass className="w-3.5 h-3.5" />
+                      <span>Open Full AI Assistant</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+                </div>
+              )}
             </div>
-          </GlassCard>
+          </div>
         </div>
       </Container>
     </section>

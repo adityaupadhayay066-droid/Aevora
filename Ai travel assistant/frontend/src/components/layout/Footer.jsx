@@ -1,150 +1,153 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Compass, ShieldCheck } from 'lucide-react';
 import Container from '../ui/Container';
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
 
-  const footerLinks = {
-    explore: [
-      { name: 'Train Corridors', path: '/explore' },
-      { name: 'Domestic Flights', path: '/explore' },
-      { name: 'Interstate Buses', path: '/explore' },
-      { name: 'Ro-Pax Ferries', path: '/explore' },
-    ],
-    destinations: [
-      { name: 'Kashmir Valley', path: '/destinations/kashmir' },
-      { name: 'Ladakh Plateau', path: '/destinations/ladakh' },
-      { name: 'Kerala Backwaters', path: '/destinations/kerala-backwaters' },
-      { name: 'Shimla Ridge', path: '/destinations/shimla-ridge' },
-    ],
-    company: [
-      { name: 'About Aveora', path: '/about' },
-      { name: 'AI Travel Concierge', path: '/ai-assistant' },
-      { name: 'Contact Us', path: '/about' },
-      { name: 'Platform Status', path: '/about' },
-    ],
-    legal: [
-      { name: 'Privacy Policy', path: '/about' },
-      { name: 'Terms of Service', path: '/about' },
-      { name: 'Security Disclosures', path: '/about' },
-    ],
-  };
-
   return (
-    <footer className="relative z-10 bg-[#0B100D] border-t border-white/8 pt-16 pb-12 text-[#A6B1A7] text-sm">
+    <footer className="relative z-10 bg-[#05080D] border-t border-white/[0.14] pt-16 pb-12 text-[#B8BEC7] text-sm font-sans">
       <Container>
-        {/* Main 4-Column Footer */}
-        <div className="grid grid-cols-2 md:grid-cols-12 gap-8 lg:gap-12 mb-16">
-          {/* Brand Info Column */}
-          <div className="col-span-2 md:col-span-4 flex flex-col justify-between">
-            <div>
-              <Link to="/" className="flex items-center gap-3 mb-4 group">
-                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#17221A] to-[#0B100D] border border-white/15 flex items-center justify-center">
-                  <svg 
-                    className="w-4 h-4 text-[#C4A77D]" 
-                    viewBox="0 0 24 24" 
-                    fill="none" 
-                    stroke="currentColor" 
-                    strokeWidth="2.2" 
-                    strokeLinecap="round" 
-                    strokeLinejoin="round"
-                  >
-                    <polygon points="12 2 19 21 12 17 5 21 12 2" fill="rgba(196, 167, 125, 0.18)" />
-                    <circle cx="12" cy="11" r="1.5" fill="#91B39A" stroke="none" />
-                  </svg>
-                </div>
-                <span className="font-display font-extrabold text-xl text-[#F1F3ED] tracking-tight">
-                  Ave<span className="text-[#C4A77D]">ora</span>
-                </span>
-              </Link>
-              <p className="text-xs sm:text-sm text-[#A6B1A7] font-light leading-relaxed max-w-sm mb-6">
-                Aveora is an AI-powered travel intelligence platform delivering authoritative multimodal route discovery, verified timetable synthesis, and luxury spatial planning.
-              </p>
-            </div>
-
-            <div className="inline-flex items-center gap-2 text-xs text-[#6F8D76]">
-              <span className="w-2 h-2 rounded-full bg-[#315B40] animate-pulse" />
-              <span>Grounded Intelligence • Verified Telemetry</span>
-            </div>
+        <div className="grid grid-cols-2 md:grid-cols-12 gap-10 pb-14 border-b border-white/[0.1]">
+          {/* Brand Column */}
+          <div className="col-span-2 md:col-span-4 space-y-4">
+            <Link to="/" className="inline-flex items-center gap-2.5">
+              <svg
+                className="w-5 h-5 text-[#C7AD85]"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <polygon points="12 2 19 21 12 17 5 21 12 2" fill="rgba(199, 173, 133, 0.14)" />
+                <circle cx="12" cy="11" r="1.4" fill="#C7AD85" stroke="none" />
+              </svg>
+              <span className="font-atelier text-2xl tracking-[0.08em] uppercase text-white">
+                Aveora
+              </span>
+            </Link>
+            <p className="text-[11px] uppercase tracking-[0.26em] text-[#C7AD85]">
+              Travel Beyond Limits
+            </p>
+            <p className="text-xs text-[#858D99] font-light leading-relaxed max-w-sm">
+              Discover extraordinary places and experience the world differently through curated itineraries and verified multi-modal intelligence.
+            </p>
           </div>
 
-          {/* Column: Explore */}
-          <div className="col-span-1 md:col-span-2">
-            <h4 className="font-display font-semibold text-xs uppercase tracking-wider text-[#F1F3ED] mb-4">
+          {/* Explore */}
+          <div className="col-span-1 md:col-span-2 space-y-3">
+            <h4 className="text-[10px] uppercase tracking-[0.24em] text-white font-semibold">
               Explore
             </h4>
-            <ul className="space-y-2.5">
-              {footerLinks.explore.map((link) => (
-                <li key={link.name}>
-                  <Link to={link.path} className="hover:text-[#F1F3ED] transition-colors text-xs sm:text-sm">
-                    {link.name}
-                  </Link>
-                </li>
-              ))}
+            <ul className="space-y-2.5 text-xs text-[#B8BEC7]">
+              <li>
+                <Link to="/destinations" className="hover:text-[#C7AD85] transition-colors">
+                  All Indian Sanctuaries
+                </Link>
+              </li>
+              <li>
+                <Link to="/destinations/pangong-lake" className="hover:text-[#C7AD85] transition-colors">
+                  Pangong Lake — Ladakh
+                </Link>
+              </li>
+              <li>
+                <Link to="/destinations/spiti-valley" className="hover:text-[#C7AD85] transition-colors">
+                  Spiti Valley — Himachal
+                </Link>
+              </li>
+              <li>
+                <Link to="/explore" className="hover:text-[#C7AD85] transition-colors">
+                  3D Route Atlas
+                </Link>
+              </li>
             </ul>
           </div>
 
-          {/* Column: Destinations */}
-          <div className="col-span-1 md:col-span-2">
-            <h4 className="font-display font-semibold text-xs uppercase tracking-wider text-[#F1F3ED] mb-4">
-              Destinations
+          {/* AI Planner */}
+          <div className="col-span-1 md:col-span-2 space-y-3">
+            <h4 className="text-[10px] uppercase tracking-[0.24em] text-white font-semibold">
+              AI Planner
             </h4>
-            <ul className="space-y-2.5">
-              {footerLinks.destinations.map((link) => (
-                <li key={link.name}>
-                  <Link to={link.path} className="hover:text-[#F1F3ED] transition-colors text-xs sm:text-sm">
-                    {link.name}
-                  </Link>
-                </li>
-              ))}
+            <ul className="space-y-2.5 text-xs text-[#B8BEC7]">
+              <li>
+                <Link to="/plan" className="hover:text-[#C7AD85] transition-colors">
+                  Journey Planner
+                </Link>
+              </li>
+              <li>
+                <Link to="/ai-studio/assistant" className="hover:text-[#C7AD85] transition-colors">
+                  AI Assistant
+                </Link>
+              </li>
+              <li>
+                <Link to="/ai-studio" className="hover:text-[#C7AD85] transition-colors">
+                  AI Studio
+                </Link>
+              </li>
             </ul>
           </div>
 
-          {/* Column: About & Contact */}
-          <div className="col-span-1 md:col-span-2">
-            <h4 className="font-display font-semibold text-xs uppercase tracking-wider text-[#F1F3ED] mb-4">
-              Company
+          {/* About */}
+          <div className="col-span-1 md:col-span-2 space-y-3">
+            <h4 className="text-[10px] uppercase tracking-[0.24em] text-white font-semibold">
+              About
             </h4>
-            <ul className="space-y-2.5">
-              {footerLinks.company.map((link) => (
-                <li key={link.name}>
-                  <Link to={link.path} className="hover:text-[#F1F3ED] transition-colors text-xs sm:text-sm">
-                    {link.name}
-                  </Link>
-                </li>
-              ))}
+            <ul className="space-y-2.5 text-xs text-[#B8BEC7]">
+              <li>
+                <Link to="/about" className="hover:text-[#C7AD85] transition-colors">
+                  Philosophy
+                </Link>
+              </li>
+              <li>
+                <Link to="/login" className="hover:text-[#C7AD85] transition-colors">
+                  Member Access
+                </Link>
+              </li>
+              <li>
+                <Link to="/register" className="hover:text-[#C7AD85] transition-colors">
+                  Private Registration
+                </Link>
+              </li>
             </ul>
           </div>
 
-          {/* Column: Legal */}
-          <div className="col-span-1 md:col-span-2">
-            <h4 className="font-display font-semibold text-xs uppercase tracking-wider text-[#F1F3ED] mb-4">
-              Legal
+          {/* Contact & Social */}
+          <div className="col-span-1 md:col-span-2 space-y-3">
+            <h4 className="text-[10px] uppercase tracking-[0.24em] text-white font-semibold">
+              Contact
             </h4>
-            <ul className="space-y-2.5">
-              {footerLinks.legal.map((link) => (
-                <li key={link.name}>
-                  <Link to={link.path} className="hover:text-[#F1F3ED] transition-colors text-xs sm:text-sm">
-                    {link.name}
-                  </Link>
-                </li>
-              ))}
+            <ul className="space-y-2.5 text-xs text-[#B8BEC7]">
+              <li>
+                <a
+                  href="mailto:concierge@aveora.travel"
+                  className="hover:text-[#C7AD85] transition-colors"
+                >
+                  concierge@aveora.travel
+                </a>
+              </li>
+              <li className="flex items-center gap-4 pt-1 text-[10px] uppercase tracking-[0.18em] text-[#858D99]">
+                <a href="#top" className="hover:text-white transition-colors">
+                  IG
+                </a>
+                <a href="#top" className="hover:text-white transition-colors">
+                  X
+                </a>
+                <a href="#top" className="hover:text-white transition-colors">
+                  YT
+                </a>
+              </li>
             </ul>
           </div>
         </div>
 
-        {/* Bottom Bar */}
-        <div className="pt-8 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#6F8D76]">
-          <div>
-            &copy; {currentYear} Aveora Platform Inc. All rights reserved. "Explore Beyond Routes."
-          </div>
-          <div className="flex items-center gap-6">
-            <span>Built with React 19 & Three.js</span>
-            <span className="text-[#315B40]">•</span>
-            <span>Zero Hallucination Guaranteed</span>
-          </div>
+        <div className="pt-7 flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] text-[#858D99]">
+          <p>&copy; {currentYear} Aveora Travel Intelligence. All rights reserved.</p>
+          <p className="uppercase tracking-[0.2em] text-[10px]">
+            Cinematic Horizons • Verified Routing
+          </p>
         </div>
       </Container>
     </footer>

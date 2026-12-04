@@ -8,21 +8,19 @@ import {
 } from 'lucide-react';
 import Container from '../components/ui/Container';
 import GlassCard from '../components/ui/GlassCard';
-import { featuredDestination, destinationsCollection } from '../data/destinationsData';
+import { destinationsCollection } from '../data/destinationsData';
 
 export default function DestinationDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [isSaved, setIsSaved] = useState(false);
 
-  // Combine featured destination with collection to locate by id or slug
-  const allDestinations = [
-    featuredDestination,
-    ...destinationsCollection
-  ];
-
-  const destination = allDestinations.find(
-    (d) => d.id === id || d.slug === `/destinations/${id}`
+  // Match by canonical id, slug, or legacy route alias
+  const destination = destinationsCollection.find(
+    (d) =>
+      d.id === id ||
+      d.slug === `/destinations/${id}` ||
+      (Array.isArray(d.aliases) && d.aliases.includes(id))
   );
 
   // Scroll to top on mount

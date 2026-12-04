@@ -10,8 +10,8 @@ import { Pause, Play } from 'lucide-react';
  * - Atmospheric gradient and radial vignette overlays for crisp foreground readability
  */
 export default function BackgroundImage({
-  imageSrc = 'https://images.unsplash.com/photo-1426604966848-d7adac402bff?auto=format&fit=crop&w=2560&q=90',
-  alt = 'Alpine mountain valley backdrop',
+  imageSrc = '/images/hero-starry-lake.jpg',
+  alt = 'Milky Way starry night over tranquil Himalayan mountain lake',
   className = '',
   fixed = true,
   showOverlay = true,
@@ -151,21 +151,21 @@ export default function BackgroundImage({
           />
         </div>
 
-        {/* Light, natural readability scrim — keeps mountain peaks & pine forest vivid */}
+        {/* Subtle dark cinematic scrim so white typography remains luminous over the night lake */}
         {showOverlay && (
           <>
             <div
               className="absolute inset-0 pointer-events-none"
               style={{
                 background:
-                  'linear-gradient(to bottom, rgba(11, 16, 13, 0.34) 0%, rgba(11, 16, 13, 0.04) 24%, rgba(11, 16, 13, 0.08) 72%, rgba(11, 16, 13, 0.40) 100%)',
+                  'linear-gradient(to bottom, rgba(5, 8, 13, 0.56) 0%, rgba(5, 8, 13, 0.34) 36%, rgba(5, 8, 13, 0.42) 72%, #05080D 100%)',
               }}
             />
             <div
               className="absolute inset-0 pointer-events-none"
               style={{
                 background:
-                  'radial-gradient(ellipse at 50% 45%, rgba(11, 16, 13, 0.14) 0%, transparent 55%, rgba(11, 16, 13, 0.28) 100%)',
+                  'radial-gradient(ellipse at 50% 48%, rgba(5, 8, 13, 0.25) 0%, rgba(5, 8, 13, 0.48) 100%)',
               }}
             />
           </>

@@ -14,11 +14,11 @@ import {
 } from '../../data/destinationsData';
 
 export default function DestinationSection({ onSelectDestination }) {
-  const [activeCategory, setActiveCategory] = useState('All Escapes');
+  const [activeCategory, setActiveCategory] = useState('All');
 
   // Filter destinations dynamically based on selected category
   const filteredDestinations = useMemo(() => {
-    if (activeCategory === 'All Escapes') {
+    if (activeCategory === 'All') {
       return destinationsCollection;
     }
     return destinationsCollection.filter((dest) =>

@@ -18,28 +18,16 @@ import {
 
 export default function DestinationsPage() {
   const navigate = useNavigate();
-  const [activeCategory, setActiveCategory] = useState('All Escapes');
+  const [activeCategory, setActiveCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const featuredCardItem = useMemo(
-    () => ({
-      ...featuredDestination,
-      region: featuredDestination.location,
-      categories: [featuredDestination.category, 'Hidden Getaways'],
-      editorialTag: 'Featured Himalayan Sanctuary',
-      gridSpan: 'large',
-    }),
-    []
-  );
-
-  // Filtered collection based on active category and search query
+  // Filtered collection across all 15 Indian destinations and 6 categories
   const filteredDestinations = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    const pool = query ? [featuredCardItem, ...destinationsCollection] : destinationsCollection;
 
-    return pool.filter((item) => {
+    return destinationsCollection.filter((item) => {
       const matchesCategory =
-        activeCategory === 'All Escapes' ||
+        activeCategory === 'All' ||
         (item.categories && item.categories.includes(activeCategory));
 
       const matchesQuery =
@@ -51,7 +39,7 @@ export default function DestinationsPage() {
 
       return matchesCategory && matchesQuery;
     });
-  }, [activeCategory, searchQuery, featuredCardItem]);
+  }, [activeCategory, searchQuery]);
 
   const handleSelectDestination = (dest) => {
     navigate(dest.slug || `/destinations/${dest.id}`);
@@ -59,7 +47,7 @@ export default function DestinationsPage() {
 
   const handleClearSearch = () => {
     setSearchQuery('');
-    setActiveCategory('All Escapes');
+    setActiveCategory('All');
   };
 
   return (
@@ -119,7 +107,7 @@ export default function DestinationsPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search Indian & heritage escapes (e.g., Kashmir, Ladakh, Kerala, Goa, Udaipur)..."
+              placeholder="Search Indian destinations (e.g., Pangong, Spiti, Meghalaya, Hampi, Netarhat)..."
               className="w-full bg-transparent px-4 py-2.5 text-sm sm:text-base text-white placeholder-[#68776B] focus:outline-none"
             />
             {searchQuery && (
@@ -175,7 +163,7 @@ export default function DestinationsPage() {
               Editorial Collection
             </span>
             <h2 className="text-2xl sm:text-3xl font-light text-white tracking-tight mt-1">
-              {activeCategory === 'All Escapes' ? 'All Verified Sanctuaries' : activeCategory}
+              {activeCategory === 'All' ? 'All Verified Indian Sanctuaries' : activeCategory}
             </h2>
           </div>
 

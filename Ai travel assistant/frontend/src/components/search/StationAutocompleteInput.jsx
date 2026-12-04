@@ -16,6 +16,7 @@ export default function StationAutocompleteInput({
   iconColor = '#C4A77D',
   required = false,
   compact = false,
+  editorial = false,
 }) {
   const [open, setOpen] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
@@ -76,7 +77,13 @@ export default function StationAutocompleteInput({
   return (
     <div className="relative min-w-0" ref={containerRef}>
       {label && (
-        <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#91B39A] mb-1.5 ml-1">
+        <label
+          className={
+            editorial
+              ? 'block text-[10px] font-sans uppercase tracking-[0.2em] text-[#B8BEC7] mb-1.5'
+              : 'block text-[11px] font-semibold uppercase tracking-wider text-[#91B39A] mb-1.5 ml-1'
+          }
+        >
           {label}
         </label>
       )}
@@ -99,6 +106,8 @@ export default function StationAutocompleteInput({
           className={`${
             compact
               ? 'atelier-input h-9 pl-8 pr-2.5 text-xs'
+              : editorial
+              ? 'w-full h-12 pl-10 pr-3.5 rounded-[2px] bg-[#0B111A] border border-white/[0.18] focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#858D99]'
               : 'glass-input h-12 pl-10 pr-3.5 text-sm font-medium rounded-xl'
           } w-full`}
         />

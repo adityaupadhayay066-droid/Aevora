@@ -1,117 +1,196 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { 
-  ArrowRight, Compass, Sparkles, MapPin, 
-  Train, Clock, ShieldCheck, ChevronDown 
-} from 'lucide-react';
-import TravelHeroScene from '../../scenes/TravelHeroScene';
+import { ArrowRight, Compass, Volume2, VolumeX } from 'lucide-react';
+import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 
-export default function HeroSection({ onSearchSelect }) {
-  const scrollToSearch = (e) => {
-    e.preventDefault();
-    const el = document.getElementById('search-section');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
+export default function HeroSection() {
+  const reducedMotion = usePrefersReducedMotion();
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const audioCtxRef = useRef(null);
+  const gainNodeRef = useRef(null);
+
+  // Optional gentle ambient Web Audio pad (strictly OFF by default, zero external assets)
+  useEffect(() => {
+    return () => {
+      try {
+        if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+          audioCtxRef.current.close();
+        }
+      } catch {
+        // Ignore cleanup errors
+      }
+    };
+  }, []);
+
+  const toggleSound = async () => {
+    try {
+      if (!soundEnabled) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+
+        if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+          const ctx = new AudioCtx();
+          const masterGain = ctx.createGain();
+          masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+
+          // Warm low ambient harmonic chord (C2 + G2) through soft lowpass filter
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(220, ctx.currentTime);
+
+          const osc1 = ctx.createOscillator();
+          osc1.type = 'sine';
+          osc1.frequency.setValueAtTime(65.41, ctx.currentTime);
+
+          const osc2 = ctx.createOscillator();
+          osc2.type = 'triangle';
+          osc2.frequency.setValueAtTime(98.0, ctx.currentTime);
+
+          osc1.connect(filter);
+          osc2.connect(filter);
+          filter.connect(masterGain);
+          masterGain.connect(ctx.destination);
+
+          osc1.start();
+          osc2.start();
+
+          audioCtxRef.current = ctx;
+          gainNodeRef.current = masterGain;
+        }
+
+        if (audioCtxRef.current.state === 'suspended') {
+          await audioCtxRef.current.resume();
+        }
+        gainNodeRef.current?.gain.exponentialRampToValueAtTime(
+          0.035,
+          audioCtxRef.current.currentTime + 0.8
+        );
+        setSoundEnabled(true);
+      } else {
+        if (audioCtxRef.current && gainNodeRef.current) {
+          gainNodeRef.current.gain.exponentialRampToValueAtTime(
+            0.0001,
+            audioCtxRef.current.currentTime + 0.4
+          );
+          window.setTimeout(() => {
+            if (audioCtxRef.current?.state === 'running') {
+              audioCtxRef.current.suspend();
+            }
+          }, 420);
+        }
+        setSoundEnabled(false);
+      }
+    } catch {
+      setSoundEnabled(false);
     }
   };
 
-  const scrollToDestinations = (e) => {
+  const scrollToSection = (id) => (e) => {
     e.preventDefault();
-    const el = document.getElementById('destinations-section');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
-    }
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth' });
   };
 
   return (
-    <section className="relative min-h-[92vh] lg:min-h-screen w-full flex flex-col justify-center items-center overflow-hidden bg-transparent pt-28 pb-20 sm:pt-36 sm:pb-28 select-none">
-      {/* 1. Ambient 3D Depth Layer (Birds, aircraft, and subtle drifting mist) */}
-      <TravelHeroScene />
+    <section className="relative min-h-[100svh] w-full flex flex-col justify-between items-center bg-transparent pt-28 pb-10 sm:pt-32 sm:pb-12 px-4 sm:px-8 select-none overflow-hidden">
+      {/* Subtle Top Spacer for clean vertical optical centering */}
+      <div aria-hidden="true" className="h-4" />
 
-      {/* 2. Main Hero Content — Directly Over Background Video (No Dark Box) */}
-      <div className="relative z-10 w-full max-w-5xl mx-auto px-4 sm:px-6 flex flex-col items-center text-center my-auto">
-        
-        {/* Eyebrow Badge */}
+      {/* Center Editorial Luxury Composition — Clean & Uncrowded Over Starry Mountain Lake */}
+      <div className="relative z-10 w-full max-w-4xl mx-auto flex flex-col items-center text-center my-auto">
         <motion.div
-          initial={{ opacity: 0, y: -16 }}
+          initial={reducedMotion ? false : { opacity: 0, y: -12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-          className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#111A14]/50 border border-white/15 backdrop-blur-md text-xs font-medium text-[#91B39A] shadow-lg mb-6"
+          transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+          className="inline-flex items-center gap-3 mb-6"
         >
-          <span className="w-2 h-2 rounded-full bg-[#C4A77D] animate-pulse" />
-          <span className="tracking-widest uppercase text-[11px] font-semibold text-[#D4DDD6]">
-            Intelligent Multi-Modal Travel
+          <span className="h-px w-8 bg-[#C7AD85]/70" />
+          <span className="font-sans text-[10.5px] sm:text-[11px] uppercase tracking-[0.38em] text-[#C7AD85] font-medium">
+            Travel Beyond Limits
           </span>
+          <span className="h-px w-8 bg-[#C7AD85]/70" />
         </motion.div>
 
-        {/* Headline: "Your next adventure starts here." */}
         <motion.h1
-          initial={{ opacity: 0, y: 22 }}
+          initial={reducedMotion ? false : { opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-          className="font-display font-semibold text-4xl sm:text-6xl lg:text-7xl text-white tracking-tight leading-[1.08] drop-shadow-[0_4px_30px_rgba(0,0,0,0.85)] max-w-4xl"
+          transition={{ duration: 0.9, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+          className="font-atelier font-normal text-5xl sm:text-7xl lg:text-[88px] text-white tracking-[0.14em] uppercase leading-[1.02] drop-shadow-[0_10px_42px_rgba(0,0,0,0.85)]"
         >
-          Your next adventure <br className="hidden sm:inline" />
-          <span className="text-[#C4A77D]">starts here.</span>
+          AVEORA
         </motion.h1>
 
-        {/* Subtitle */}
         <motion.p
-          initial={{ opacity: 0, y: 20 }}
+          initial={reducedMotion ? false : { opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.22, ease: [0.22, 1, 0.36, 1] }}
-          className="mt-6 text-base sm:text-xl text-[#F1F3ED]/90 font-normal leading-relaxed max-w-2xl drop-shadow-[0_2px_16px_rgba(0,0,0,0.85)]"
+          transition={{ duration: 0.9, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          className="mt-5 font-atelier italic text-xl sm:text-2xl lg:text-[28px] text-[#F1F3ED]/95 font-light tracking-[0.02em] max-w-2xl drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)]"
         >
-          Plan seamless journeys across rail, air, and alpine routes with intelligent multi-modal connections and verified timetables.
+          Discover extraordinary places. Experience the world differently.
         </motion.p>
 
-        {/* CTA Buttons: "Start Exploring" & "Browse Destinations" */}
+        {/* Minimalist CTA Pair */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={reducedMotion ? false : { opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.32, ease: [0.22, 1, 0.36, 1] }}
-          className="flex flex-wrap items-center justify-center gap-4 mt-9"
+          transition={{ duration: 0.9, delay: 0.36, ease: [0.22, 1, 0.36, 1] }}
+          className="flex flex-wrap items-center justify-center gap-4 mt-10"
         >
           <a
-            href="#search-section"
-            onClick={scrollToSearch}
-            className="btn-forest px-8 py-3.5 text-sm sm:text-base font-semibold rounded-xl flex items-center gap-2.5 shadow-[0_8px_24px_rgba(49,91,64,0.45)] hover:shadow-[0_12px_32px_rgba(49,91,64,0.6)] transition-all cursor-pointer group"
+            href="#planner-section"
+            onClick={scrollToSection('planner-section')}
+            className="group inline-flex items-center gap-3 px-8 py-3.5 rounded-[2px] bg-[#C7AD85] hover:bg-[#D5BE9A] text-[#05080D] font-sans text-[11px] font-semibold uppercase tracking-[0.24em] transition-all duration-300 cursor-pointer"
           >
-            <span>Start Exploring</span>
-            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            <span>Start Your Journey</span>
+            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
           </a>
 
           <a
             href="#destinations-section"
-            onClick={scrollToDestinations}
-            className="px-7 py-3.5 text-sm sm:text-base font-medium text-white/95 hover:text-white rounded-xl bg-[#111A14]/65 hover:bg-[#111A14]/85 border border-white/20 hover:border-white/35 backdrop-blur-md transition-all flex items-center gap-2.5 shadow-lg cursor-pointer"
+            onClick={scrollToSection('destinations-section')}
+            className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-[2px] bg-[#05080D]/45 hover:bg-[#0B111A]/85 border border-white/25 hover:border-[#C7AD85]/70 backdrop-blur-sm text-white font-sans text-[11px] font-medium uppercase tracking-[0.24em] transition-all duration-300 cursor-pointer"
           >
-            <Compass className="w-4 h-4 text-[#C4A77D]" />
-            <span>Browse Destinations</span>
+            <Compass className="w-3.5 h-3.5 text-[#C7AD85]" />
+            <span>Explore Destinations</span>
           </a>
         </motion.div>
+      </div>
 
-        {/* Subtle Corridor Quick-Pills */}
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.44, ease: [0.22, 1, 0.36, 1] }}
-          className="flex flex-wrap items-center justify-center gap-3 sm:gap-6 mt-12 text-xs text-[#D4DDD6]/85 font-medium"
+      {/* Bottom Cinematic Bar: Centered Scroll Prompt & Optional Ambient Sound Toggle */}
+      <div className="relative z-10 w-full max-w-7xl mx-auto flex items-end justify-between gap-4 pt-8">
+        <div className="hidden sm:block w-28" aria-hidden="true" />
+
+        <a
+          href="#destinations-section"
+          onClick={scrollToSection('destinations-section')}
+          className="mx-auto inline-flex flex-col items-center gap-2.5 text-[10px] font-sans uppercase tracking-[0.34em] text-[#B8BEC7] hover:text-white transition-colors cursor-pointer"
         >
-          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/30 backdrop-blur-sm border border-white/10 shadow-sm">
-            <Train className="w-3.5 h-3.5 text-[#C4A77D]" />
-            <span>UNESCO Mountain Railways</span>
-          </div>
-          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/30 backdrop-blur-sm border border-white/10 shadow-sm">
-            <MapPin className="w-3.5 h-3.5 text-[#91B39A]" />
-            <span>Curated Alpine Corridors</span>
-          </div>
-          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-black/30 backdrop-blur-sm border border-white/10 shadow-sm">
-            <Clock className="w-3.5 h-3.5 text-[#C4A77D]" />
-            <span>Synchronized Transfer Buffers</span>
-          </div>
-        </motion.div>
+          <span>Scroll To Explore</span>
+          <span className="relative w-px h-9 bg-white/20 overflow-hidden">
+            {!reducedMotion && (
+              <motion.span
+                animate={{ y: ['-100%', '100%'] }}
+                transition={{ duration: 1.9, repeat: Infinity, ease: 'easeInOut' }}
+                className="absolute inset-x-0 top-0 h-1/2 bg-[#C7AD85]"
+              />
+            )}
+          </span>
+        </a>
+
+        <button
+          type="button"
+          onClick={toggleSound}
+          aria-pressed={soundEnabled}
+          aria-label={soundEnabled ? 'Mute ambient soundscape' : 'Enable subtle ambient soundscape'}
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[2px] bg-[#05080D]/55 border border-white/[0.16] hover:border-[#C7AD85]/60 text-[9.5px] font-sans uppercase tracking-[0.22em] text-[#B8BEC7] hover:text-white transition-colors cursor-pointer shrink-0"
+        >
+          {soundEnabled ? (
+            <Volume2 className="w-3.5 h-3.5 text-[#C7AD85]" />
+          ) : (
+            <VolumeX className="w-3.5 h-3.5 text-[#858D99]" />
+          )}
+          <span className="hidden sm:inline">{soundEnabled ? 'Sound On' : 'Sound Off'}</span>
+        </button>
       </div>
     </section>
   );

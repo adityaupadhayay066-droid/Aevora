@@ -12,7 +12,10 @@
     --color-text-secondary: #D4DDD6;
     --color-text-muted: #8F9E93;
     --color-gold: #C4A77D;
-    --color-border: rgba(255, 255, 255, 0.10);
+    --color-obsidian-night: #05080D;
+    --color-abyss-surface: #0B111A;
+    --color-champagne: #C7AD85;
+    --color-border: rgba(255, 255, 255, 0.14);
     --font-display: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   }
@@ -35,6 +38,10 @@
 
   .font-atelier {
     font-family: 'Cormorant Garamond', Georgia, serif;
+  }
+
+  .font-playfair {
+    font-family: 'Playfair Display', Georgia, serif;
   }
 
   .font-atelier-sans {
