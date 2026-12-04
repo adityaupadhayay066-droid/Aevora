@@ -61,14 +61,24 @@ export default function App() {
   }, []);
 
   const isHomeRoute = location.pathname === '/';
+  const isAuthRoute = [
+    '/login',
+    '/register',
+    '/signup',
+    '/verify-otp',
+    '/forgot-password',
+    '/mfa',
+    '/passkey',
+    '/session-expired',
+  ].some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`));
 
   return (
     <AuthProvider>
       <SOSProvider>
         <SessionExpiryWatcher />
-        <div className="min-h-screen flex flex-col bg-[#0B100D] text-[#F1F3ED] font-sans selection:bg-[#315B40] selection:text-[#F1F3ED] overflow-x-clip">
-          {/* Single Unified Dark Luxury Glass Topbar */}
-          <Navbar />
+        <div className="min-h-screen flex flex-col bg-[#05080D] text-[#F1F3ED] font-sans selection:bg-[#C7AD85]/30 selection:text-white overflow-x-clip">
+          {/* Omit public Navbar/Profile/SOS on dedicated authentication screens */}
+          {!isAuthRoute && <Navbar />}
 
           {/* Main Page Outlet */}
           <div className="flex-1 flex flex-col">

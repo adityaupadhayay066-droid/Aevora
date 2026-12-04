@@ -13,11 +13,11 @@ import {
   Phone,
   User,
 } from 'lucide-react';
-import { AtelierEmblem } from '../features/ai-studio/components/StudioPrimitives';
 import { useAuth } from '../context/AuthContext';
 import { useAuthLayout } from '../app/layouts/AuthLayout';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const REMEMBERED_EMAIL_KEY = 'aveora_remembered_email';
 
 function resolveSafeRedirect(locationStateFrom, queryRedirect) {
   const candidate =
@@ -41,8 +41,34 @@ function resolveSafeRedirect(locationStateFrom, queryRedirect) {
   return '/';
 }
 
+/**
+ * Authentic Google G multicolor vector logo.
+ */
+function GoogleLogo() {
+  return (
+    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+      />
+    </svg>
+  );
+}
+
 export default function LoginPage({ defaultMode } = {}) {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -55,14 +81,27 @@ export default function LoginPage({ defaultMode } = {}) {
       : 'login';
   const [isRegister, setIsRegister] = useState(urlMode === 'register');
 
-  // Form fields
+  // Form fields (with optional Remember Me prefill)
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => {
+    try {
+      return localStorage.getItem(REMEMBERED_EMAIL_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
+  const [rememberMe, setRememberMe] = useState(() => {
+    try {
+      return Boolean(localStorage.getItem(REMEMBERED_EMAIL_KEY));
+    } catch {
+      return true;
+    }
+  });
   const [showPassword, setShowPassword] = useState(false);
 
-  // Two-factor challenge inline fallback (or routes to /mfa in Checkpoint 2)
+  // Two-factor inline challenge
   const [twoFactorChallenge, setTwoFactorChallenge] = useState(null);
   const [otpCode, setOtpCode] = useState('');
   const [trustDevice, setTrustDevice] = useState(true);
@@ -70,6 +109,7 @@ export default function LoginPage({ defaultMode } = {}) {
   const [dirty, setDirty] = useState({});
   const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState('');
+  const [googleNotice, setGoogleNotice] = useState('');
 
   const nameRef = useRef(null);
   const emailRef = useRef(null);
@@ -83,16 +123,16 @@ export default function LoginPage({ defaultMode } = {}) {
     [location.state, searchParams]
   );
 
-  // Sync mode with route changes (/login vs /register vs /login?mode=register)
   useEffect(() => {
     if (authPhase !== 'idle') return;
     setIsRegister(urlMode === 'register');
     setTwoFactorChallenge(null);
     setOtpCode('');
     setFormError('');
+    setGoogleNotice('');
     setFieldErrors({});
     setDirty({});
-  }, [urlMode]);
+  }, [urlMode, authPhase]);
 
   const switchMode = (targetRegister) => {
     if (authPhase !== 'idle') return;
@@ -100,6 +140,7 @@ export default function LoginPage({ defaultMode } = {}) {
     setTwoFactorChallenge(null);
     setOtpCode('');
     setFormError('');
+    setGoogleNotice('');
     setFieldErrors({});
     setDirty({});
     setShowPassword(false);
@@ -150,6 +191,7 @@ export default function LoginPage({ defaultMode } = {}) {
   const handleFieldChange = (field, nextValue, setter) => {
     setter(nextValue);
     if (formError) setFormError('');
+    if (googleNotice) setGoogleNotice('');
     if (fieldErrors[field]) {
       const updatedErr = validateSingleField(field, {
         name,
@@ -169,8 +211,8 @@ export default function LoginPage({ defaultMode } = {}) {
     if (authPhase !== 'idle') return;
 
     setFormError('');
+    setGoogleNotice('');
 
-    // Step A: Two-Factor Challenge Verification
     if (twoFactorChallenge) {
       const otpErr = validateSingleField('otpCode');
       if (otpErr) {
@@ -201,7 +243,6 @@ export default function LoginPage({ defaultMode } = {}) {
       return;
     }
 
-    // Step B: Validate Primary Sign In / Create Account Fields
     const nextErrors = {};
     if (isRegister) {
       const nameErr = validateSingleField('name');
@@ -248,6 +289,16 @@ export default function LoginPage({ defaultMode } = {}) {
       } else {
         const res = await login(email.trim(), password);
 
+        try {
+          if (rememberMe && email.trim()) {
+            localStorage.setItem(REMEMBERED_EMAIL_KEY, email.trim());
+          } else {
+            localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+          }
+        } catch {
+          // Ignore storage quota restrictions
+        }
+
         if (res.twoFactorRequired && res.challenge) {
           authLayout?.resetVerification();
           setTwoFactorChallenge(res.challenge);
@@ -274,44 +325,48 @@ export default function LoginPage({ defaultMode } = {}) {
     }
   };
 
+  const handleGoogleAuth = () => {
+    setFormError('');
+    setGoogleNotice(
+      'Google OAuth is not configured on this server. Sign in using your registered email address and password, or use Passkey.'
+    );
+  };
+
   if (isAuthenticated && user && authPhase === 'idle') {
     return (
       <div className="text-center">
-        <div className="flex items-center justify-center gap-2 mb-3">
-          <AtelierEmblem className="w-3.5 h-3.5 text-[#C4A77D]" />
-          <span className="text-[10px] font-atelier-sans uppercase tracking-[0.24em] text-[#C4A77D]">
-            Active Session
-          </span>
+        <span className="text-[10px] font-sans uppercase tracking-[0.26em] text-[#C7AD85] block mb-2.5">
+          Active Member Session
+        </span>
+
+        <div className="w-11 h-11 rounded-[2px] bg-[#0B111A] border border-[#C7AD85]/40 flex items-center justify-center mx-auto my-4 text-white">
+          <Check className="w-5 h-5 text-[#C7AD85]" />
         </div>
 
-        <div className="w-12 h-12 rounded-[2px] bg-[#142219] border border-[#C4A77D]/35 flex items-center justify-center mx-auto my-5 text-[#F1F3ED]">
-          <Check className="w-5 h-5 text-[#C4A77D]" />
-        </div>
-
-        <h1 className="font-atelier font-normal text-3xl text-[#F1F3ED] tracking-[-0.02em]">
+        <h1 className="font-atelier font-normal text-3xl text-white tracking-[-0.01em]">
           Session Verified
         </h1>
-        <p className="text-xs text-[#8E9B90] mt-2 leading-relaxed">
+        <p className="text-xs text-[#B8BEC7] mt-2 leading-relaxed">
           Signed in as{' '}
-          <span className="text-[#F1F3ED] font-medium">
+          <span className="text-white font-medium">
             {user.name || user.email}
           </span>
         </p>
-        <p className="text-[11px] font-mono text-[#8E9B90] mt-1">{user.email}</p>
+        <p className="text-[11px] font-mono text-[#858D99] mt-1">{user.email}</p>
 
-        <div className="h-px w-full bg-gradient-to-r from-transparent via-[#C4A77D]/25 to-transparent my-6" />
+        <div className="h-px w-full bg-white/[0.12] my-6" />
 
         <div className="flex flex-col gap-2.5">
           <Link
             to="/"
-            className="atelier-btn-champagne w-full h-11 flex items-center justify-center gap-2"
+            className="w-full h-11 rounded-[2px] bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.22em] flex items-center justify-center gap-2 transition-colors"
           >
             <span>Return to Home</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
           <Link
             to="/dashboard"
-            className="atelier-btn-brass w-full h-11 flex items-center justify-center"
+            className="w-full h-11 rounded-[2px] border border-white/[0.18] hover:border-[#C7AD85]/70 text-white text-[11px] uppercase tracking-[0.2em] flex items-center justify-center transition-colors"
           >
             Enter Traveler Dashboard
           </Link>
@@ -322,88 +377,53 @@ export default function LoginPage({ defaultMode } = {}) {
 
   return (
     <div>
-      {/* Understated Tracked Eyebrow & Editorial Serif Header */}
+      {/* Editorial Eyebrow & Serif Header */}
       <header className="text-center">
-        <div className="inline-flex items-center justify-center gap-2 mb-3">
-          <AtelierEmblem className="w-3.5 h-3.5 text-[#C4A77D]" />
-          <span className="text-[10px] font-atelier-sans uppercase tracking-[0.24em] text-[#C4A77D]">
-            {twoFactorChallenge
-              ? 'Two-Factor Verification'
-              : isRegister
-              ? 'Private Registration'
-              : 'Member Access'}
-          </span>
-        </div>
+        <span className="text-[10px] font-sans uppercase tracking-[0.28em] text-[#C7AD85] font-medium block mb-2.5">
+          {twoFactorChallenge
+            ? 'Two-Factor Verification'
+            : isRegister
+            ? 'Join Aveora'
+            : 'Welcome Back to Aveora'}
+        </span>
 
-        <h1 className="font-atelier font-normal text-3xl sm:text-[34px] leading-[1.1] tracking-[-0.02em] text-[#F1F3ED]">
+        <h1 className="font-atelier font-normal text-3xl sm:text-[36px] leading-[1.08] tracking-[-0.015em] text-white">
           {twoFactorChallenge
             ? 'Security Challenge'
             : isRegister
-            ? 'Create Account'
-            : 'Member Sign In'}
+            ? 'Begin your journey.'
+            : 'Your journey continues.'}
         </h1>
 
-        <p className="text-xs text-[#8E9B90] mt-2 leading-relaxed max-w-xs mx-auto">
+        <p className="text-xs text-[#B8BEC7] mt-2.5 leading-relaxed font-light">
           {twoFactorChallenge
-            ? `Enter the one-time security code dispatched to ${twoFactorChallenge.email}.`
+            ? `Enter the verification code dispatched to ${twoFactorChallenge.email}.`
             : isRegister
-            ? 'Establish private access to verified multi-modal corridors and concierge intelligence.'
-            : 'Enter your credentials to resume saved corridors and bespoke route dossiers.'}
+            ? 'Create your member profile to craft bespoke routes and access sanctuaries.'
+            : 'Welcome back. Sign in to discover what awaits you.'}
         </p>
       </header>
 
-      {/* Editorial Rule & Mode Switcher */}
-      {!twoFactorChallenge ? (
-        <div
-          role="tablist"
-          aria-label="Authentication mode"
-          className="grid grid-cols-2 mt-6 mb-7 border-b border-[#C4A77D]/16"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={!isRegister}
-            onClick={() => switchMode(false)}
-            className={`pb-2.5 text-[10.5px] uppercase tracking-[0.2em] transition-colors cursor-pointer relative ${
-              !isRegister
-                ? 'text-[#F1F3ED] font-medium'
-                : 'text-[#8E9B90] hover:text-[#D4DDD6]'
-            }`}
-          >
-            Sign In
-            {!isRegister && (
-              <span className="absolute inset-x-4 bottom-0 h-[1.5px] bg-[#C4A77D]" />
-            )}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={isRegister}
-            onClick={() => switchMode(true)}
-            className={`pb-2.5 text-[10.5px] uppercase tracking-[0.2em] transition-colors cursor-pointer relative ${
-              isRegister
-                ? 'text-[#F1F3ED] font-medium'
-                : 'text-[#8E9B90] hover:text-[#D4DDD6]'
-            }`}
-          >
-            Create Account
-            {isRegister && (
-              <span className="absolute inset-x-4 bottom-0 h-[1.5px] bg-[#C4A77D]" />
-            )}
-          </button>
-        </div>
-      ) : (
-        <div className="h-px w-full bg-[#C4A77D]/16 my-6" />
-      )}
+      <div className="h-px w-full bg-white/[0.12] my-6" />
 
-      {/* Server / Authentication Error Notice */}
+      {/* Authentication Error / Google Capability Notice */}
       {formError && (
         <div
           role="alert"
-          className="mb-5 px-3.5 py-3 rounded-[2px] bg-[#1B1212]/90 border border-[#9E5A5A]/55 text-[#E4B8B8] text-xs flex items-start gap-2.5"
+          className="mb-5 px-3.5 py-3 rounded-[2px] bg-[#1B0D10]/90 border border-[#C81E32]/50 text-[#FCA5A5] text-xs flex items-start gap-2.5"
         >
-          <AlertCircle className="w-4 h-4 text-[#C98B8B] shrink-0 mt-0.5" />
+          <AlertCircle className="w-4 h-4 text-[#EF4444] shrink-0 mt-0.5" />
           <span className="leading-relaxed">{formError}</span>
+        </div>
+      )}
+
+      {googleNotice && (
+        <div
+          role="status"
+          className="mb-5 px-3.5 py-3 rounded-[2px] bg-[#0B111A] border border-[#C7AD85]/45 text-[#B8BEC7] text-xs flex items-start gap-2.5"
+        >
+          <AlertCircle className="w-4 h-4 text-[#C7AD85] shrink-0 mt-0.5" />
+          <span className="leading-relaxed">{googleNotice}</span>
         </div>
       )}
 
@@ -414,12 +434,12 @@ export default function LoginPage({ defaultMode } = {}) {
             <div>
               <label
                 htmlFor="auth-otp"
-                className="block text-[10px] font-atelier-sans uppercase tracking-[0.2em] text-[#8E9B90] mb-2"
+                className="block text-[10px] font-sans uppercase tracking-[0.2em] text-[#B8BEC7] mb-1.5"
               >
                 Verification Code
               </label>
               <div className="relative group">
-                <KeyRound className="w-4 h-4 text-[#C4A77D]/70 group-focus-within:text-[#C4A77D] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <KeyRound className="w-4 h-4 text-[#858D99] group-focus-within:text-[#C7AD85] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   ref={otpRef}
                   id="auth-otp"
@@ -440,11 +460,11 @@ export default function LoginPage({ defaultMode } = {}) {
                   onBlur={() => handleFieldBlur('otpCode')}
                   onChange={(e) => handleFieldChange('otpCode', e.target.value, setOtpCode)}
                   placeholder="6-digit OTP or recovery code"
-                  className="atelier-input w-full h-12 pl-10 pr-4 text-base sm:text-sm tracking-[0.14em] font-mono tabular-nums"
+                  className="w-full h-11 pl-10 pr-4 rounded-[2px] bg-[#0B111A]/90 border border-white/[0.16] focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#858D99] tracking-[0.14em] font-mono tabular-nums transition-colors"
                 />
               </div>
               {dirty.otpCode && fieldErrors.otpCode && (
-                <p id="auth-otp-error" className="mt-1.5 text-[11px] text-[#C98B8B]">
+                <p id="auth-otp-error" className="mt-1.5 text-[11px] text-[#FCA5A5]">
                   {fieldErrors.otpCode}
                 </p>
               )}
@@ -456,11 +476,11 @@ export default function LoginPage({ defaultMode } = {}) {
                 type="checkbox"
                 checked={trustDevice}
                 onChange={(e) => setTrustDevice(e.target.checked)}
-                className="w-3.5 h-3.5 rounded-[2px] accent-[#C4A77D] bg-[#111A14] border border-[#C4A77D]/30 cursor-pointer"
+                className="w-3.5 h-3.5 rounded-[2px] accent-[#C7AD85] bg-[#0B111A] border border-white/25 cursor-pointer"
               />
               <label
                 htmlFor="auth-trust-device"
-                className="text-xs text-[#A6B1A7] cursor-pointer select-none"
+                className="text-xs text-[#B8BEC7] cursor-pointer select-none"
               >
                 Trust this browser for 30 days
               </label>
@@ -472,12 +492,12 @@ export default function LoginPage({ defaultMode } = {}) {
               <div>
                 <label
                   htmlFor="auth-name"
-                  className="block text-[10px] font-atelier-sans uppercase tracking-[0.2em] text-[#8E9B90] mb-2"
+                  className="block text-[10px] font-sans uppercase tracking-[0.2em] text-[#B8BEC7] mb-1.5"
                 >
                   Full Name
                 </label>
                 <div className="relative group">
-                  <User className="w-4 h-4 text-[#C4A77D]/70 group-focus-within:text-[#C4A77D] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <User className="w-4 h-4 text-[#858D99] group-focus-within:text-[#C7AD85] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     ref={nameRef}
                     id="auth-name"
@@ -493,12 +513,12 @@ export default function LoginPage({ defaultMode } = {}) {
                     value={name}
                     onBlur={() => handleFieldBlur('name')}
                     onChange={(e) => handleFieldChange('name', e.target.value, setName)}
-                    placeholder="Elena Conti"
-                    className="atelier-input w-full h-12 pl-10 pr-4 text-base sm:text-sm"
+                    placeholder="Enter your full name"
+                    className="w-full h-11 pl-10 pr-4 rounded-[2px] bg-[#0B111A]/90 border border-white/[0.16] focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#858D99] transition-colors"
                   />
                 </div>
                 {dirty.name && fieldErrors.name && (
-                  <p id="auth-name-error" className="mt-1.5 text-[11px] text-[#C98B8B]">
+                  <p id="auth-name-error" className="mt-1.5 text-[11px] text-[#FCA5A5]">
                     {fieldErrors.name}
                   </p>
                 )}
@@ -508,12 +528,12 @@ export default function LoginPage({ defaultMode } = {}) {
             <div>
               <label
                 htmlFor="auth-email"
-                className="block text-[10px] font-atelier-sans uppercase tracking-[0.2em] text-[#8E9B90] mb-2"
+                className="block text-[10px] font-sans uppercase tracking-[0.2em] text-[#B8BEC7] mb-1.5"
               >
                 Email Address
               </label>
               <div className="relative group">
-                <Mail className="w-4 h-4 text-[#C4A77D]/70 group-focus-within:text-[#C4A77D] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Mail className="w-4 h-4 text-[#858D99] group-focus-within:text-[#C7AD85] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   ref={emailRef}
                   id="auth-email"
@@ -532,43 +552,26 @@ export default function LoginPage({ defaultMode } = {}) {
                   value={email}
                   onBlur={() => handleFieldBlur('email')}
                   onChange={(e) => handleFieldChange('email', e.target.value, setEmail)}
-                  placeholder="member@aveora.travel"
-                  className="atelier-input w-full h-12 pl-10 pr-4 text-base sm:text-sm"
+                  placeholder="Enter your email address"
+                  className="w-full h-11 pl-10 pr-4 rounded-[2px] bg-[#0B111A]/90 border border-white/[0.16] focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#858D99] transition-colors"
                 />
               </div>
               {dirty.email && fieldErrors.email && (
-                <p id="auth-email-error" className="mt-1.5 text-[11px] text-[#C98B8B]">
+                <p id="auth-email-error" className="mt-1.5 text-[11px] text-[#FCA5A5]">
                   {fieldErrors.email}
                 </p>
               )}
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-2">
-                <label
-                  htmlFor="auth-password"
-                  className="block text-[10px] font-atelier-sans uppercase tracking-[0.2em] text-[#8E9B90]"
-                >
-                  Password
-                </label>
-                {isRegister ? (
-                  <span
-                    id="auth-password-hint"
-                    className="text-[10px] text-[#8E9B90]/80 font-mono"
-                  >
-                    Min. 6 characters
-                  </span>
-                ) : (
-                  <Link
-                    to="/forgot-password"
-                    className="text-[10px] uppercase tracking-[0.16em] text-[#8E9B90] hover:text-[#C4A77D] transition-colors"
-                  >
-                    Forgot Password?
-                  </Link>
-                )}
-              </div>
+              <label
+                htmlFor="auth-password"
+                className="block text-[10px] font-sans uppercase tracking-[0.2em] text-[#B8BEC7] mb-1.5"
+              >
+                Password
+              </label>
               <div className="relative group">
-                <Lock className="w-4 h-4 text-[#C4A77D]/70 group-focus-within:text-[#C4A77D] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Lock className="w-4 h-4 text-[#858D99] group-focus-within:text-[#C7AD85] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   ref={passwordRef}
                   id="auth-password"
@@ -580,27 +583,22 @@ export default function LoginPage({ defaultMode } = {}) {
                   required
                   aria-invalid={Boolean(dirty.password && fieldErrors.password)}
                   aria-describedby={
-                    [
-                      isRegister ? 'auth-password-hint' : null,
-                      dirty.password && fieldErrors.password ? 'auth-password-error' : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' ') || undefined
+                    dirty.password && fieldErrors.password ? 'auth-password-error' : undefined
                   }
                   value={password}
                   onBlur={() => handleFieldBlur('password')}
                   onChange={(e) =>
                     handleFieldChange('password', e.target.value, setPassword)
                   }
-                  placeholder={isRegister ? 'Create a private passcode' : 'Enter your password'}
-                  className="atelier-input w-full h-12 pl-10 pr-11 text-base sm:text-sm"
+                  placeholder="Enter your password"
+                  className="w-full h-11 pl-10 pr-11 rounded-[2px] bg-[#0B111A]/90 border border-white/[0.16] focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#858D99] transition-colors"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-pressed={showPassword}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-[#8E9B90] hover:text-[#C4A77D] transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C4A77D] rounded-[2px]"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-[#858D99] hover:text-[#C7AD85] transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C7AD85] rounded-[2px]"
                 >
                   {showPassword ? (
                     <EyeOff className="w-4 h-4" />
@@ -610,7 +608,7 @@ export default function LoginPage({ defaultMode } = {}) {
                 </button>
               </div>
               {dirty.password && fieldErrors.password && (
-                <p id="auth-password-error" className="mt-1.5 text-[11px] text-[#C98B8B]">
+                <p id="auth-password-error" className="mt-1.5 text-[11px] text-[#FCA5A5]">
                   {fieldErrors.password}
                 </p>
               )}
@@ -618,19 +616,19 @@ export default function LoginPage({ defaultMode } = {}) {
 
             {isRegister && (
               <div>
-                <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center justify-between mb-1.5">
                   <label
                     htmlFor="auth-phone"
-                    className="block text-[10px] font-atelier-sans uppercase tracking-[0.2em] text-[#8E9B90]"
+                    className="block text-[10px] font-sans uppercase tracking-[0.2em] text-[#B8BEC7]"
                   >
                     Phone Number
                   </label>
-                  <span className="text-[10px] text-[#8E9B90]/80 uppercase tracking-[0.14em]">
+                  <span className="text-[10px] text-[#858D99] uppercase tracking-[0.14em]">
                     Optional
                   </span>
                 </div>
                 <div className="relative group">
-                  <Phone className="w-4 h-4 text-[#C4A77D]/70 group-focus-within:text-[#C4A77D] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Phone className="w-4 h-4 text-[#858D99] group-focus-within:text-[#C7AD85] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="auth-phone"
                     name="phone"
@@ -641,45 +639,96 @@ export default function LoginPage({ defaultMode } = {}) {
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+91 98765 43210"
-                    className="atelier-input w-full h-12 pl-10 pr-4 text-base sm:text-sm font-mono tabular-nums"
+                    className="w-full h-11 pl-10 pr-4 rounded-[2px] bg-[#0B111A]/90 border border-white/[0.16] focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#858D99] font-mono tabular-nums transition-colors"
                   />
                 </div>
+              </div>
+            )}
+
+            {/* Remember Me & Forgot Password Row */}
+            {!isRegister && (
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <label
+                  htmlFor="auth-remember"
+                  className="inline-flex items-center gap-2 text-xs text-[#B8BEC7] cursor-pointer select-none"
+                >
+                  <input
+                    id="auth-remember"
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded-[2px] accent-[#C7AD85] bg-[#0B111A] border border-white/25 cursor-pointer"
+                  />
+                  <span>Remember me</span>
+                </label>
+
+                <Link
+                  to="/forgot-password"
+                  className="text-[11px] text-[#B8BEC7] hover:text-[#C7AD85] transition-colors"
+                >
+                  Forgot password?
+                </Link>
               </div>
             )}
           </>
         )}
 
-        <div className="pt-2 space-y-2.5">
+        {/* Primary Champagne-Gold CTA */}
+        <div className="pt-2">
           <button
             type="submit"
             disabled={authPhase !== 'idle'}
-            className="atelier-btn-champagne w-full h-12 flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            className="w-full h-11 rounded-[2px] bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] font-sans text-[11px] font-semibold uppercase tracking-[0.22em] flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <span>
               {twoFactorChallenge
                 ? 'Verify Security Code'
                 : isRegister
-                ? 'Create Account'
-                : 'Sign In'}
+                ? 'Create Aveora Account'
+                : 'Sign In to Aveora'}
             </span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
-
-          {!twoFactorChallenge && !isRegister && (
-            <Link
-              to="/passkey"
-              state={location.state}
-              className="atelier-btn-ghost w-full h-11 flex items-center justify-center gap-2"
-            >
-              <Fingerprint className="w-3.5 h-3.5 text-[#C4A77D]" />
-              <span>Sign In with Passkey</span>
-            </Link>
-          )}
         </div>
       </form>
 
-      {/* Mode Switch Footer */}
-      <div className="mt-7 pt-5 border-t border-[#C4A77D]/16 flex items-center justify-between gap-3">
+      {/* Social Authentication & Passkey */}
+      {!twoFactorChallenge && (
+        <>
+          <div className="flex items-center gap-3 my-6">
+            <span className="h-px flex-1 bg-white/[0.14]" />
+            <span className="text-[9.5px] font-sans uppercase tracking-[0.24em] text-[#858D99]">
+              Or Continue With
+            </span>
+            <span className="h-px flex-1 bg-white/[0.14]" />
+          </div>
+
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={handleGoogleAuth}
+              className="w-full h-11 rounded-[2px] bg-[#0B111A]/85 hover:bg-[#0B111A] border border-white/[0.18] hover:border-[#C7AD85]/60 text-white text-xs font-medium flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
+            >
+              <GoogleLogo />
+              <span>Continue with Google</span>
+            </button>
+
+            {!isRegister && (
+              <Link
+                to="/passkey"
+                state={location.state}
+                className="w-full h-10 rounded-[2px] border border-white/[0.12] hover:border-[#C7AD85]/45 text-[#B8BEC7] hover:text-white text-[10.5px] uppercase tracking-[0.2em] flex items-center justify-center gap-2 transition-colors"
+              >
+                <Fingerprint className="w-3.5 h-3.5 text-[#C7AD85]" />
+                <span>Sign In with Passkey</span>
+              </Link>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* Registration / Switch Footer */}
+      <div className="mt-6 pt-5 border-t border-white/[0.12] flex items-center justify-center gap-1.5 text-xs">
         {twoFactorChallenge ? (
           <button
             type="button"
@@ -689,21 +738,21 @@ export default function LoginPage({ defaultMode } = {}) {
               setFormError('');
               setFieldErrors({});
             }}
-            className="text-[11px] uppercase tracking-[0.18em] text-[#8E9B90] hover:text-[#C4A77D] transition-colors cursor-pointer mx-auto"
+            className="text-[11px] uppercase tracking-[0.18em] text-[#B8BEC7] hover:text-[#C7AD85] transition-colors cursor-pointer"
           >
             Return to Member Sign In
           </button>
         ) : (
           <>
-            <span className="text-xs text-[#8E9B90]">
+            <span className="text-[#B8BEC7]">
               {isRegister ? 'Already an Aveora member?' : 'New to Aveora?'}
             </span>
             <button
               type="button"
               onClick={() => switchMode(!isRegister)}
-              className="atelier-underline py-0.5 text-[10.5px] font-medium uppercase tracking-[0.2em] text-[#C4A77D] hover:text-[#F1F3ED] transition-colors cursor-pointer"
+              className="text-[#C7AD85] hover:text-white font-medium transition-colors cursor-pointer"
             >
-              {isRegister ? 'Sign In' : 'Create Account'}
+              {isRegister ? 'Sign in' : 'Create account'}
             </button>
           </>
         )}
