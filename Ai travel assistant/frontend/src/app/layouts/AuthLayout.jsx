@@ -2,7 +2,6 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import gsap from 'gsap';
 import { motion } from 'framer-motion';
-import Container from '../../components/ui/Container';
 import AuthVerificationOverlay from '../../components/auth/AuthVerificationOverlay';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 
@@ -101,21 +100,21 @@ export default function AuthLayout() {
             className="absolute inset-0"
             style={{
               background:
-                'linear-gradient(to bottom, rgba(5, 8, 13, 0.72) 0%, rgba(5, 8, 13, 0.42) 45%, rgba(5, 8, 13, 0.78) 100%)',
+                'linear-gradient(to bottom, rgba(5, 8, 13, 0.52) 0%, rgba(5, 8, 13, 0.24) 45%, rgba(5, 8, 13, 0.58) 100%)',
             }}
           />
           <div
             className="absolute inset-0"
             style={{
               background:
-                'radial-gradient(ellipse at 50% 50%, rgba(5, 8, 13, 0.56) 0%, rgba(5, 8, 13, 0.36) 55%, rgba(5, 8, 13, 0.85) 100%)',
+                'radial-gradient(ellipse at 50% 50%, rgba(5, 8, 13, 0.28) 0%, rgba(5, 8, 13, 0.22) 55%, rgba(5, 8, 13, 0.68) 100%)',
             }}
           />
         </motion.div>
 
         {/* Minimal Transparent Authentication Header */}
-        <header className="relative z-20 w-full">
-          <div className="max-w-7xl mx-auto px-5 sm:px-8 h-16 sm:h-[72px] flex items-center">
+        <header className="relative z-20 w-full shrink-0">
+          <div className="max-w-7xl mx-auto px-5 sm:px-8 h-14 sm:h-16 flex items-center">
             <Link
               to="/"
               className="inline-flex items-center gap-2.5 group rounded-[2px] focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C7AD85]"
@@ -140,12 +139,12 @@ export default function AuthLayout() {
           </div>
         </header>
 
-        {/* Centered Compact Form Container (~400px) */}
-        <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 py-8 sm:py-12">
-          <Container className="w-full max-w-[404px] mx-auto px-0 sm:px-0">
+        {/* Centered Compact Form Container */}
+        <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 pb-6 pt-2">
+          <div className="w-full max-w-[436px] mx-auto">
             <div
               ref={cardRef}
-              className="relative overflow-hidden rounded-[2px] bg-[#05080D]/80 backdrop-blur-sm border border-[#C7AD85]/22 shadow-[0_28px_72px_rgba(0,0,0,0.82)]"
+              className="relative overflow-hidden rounded-[4px] bg-[#05080D]/42 backdrop-blur-md border border-white/[0.16] shadow-[0_28px_72px_rgba(0,0,0,0.65)]"
             >
               <div
                 aria-hidden="true"
@@ -161,14 +160,14 @@ export default function AuthLayout() {
               />
 
               <div
-                className="p-7 sm:p-9"
+                className="p-6 sm:px-8 sm:py-7"
                 inert={authPhase !== 'idle' ? true : undefined}
                 aria-hidden={authPhase !== 'idle' || undefined}
               >
                 <Outlet context={contextValue} />
               </div>
             </div>
-          </Container>
+          </div>
         </main>
       </div>
     </AuthLayoutContext.Provider>

@@ -379,7 +379,7 @@ export default function LoginPage({ defaultMode } = {}) {
     <div>
       {/* Editorial Eyebrow & Serif Header */}
       <header className="text-center">
-        <span className="text-[10px] font-sans uppercase tracking-[0.28em] text-[#C7AD85] font-medium block mb-2.5">
+        <span className="text-[10px] font-sans uppercase tracking-[0.28em] text-[#C7AD85] font-medium block mb-2">
           {twoFactorChallenge
             ? 'Two-Factor Verification'
             : isRegister
@@ -387,7 +387,7 @@ export default function LoginPage({ defaultMode } = {}) {
             : 'Welcome Back to Aveora'}
         </span>
 
-        <h1 className="font-atelier font-normal text-3xl sm:text-[36px] leading-[1.08] tracking-[-0.015em] text-white">
+        <h1 className="font-atelier font-normal text-3xl sm:text-[34px] leading-[1.1] tracking-[-0.015em] text-white">
           {twoFactorChallenge
             ? 'Security Challenge'
             : isRegister
@@ -395,7 +395,7 @@ export default function LoginPage({ defaultMode } = {}) {
             : 'Your journey continues.'}
         </h1>
 
-        <p className="text-xs text-[#B8BEC7] mt-2.5 leading-relaxed font-light">
+        <p className="text-xs text-[#B8BEC7] mt-2 leading-relaxed font-light">
           {twoFactorChallenge
             ? `Enter the verification code dispatched to ${twoFactorChallenge.email}.`
             : isRegister
@@ -404,7 +404,7 @@ export default function LoginPage({ defaultMode } = {}) {
         </p>
       </header>
 
-      <div className="h-px w-full bg-white/[0.12] my-6" />
+      <div className="h-px w-full bg-white/[0.12] my-5" />
 
       {/* Authentication Error / Google Capability Notice */}
       {formError && (
@@ -428,7 +428,7 @@ export default function LoginPage({ defaultMode } = {}) {
       )}
 
       {/* Accessible Form */}
-      <form onSubmit={handleSubmit} method="post" noValidate className="space-y-4">
+      <form onSubmit={handleSubmit} method="post" noValidate className="space-y-3.5">
         {twoFactorChallenge ? (
           <>
             <div>
@@ -460,7 +460,7 @@ export default function LoginPage({ defaultMode } = {}) {
                   onBlur={() => handleFieldBlur('otpCode')}
                   onChange={(e) => handleFieldChange('otpCode', e.target.value, setOtpCode)}
                   placeholder="6-digit OTP or recovery code"
-                  className="w-full h-11 pl-10 pr-4 rounded-[2px] bg-[#0B111A]/90 border border-white/[0.16] focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#858D99] tracking-[0.14em] font-mono tabular-nums transition-colors"
+                  className="w-full h-11 pl-10 pr-4 rounded-[2px] bg-[#05080D]/38 backdrop-blur-sm border border-white/[0.18] focus:bg-[#05080D]/55 focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#B8BEC7]/65 tracking-[0.14em] font-mono tabular-nums transition-colors"
                 />
               </div>
               {dirty.otpCode && fieldErrors.otpCode && (
@@ -514,7 +514,7 @@ export default function LoginPage({ defaultMode } = {}) {
                     onBlur={() => handleFieldBlur('name')}
                     onChange={(e) => handleFieldChange('name', e.target.value, setName)}
                     placeholder="Enter your full name"
-                    className="w-full h-11 pl-10 pr-4 rounded-[2px] bg-[#0B111A]/90 border border-white/[0.16] focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#858D99] transition-colors"
+                    className="w-full h-11 pl-10 pr-4 rounded-[2px] bg-[#05080D]/38 backdrop-blur-sm border border-white/[0.18] focus:bg-[#05080D]/55 focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#B8BEC7]/65 transition-colors"
                   />
                 </div>
                 {dirty.name && fieldErrors.name && (
@@ -553,7 +553,7 @@ export default function LoginPage({ defaultMode } = {}) {
                   onBlur={() => handleFieldBlur('email')}
                   onChange={(e) => handleFieldChange('email', e.target.value, setEmail)}
                   placeholder="Enter your email address"
-                  className="w-full h-11 pl-10 pr-4 rounded-[2px] bg-[#0B111A]/90 border border-white/[0.16] focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#858D99] transition-colors"
+                  className="w-full h-11 pl-10 pr-4 rounded-[2px] bg-[#05080D]/38 backdrop-blur-sm border border-white/[0.18] focus:bg-[#05080D]/55 focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#B8BEC7]/65 transition-colors"
                 />
               </div>
               {dirty.email && fieldErrors.email && (
@@ -591,7 +591,7 @@ export default function LoginPage({ defaultMode } = {}) {
                     handleFieldChange('password', e.target.value, setPassword)
                   }
                   placeholder="Enter your password"
-                  className="w-full h-11 pl-10 pr-11 rounded-[2px] bg-[#0B111A]/90 border border-white/[0.16] focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#858D99] transition-colors"
+                  className="w-full h-11 pl-10 pr-11 rounded-[2px] bg-[#05080D]/38 backdrop-blur-sm border border-white/[0.18] focus:bg-[#05080D]/55 focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#B8BEC7]/65 transition-colors"
                 />
                 <button
                   type="button"
@@ -639,7 +639,7 @@ export default function LoginPage({ defaultMode } = {}) {
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+91 98765 43210"
-                    className="w-full h-11 pl-10 pr-4 rounded-[2px] bg-[#0B111A]/90 border border-white/[0.16] focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#858D99] font-mono tabular-nums transition-colors"
+                    className="w-full h-11 pl-10 pr-4 rounded-[2px] bg-[#05080D]/38 backdrop-blur-sm border border-white/[0.18] focus:bg-[#05080D]/55 focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#B8BEC7]/65 font-mono tabular-nums transition-colors"
                   />
                 </div>
               </div>
@@ -657,7 +657,7 @@ export default function LoginPage({ defaultMode } = {}) {
                     type="checkbox"
                     checked={rememberMe}
                     onChange={(e) => setRememberMe(e.target.checked)}
-                    className="w-3.5 h-3.5 rounded-[2px] accent-[#C7AD85] bg-[#0B111A] border border-white/25 cursor-pointer"
+                    className="w-3.5 h-3.5 rounded-[2px] accent-[#C7AD85] [color-scheme:dark] cursor-pointer"
                   />
                   <span>Remember me</span>
                 </label>
@@ -674,7 +674,7 @@ export default function LoginPage({ defaultMode } = {}) {
         )}
 
         {/* Primary Champagne-Gold CTA */}
-        <div className="pt-2">
+        <div className="pt-1.5">
           <button
             type="submit"
             disabled={authPhase !== 'idle'}
@@ -695,7 +695,7 @@ export default function LoginPage({ defaultMode } = {}) {
       {/* Social Authentication & Passkey */}
       {!twoFactorChallenge && (
         <>
-          <div className="flex items-center gap-3 my-6">
+          <div className="flex items-center gap-3 my-4">
             <span className="h-px flex-1 bg-white/[0.14]" />
             <span className="text-[9.5px] font-sans uppercase tracking-[0.24em] text-[#858D99]">
               Or Continue With
@@ -703,11 +703,11 @@ export default function LoginPage({ defaultMode } = {}) {
             <span className="h-px flex-1 bg-white/[0.14]" />
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             <button
               type="button"
               onClick={handleGoogleAuth}
-              className="w-full h-11 rounded-[2px] bg-[#0B111A]/85 hover:bg-[#0B111A] border border-white/[0.18] hover:border-[#C7AD85]/60 text-white text-xs font-medium flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
+              className="w-full h-10 rounded-[2px] bg-[#05080D]/38 hover:bg-[#05080D]/60 backdrop-blur-sm border border-white/[0.18] hover:border-[#C7AD85]/60 text-white text-xs font-medium flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
             >
               <GoogleLogo />
               <span>Continue with Google</span>
@@ -717,7 +717,7 @@ export default function LoginPage({ defaultMode } = {}) {
               <Link
                 to="/passkey"
                 state={location.state}
-                className="w-full h-10 rounded-[2px] border border-white/[0.12] hover:border-[#C7AD85]/45 text-[#B8BEC7] hover:text-white text-[10.5px] uppercase tracking-[0.2em] flex items-center justify-center gap-2 transition-colors"
+                className="w-full h-10 rounded-[2px] bg-[#05080D]/25 hover:bg-[#05080D]/45 border border-white/[0.14] hover:border-[#C7AD85]/45 text-[#B8BEC7] hover:text-white text-[10.5px] uppercase tracking-[0.2em] flex items-center justify-center gap-2 transition-colors"
               >
                 <Fingerprint className="w-3.5 h-3.5 text-[#C7AD85]" />
                 <span>Sign In with Passkey</span>
@@ -728,7 +728,7 @@ export default function LoginPage({ defaultMode } = {}) {
       )}
 
       {/* Registration / Switch Footer */}
-      <div className="mt-6 pt-5 border-t border-white/[0.12] flex items-center justify-center gap-1.5 text-xs">
+      <div className="mt-5 pt-4 border-t border-white/[0.12] flex items-center justify-center gap-1.5 text-xs">
         {twoFactorChallenge ? (
           <button
             type="button"
