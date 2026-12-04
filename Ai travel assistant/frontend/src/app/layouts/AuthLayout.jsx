@@ -112,12 +112,12 @@ export default function AuthLayout() {
           />
         </motion.div>
 
-        {/* Minimal Transparent Authentication Header */}
-        <header className="relative z-20 w-full shrink-0">
-          <div className="max-w-7xl mx-auto px-5 sm:px-8 h-14 sm:h-16 flex items-center">
+        {/* Minimal Fixed Transparent Authentication Header */}
+        <header className="fixed top-0 inset-x-0 z-20 w-full pointer-events-none">
+          <div className="max-w-7xl mx-auto px-4 sm:px-8 h-14 sm:h-16 flex items-center">
             <Link
               to="/"
-              className="inline-flex items-center gap-2.5 group rounded-[2px] focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C7AD85]"
+              className="pointer-events-auto inline-flex items-center gap-2.5 group rounded-[2px] focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C7AD85]"
             >
               <svg
                 className="w-5 h-5 text-[#C7AD85] transition-transform duration-500 group-hover:scale-105"
@@ -139,9 +139,9 @@ export default function AuthLayout() {
           </div>
         </header>
 
-        {/* Centered Compact Form Container */}
-        <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 pb-6 pt-2">
-          <div className="w-full max-w-[436px] mx-auto">
+        {/* Centered Responsive Form Container */}
+        <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 pt-16 pb-6 sm:pt-20 sm:pb-8 min-h-[100svh]">
+          <div className="w-full max-w-[448px] mx-auto">
             <div
               ref={cardRef}
               className="relative overflow-hidden rounded-[4px] bg-[#05080D]/42 backdrop-blur-md border border-white/[0.16] shadow-[0_28px_72px_rgba(0,0,0,0.65)]"
@@ -160,7 +160,7 @@ export default function AuthLayout() {
               />
 
               <div
-                className="p-6 sm:px-8 sm:py-7"
+                className="p-5 sm:px-8 sm:py-6"
                 inert={authPhase !== 'idle' ? true : undefined}
                 aria-hidden={authPhase !== 'idle' || undefined}
               >

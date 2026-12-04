@@ -395,16 +395,16 @@ export default function LoginPage({ defaultMode } = {}) {
             : 'Your journey continues.'}
         </h1>
 
-        <p className="text-xs text-[#B8BEC7] mt-2 leading-relaxed font-light">
+        <p className="text-xs text-[#B8BEC7] mt-1.5 leading-relaxed font-light">
           {twoFactorChallenge
             ? `Enter the verification code dispatched to ${twoFactorChallenge.email}.`
             : isRegister
-            ? 'Create your member profile to craft bespoke routes and access sanctuaries.'
+            ? 'Create your profile for bespoke routes and sanctuaries.'
             : 'Welcome back. Sign in to discover what awaits you.'}
         </p>
       </header>
 
-      <div className="h-px w-full bg-white/[0.12] my-5" />
+      <div className="h-px w-full bg-white/[0.12] my-4" />
 
       {/* Authentication Error / Google Capability Notice */}
       {formError && (
@@ -489,39 +489,70 @@ export default function LoginPage({ defaultMode } = {}) {
         ) : (
           <>
             {isRegister && (
-              <div>
-                <label
-                  htmlFor="auth-name"
-                  className="block text-[10px] font-sans uppercase tracking-[0.2em] text-[#B8BEC7] mb-1.5"
-                >
-                  Full Name
-                </label>
-                <div className="relative group">
-                  <User className="w-4 h-4 text-[#858D99] group-focus-within:text-[#C7AD85] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    ref={nameRef}
-                    id="auth-name"
-                    name="name"
-                    type="text"
-                    autoComplete="name"
-                    enterKeyHint="next"
-                    required
-                    aria-invalid={Boolean(dirty.name && fieldErrors.name)}
-                    aria-describedby={
-                      dirty.name && fieldErrors.name ? 'auth-name-error' : undefined
-                    }
-                    value={name}
-                    onBlur={() => handleFieldBlur('name')}
-                    onChange={(e) => handleFieldChange('name', e.target.value, setName)}
-                    placeholder="Enter your full name"
-                    className="w-full h-11 pl-10 pr-4 rounded-[2px] bg-[#05080D]/38 backdrop-blur-sm border border-white/[0.18] focus:bg-[#05080D]/55 focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#B8BEC7]/65 transition-colors"
-                  />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="auth-name"
+                    className="block text-[10px] font-sans uppercase tracking-[0.2em] text-[#B8BEC7] mb-1.5"
+                  >
+                    Full Name
+                  </label>
+                  <div className="relative group">
+                    <User className="w-4 h-4 text-[#858D99] group-focus-within:text-[#C7AD85] transition-colors absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      ref={nameRef}
+                      id="auth-name"
+                      name="name"
+                      type="text"
+                      autoComplete="name"
+                      enterKeyHint="next"
+                      required
+                      aria-invalid={Boolean(dirty.name && fieldErrors.name)}
+                      aria-describedby={
+                        dirty.name && fieldErrors.name ? 'auth-name-error' : undefined
+                      }
+                      value={name}
+                      onBlur={() => handleFieldBlur('name')}
+                      onChange={(e) => handleFieldChange('name', e.target.value, setName)}
+                      placeholder="Full name"
+                      className="w-full h-11 pl-9 pr-3 rounded-[2px] bg-[#05080D]/38 backdrop-blur-sm border border-white/[0.18] focus:bg-[#05080D]/55 focus:border-[#C7AD85] focus:outline-none text-base sm:text-sm text-white placeholder:text-[#B8BEC7]/65 transition-colors"
+                    />
+                  </div>
+                  {dirty.name && fieldErrors.name && (
+                    <p id="auth-name-error" className="mt-1 text-[11px] text-[#FCA5A5]">
+                      {fieldErrors.name}
+                    </p>
+                  )}
                 </div>
-                {dirty.name && fieldErrors.name && (
-                  <p id="auth-name-error" className="mt-1.5 text-[11px] text-[#FCA5A5]">
-                    {fieldErrors.name}
-                  </p>
-                )}
+
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label
+                      htmlFor="auth-phone"
+                      className="block text-[10px] font-sans uppercase tracking-[0.2em] text-[#B8BEC7]"
+                    >
+                      Phone
+                    </label>
+                    <span className="text-[9.5px] text-[#858D99] uppercase tracking-[0.12em]">
+                      Optional
+                    </span>
+                  </div>
+                  <div className="relative group">
+                    <Phone className="w-4 h-4 text-[#858D99] group-focus-within:text-[#C7AD85] transition-colors absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="auth-phone"
+                      name="phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      enterKeyHint="next"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="+91 98765 43210"
+                      className="w-full h-11 pl-9 pr-3 rounded-[2px] bg-[#05080D]/38 backdrop-blur-sm border border-white/[0.18] focus:bg-[#05080D]/55 focus:border-[#C7AD85] focus:outline-none text-base sm:text-sm text-white placeholder:text-[#B8BEC7]/65 font-mono tabular-nums transition-colors"
+                    />
+                  </div>
+                </div>
               </div>
             )}
 
@@ -553,7 +584,7 @@ export default function LoginPage({ defaultMode } = {}) {
                   onBlur={() => handleFieldBlur('email')}
                   onChange={(e) => handleFieldChange('email', e.target.value, setEmail)}
                   placeholder="Enter your email address"
-                  className="w-full h-11 pl-10 pr-4 rounded-[2px] bg-[#05080D]/38 backdrop-blur-sm border border-white/[0.18] focus:bg-[#05080D]/55 focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#B8BEC7]/65 transition-colors"
+                  className="w-full h-11 pl-10 pr-4 rounded-[2px] bg-[#05080D]/38 backdrop-blur-sm border border-white/[0.18] focus:bg-[#05080D]/55 focus:border-[#C7AD85] focus:outline-none text-base sm:text-sm text-white placeholder:text-[#B8BEC7]/65 transition-colors"
                 />
               </div>
               {dirty.email && fieldErrors.email && (
@@ -579,7 +610,7 @@ export default function LoginPage({ defaultMode } = {}) {
                   type={showPassword ? 'text' : 'password'}
                   autoComplete={isRegister ? 'new-password' : 'current-password'}
                   minLength={isRegister ? 6 : 1}
-                  enterKeyHint={isRegister ? 'next' : 'done'}
+                  enterKeyHint="done"
                   required
                   aria-invalid={Boolean(dirty.password && fieldErrors.password)}
                   aria-describedby={
@@ -591,7 +622,7 @@ export default function LoginPage({ defaultMode } = {}) {
                     handleFieldChange('password', e.target.value, setPassword)
                   }
                   placeholder="Enter your password"
-                  className="w-full h-11 pl-10 pr-11 rounded-[2px] bg-[#05080D]/38 backdrop-blur-sm border border-white/[0.18] focus:bg-[#05080D]/55 focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#B8BEC7]/65 transition-colors"
+                  className="w-full h-11 pl-10 pr-11 rounded-[2px] bg-[#05080D]/38 backdrop-blur-sm border border-white/[0.18] focus:bg-[#05080D]/55 focus:border-[#C7AD85] focus:outline-none text-base sm:text-sm text-white placeholder:text-[#B8BEC7]/65 transition-colors"
                 />
                 <button
                   type="button"
@@ -613,37 +644,6 @@ export default function LoginPage({ defaultMode } = {}) {
                 </p>
               )}
             </div>
-
-            {isRegister && (
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label
-                    htmlFor="auth-phone"
-                    className="block text-[10px] font-sans uppercase tracking-[0.2em] text-[#B8BEC7]"
-                  >
-                    Phone Number
-                  </label>
-                  <span className="text-[10px] text-[#858D99] uppercase tracking-[0.14em]">
-                    Optional
-                  </span>
-                </div>
-                <div className="relative group">
-                  <Phone className="w-4 h-4 text-[#858D99] group-focus-within:text-[#C7AD85] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="auth-phone"
-                    name="phone"
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="tel"
-                    enterKeyHint="done"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+91 98765 43210"
-                    className="w-full h-11 pl-10 pr-4 rounded-[2px] bg-[#05080D]/38 backdrop-blur-sm border border-white/[0.18] focus:bg-[#05080D]/55 focus:border-[#C7AD85] focus:outline-none text-sm text-white placeholder:text-[#B8BEC7]/65 font-mono tabular-nums transition-colors"
-                  />
-                </div>
-              </div>
-            )}
 
             {/* Remember Me & Forgot Password Row */}
             {!isRegister && (
