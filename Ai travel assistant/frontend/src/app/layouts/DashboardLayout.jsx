@@ -697,6 +697,7 @@ export default function DashboardLayout() {
                     type="button"
                     onClick={() => {
                       setProfileMenuOpen(false);
+                      navigate('/', { replace: true });
                       logout();
                     }}
                     className="w-full flex items-center gap-2 px-3 py-2 text-xs text-[#C98B8B] hover:bg-[#1B1212] rounded-[2px] mt-1 cursor-pointer"

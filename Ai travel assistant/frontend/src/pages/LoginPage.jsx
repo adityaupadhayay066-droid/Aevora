@@ -38,7 +38,7 @@ function resolveSafeRedirect(locationStateFrom, queryRedirect) {
   ) {
     return candidate;
   }
-  return '/dashboard';
+  return '/';
 }
 
 export default function LoginPage({ defaultMode } = {}) {
@@ -238,7 +238,8 @@ export default function LoginPage({ defaultMode } = {}) {
           authLayout?.completeVerification({
             mode: 'register',
             name: res.user?.name || name.trim(),
-            onComplete: () => navigate(redirectTarget, { replace: true }),
+            onComplete: () =>
+              navigate(resolveSafeRedirect(null, searchParams.get('redirect')), { replace: true }),
           });
         } else {
           authLayout?.resetVerification();
@@ -302,17 +303,17 @@ export default function LoginPage({ defaultMode } = {}) {
 
         <div className="flex flex-col gap-2.5">
           <Link
-            to="/dashboard"
+            to="/"
             className="atelier-btn-champagne w-full h-11 flex items-center justify-center gap-2"
           >
-            <span>Enter Traveler Dashboard</span>
+            <span>Return to Home</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
           <Link
-            to="/ai-studio"
+            to="/dashboard"
             className="atelier-btn-brass w-full h-11 flex items-center justify-center"
           >
-            Open AI Studio
+            Enter Traveler Dashboard
           </Link>
         </div>
       </div>
