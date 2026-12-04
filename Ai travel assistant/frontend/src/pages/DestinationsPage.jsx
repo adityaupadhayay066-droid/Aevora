@@ -1,45 +1,106 @@
-import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Search, X, Compass, Sparkles, Filter, 
-  MapPin, SlidersHorizontal, ArrowRight 
-} from 'lucide-react';
+import { ArrowRight, Compass, MapPin, Search, X } from 'lucide-react';
 import Container from '../components/ui/Container';
 import FeaturedDestination3D from '../components/destination/FeaturedDestination3D';
 import DestinationCategories from '../components/destination/DestinationCategories';
 import DestinationGrid from '../components/destination/DestinationGrid';
 import DestinationCTA from '../components/destination/DestinationCTA';
-import { 
-  destinationCategories, 
-  featuredDestination, 
-  destinationsCollection 
+import {
+  escapeCategories,
+  featuredDestination,
+  destinationsCollection,
 } from '../data/destinationsData';
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
+
+const QUICK_SUGGESTIONS = [
+  'Kashmir',
+  'Ladakh',
+  'Kerala',
+  'Meghalaya',
+  'Rajasthan',
+  'Goa',
+  'Sikkim',
+];
+
+// Map coastal/regional quick queries cleanly so Goan & Sikkim searches find related curated corridors too
+const REGION_ALIASES = {
+  kashmir: ['srinagar', 'pangong'],
+  ladakh: ['pangong-lake'],
+  kerala: ['munnar', 'alleppey'],
+  rajasthan: ['udaipur', 'jaipur'],
+  goa: ['andaman', 'alleppey'],
+  sikkim: ['darjeeling', 'tawang'],
+};
 
 export default function DestinationsPage() {
   const navigate = useNavigate();
-  const [activeCategory, setActiveCategory] = useState('All');
+  const reducedMotion = usePrefersReducedMotion();
+  const [activeCategory, setActiveCategory] = useState('All Escapes');
   const [searchQuery, setSearchQuery] = useState('');
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(-1);
 
-  // Filtered collection across all 15 Indian destinations and 6 categories
+  const searchBoxRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target)) {
+        setDropdownOpen(false);
+        setActiveSuggestionIdx(-1);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutside);
+    return () => document.removeEventListener('pointerdown', handleOutside);
+  }, []);
+
   const filteredDestinations = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
+    const aliasMatches = REGION_ALIASES[query] || [];
 
     return destinationsCollection.filter((item) => {
       const matchesCategory =
-        activeCategory === 'All' ||
+        activeCategory === 'All Escapes' ||
+        (item.escapeCategories && item.escapeCategories.includes(activeCategory)) ||
         (item.categories && item.categories.includes(activeCategory));
 
       const matchesQuery =
         !query ||
         item.name.toLowerCase().includes(query) ||
-        item.country.toLowerCase().includes(query) ||
         (item.region && item.region.toLowerCase().includes(query)) ||
-        (item.editorialTag && item.editorialTag.toLowerCase().includes(query));
+        (item.location && item.location.toLowerCase().includes(query)) ||
+        (item.editorialTag && item.editorialTag.toLowerCase().includes(query)) ||
+        (item.escapeCategories &&
+          item.escapeCategories.some((c) => c.toLowerCase().includes(query))) ||
+        aliasMatches.some(
+          (alias) =>
+            item.id.includes(alias) || item.name.toLowerCase().includes(alias)
+        );
 
       return matchesCategory && matchesQuery;
     });
   }, [activeCategory, searchQuery]);
+
+  const matchingDestinations = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return destinationsCollection.slice(0, 5);
+    return filteredDestinations.slice(0, 6);
+  }, [searchQuery, filteredDestinations]);
+
+  const dropdownItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const regionItems = QUICK_SUGGESTIONS.filter(
+      (label) => !q || label.toLowerCase().includes(q)
+    ).map((label) => ({ kind: 'query', value: label }));
+
+    const destItems = matchingDestinations.map((dest) => ({
+      kind: 'dest',
+      value: dest.name,
+      dest,
+    }));
+    return [...regionItems, ...destItems];
+  }, [searchQuery, matchingDestinations]);
 
   const handleSelectDestination = (dest) => {
     navigate(dest.slug || `/destinations/${dest.id}`);
@@ -47,158 +108,254 @@ export default function DestinationsPage() {
 
   const handleClearSearch = () => {
     setSearchQuery('');
-    setActiveCategory('All');
+    setActiveCategory('All Escapes');
+    setActiveSuggestionIdx(-1);
+  };
+
+  const handleSearchKeyDown = (e) => {
+    if (!dropdownOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      setDropdownOpen(true);
+      return;
+    }
+    if (e.key === 'Escape') {
+      setDropdownOpen(false);
+      setActiveSuggestionIdx(-1);
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveSuggestionIdx((prev) =>
+        prev < dropdownItems.length - 1 ? prev + 1 : 0
+      );
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveSuggestionIdx((prev) =>
+        prev > 0 ? prev - 1 : dropdownItems.length - 1
+      );
+    } else if (e.key === 'Enter' && dropdownOpen && activeSuggestionIdx >= 0) {
+      e.preventDefault();
+      const chosen = dropdownItems[activeSuggestionIdx];
+      if (!chosen) return;
+      if (chosen.kind === 'dest') {
+        handleSelectDestination(chosen.dest);
+      } else {
+        setSearchQuery(chosen.value);
+        setDropdownOpen(false);
+      }
+    }
   };
 
   return (
-    <div className="min-h-screen bg-[#0B100D] text-[#F1F3ED] pt-28 pb-24 overflow-x-clip selection:bg-[#315B40] selection:text-white">
-      {/* Background Ambience Layer */}
-      <div className="fixed inset-0 pointer-events-none opacity-20 -z-10">
-        <div className="absolute -top-40 left-1/4 w-[600px] h-[600px] rounded-full bg-[#1A3323] blur-[140px]" />
-        <div className="absolute top-1/2 -right-40 w-[500px] h-[500px] rounded-full bg-[#17221A] blur-[120px]" />
-      </div>
-
+    <div className="min-h-screen bg-[#080E0B] text-[#F3F1E9] pt-24 sm:pt-28 pb-20 overflow-x-clip selection:bg-[#C8AD80]/30 selection:text-white">
       <Container className="relative z-10">
-        {/* Page Header */}
-        <div className="max-w-4xl mx-auto text-center mb-12 sm:mb-16">
+        {/* 1. Compact Editorial Hero */}
+        <header className="max-w-3xl mx-auto text-center mb-10 sm:mb-12">
           <motion.div
-            initial={{ opacity: 0, y: -12 }}
+            initial={reducedMotion ? false : { opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
-            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#17221A]/80 border border-white/10 text-xs font-semibold uppercase tracking-wider text-[#91B39A] mb-5 backdrop-blur-md"
+            transition={{ duration: 0.5 }}
+            className="inline-flex items-center gap-2.5 text-[10.5px] font-sans uppercase tracking-[0.28em] text-[#C8AD80] mb-4"
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#C4A77D]" />
-            <span>Curated Expeditions & Sanctuaries</span>
+            <span className="h-px w-5 bg-[#C8AD80]/60" />
+            <span>Curated Expeditions &amp; Sanctuaries</span>
+            <span className="h-px w-5 bg-[#C8AD80]/60" />
           </motion.div>
 
           <motion.h1
-            initial={{ opacity: 0, y: 16 }}
+            initial={reducedMotion ? false : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.1 }}
-            className="text-4xl sm:text-6xl font-light text-[#F1F3ED] tracking-tight leading-[1.1] mb-6"
+            transition={{ duration: 0.6, delay: 0.08 }}
+            className="font-sans font-light text-4xl sm:text-5xl lg:text-[54px] text-[#F3F1E9] tracking-[-0.02em] leading-[1.12] mb-4"
           >
             Discover places{' '}
-            <span className="font-editorial italic text-[#C4A77D] block sm:inline">
+            <span className="font-atelier italic font-normal text-[#C8AD80] block sm:inline">
               beyond imagination.
             </span>
           </motion.h1>
 
           <motion.p
-            initial={{ opacity: 0, y: 16 }}
+            initial={reducedMotion ? false : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.2 }}
-            className="text-base sm:text-lg text-[#A6B1A7] font-light max-w-2xl mx-auto leading-relaxed"
+            transition={{ duration: 0.6, delay: 0.16 }}
+            className="text-sm sm:text-base text-[#A4ADA4] font-light max-w-xl mx-auto leading-relaxed"
           >
-            Explore India’s iconic mountain sanctuaries, coastal backwaters, heritage palaces, 
-            and emerald islands verified with multi-modal transit corridors.
+            From the majestic Himalayas to serene coastal escapes, discover India&apos;s most
+            extraordinary destinations.
           </motion.p>
-        </div>
+        </header>
 
-        {/* Search & Filter Control Bar */}
+        {/* 2. Wide Destination Search Bar with Suggested Destinations Dropdown */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          ref={searchBoxRef}
+          initial={reducedMotion ? false : { opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, delay: 0.3 }}
-          className="max-w-4xl mx-auto mb-10"
+          transition={{ duration: 0.6, delay: 0.2 }}
+          className="max-w-4xl mx-auto mb-8 relative z-30"
         >
-          <div className="relative flex items-center rounded-2xl bg-[#111A14]/90 border border-white/15 p-2 backdrop-blur-xl shadow-2xl focus-within:border-[#91B39A]/60 transition-colors">
-            <Search className="w-5 h-5 text-[#8F9E93] ml-3 shrink-0" />
+          <div className="relative flex items-center rounded-[6px] bg-[#101A14] border border-[rgba(200,173,128,0.22)] focus-within:border-[#C8AD80]/70 transition-colors p-1.5 shadow-xl">
+            <Search className="w-4 h-4 text-[#809587] ml-3.5 shrink-0" />
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search Indian destinations (e.g., Pangong, Spiti, Meghalaya, Hampi, Netarhat)..."
-              className="w-full bg-transparent px-4 py-2.5 text-sm sm:text-base text-white placeholder-[#68776B] focus:outline-none"
+              onFocus={() => setDropdownOpen(true)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setDropdownOpen(true);
+                setActiveSuggestionIdx(-1);
+              }}
+              onKeyDown={handleSearchKeyDown}
+              placeholder="Search destinations, experiences, or regions..."
+              aria-label="Search Indian destinations"
+              className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#F3F1E9] placeholder-[#809587] focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
-                className="p-1.5 rounded-full hover:bg-white/10 text-[#8F9E93] hover:text-white transition-colors mr-2 cursor-pointer"
-                aria-label="Clear search"
+                onClick={() => {
+                  setSearchQuery('');
+                  setActiveSuggestionIdx(-1);
+                }}
+                aria-label="Clear search query"
+                className="p-1.5 rounded-[4px] hover:bg-white/10 text-[#A4ADA4] hover:text-[#F3F1E9] transition-colors mr-1.5 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
-            <div className="hidden sm:flex items-center gap-2 pl-3 pr-2 border-l border-white/10 text-xs text-[#8F9E93] shrink-0">
-              <Compass className="w-3.5 h-3.5 text-[#C4A77D]" />
+            <div className="hidden sm:flex items-center gap-2 pl-3 pr-3 border-l border-[rgba(200,173,128,0.18)] text-xs text-[#A4ADA4] shrink-0 font-mono tabular-nums">
+              <Compass className="w-3.5 h-3.5 text-[#C8AD80]" />
               <span>{filteredDestinations.length} Escapes</span>
             </div>
           </div>
+
+          {/* Suggested Destinations Dropdown */}
+          {dropdownOpen && dropdownItems.length > 0 && (
+            <div className="absolute left-0 right-0 mt-2 rounded-[6px] bg-[#101A14] border border-[rgba(200,173,128,0.24)] shadow-2xl overflow-hidden z-40">
+              <div className="px-4 py-2.5 border-b border-[rgba(200,173,128,0.14)] flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-sans uppercase tracking-[0.2em] text-[#809587] mr-1">
+                  Suggested Regions:
+                </span>
+                {QUICK_SUGGESTIONS.map((region) => (
+                  <button
+                    key={region}
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery(region);
+                      setDropdownOpen(false);
+                    }}
+                    className={`px-2.5 py-1 rounded-[4px] text-[11px] border transition-colors cursor-pointer ${
+                      searchQuery.toLowerCase() === region.toLowerCase()
+                        ? 'bg-[#C8AD80] text-[#080E0B] border-[#C8AD80] font-medium'
+                        : 'bg-[#142019] text-[#A4ADA4] hover:text-[#F3F1E9] border-[rgba(200,173,128,0.18)]'
+                    }`}
+                  >
+                    {region}
+                  </button>
+                ))}
+              </div>
+
+              <div className="max-h-60 overflow-y-auto divide-y divide-[rgba(200,173,128,0.1)]">
+                {matchingDestinations.map((dest) => (
+                  <button
+                    key={dest.id}
+                    type="button"
+                    onClick={() => {
+                      setDropdownOpen(false);
+                      handleSelectDestination(dest);
+                    }}
+                    className="w-full px-4 py-2.5 flex items-center justify-between text-left hover:bg-[#142019] transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <MapPin className="w-3.5 h-3.5 text-[#C8AD80] shrink-0" />
+                      <div className="min-w-0">
+                        <span className="text-sm text-[#F3F1E9] font-medium">
+                          {dest.name}
+                        </span>
+                        <span className="text-xs text-[#809587] ml-2">
+                          {dest.region}
+                        </span>
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.18em] text-[#C8AD80] shrink-0">
+                      <span>Explore</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </motion.div>
 
-        {/* Category Filter Pills */}
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, delay: 0.35 }}
-          className="mb-14"
-        >
-          <DestinationCategories
-            categories={destinationCategories}
-            activeCategory={activeCategory}
-            onSelectCategory={setActiveCategory}
-          />
-        </motion.div>
+        {/* 3. Experience Category Filters */}
+        <DestinationCategories
+          categories={escapeCategories}
+          activeCategory={activeCategory}
+          onSelectCategory={setActiveCategory}
+        />
 
-        {/* Featured 3D Showcase (Visible when no specific text search query is entered) */}
-        {!searchQuery && (
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
+        {/* 4. Visually Dominant Featured Campaign: Pangong Lake, Ladakh */}
+        {!searchQuery && activeCategory === 'All Escapes' && (
+          <motion.section
+            initial={reducedMotion ? false : { opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8, delay: 0.4 }}
-            className="mb-20"
+            transition={{ duration: 0.65, delay: 0.25 }}
+            className="mb-14"
+            aria-label="Featured Destination"
           >
             <FeaturedDestination3D
               destination={featuredDestination}
               onExplore={handleSelectDestination}
             />
-          </motion.div>
+          </motion.section>
         )}
 
-        {/* Section Heading for Destination Grid */}
-        <div className="flex flex-wrap items-baseline justify-between gap-4 mb-8">
-          <div>
-            <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#C4A77D] font-semibold">
-              Editorial Collection
+        {/* 5. Main Editorial Destination Gallery */}
+        <section aria-label="Indian Destination Collection">
+          <div className="flex flex-wrap items-baseline justify-between gap-4 mb-6">
+            <div>
+              <span className="text-[10.5px] font-sans uppercase tracking-[0.26em] text-[#C8AD80] font-medium">
+                Indian Collection
+              </span>
+              <h2 className="font-atelier text-3xl text-[#F3F1E9] font-normal mt-1">
+                {activeCategory === 'All Escapes'
+                  ? 'All Curated Destinations'
+                  : activeCategory}
+              </h2>
+            </div>
+
+            <span className="text-xs text-[#809587] font-mono tabular-nums">
+              {filteredDestinations.length}{' '}
+              {filteredDestinations.length === 1 ? 'Destination' : 'Destinations'}
             </span>
-            <h2 className="text-2xl sm:text-3xl font-light text-white tracking-tight mt-1">
-              {activeCategory === 'All' ? 'All Verified Indian Sanctuaries' : activeCategory}
-            </h2>
           </div>
 
-          <span className="text-xs text-[#8F9E93]">
-            {filteredDestinations.length} {filteredDestinations.length === 1 ? 'Destination' : 'Destinations'} available
-          </span>
-        </div>
+          {filteredDestinations.length > 0 ? (
+            <DestinationGrid
+              destinations={filteredDestinations}
+              onSelectDestination={handleSelectDestination}
+            />
+          ) : (
+            <div className="py-16 text-center rounded-[6px] bg-[#101A14] border border-[rgba(200,173,128,0.18)] p-8 my-6">
+              <MapPin className="w-8 h-8 text-[#C8AD80] mx-auto mb-3 opacity-80" />
+              <h3 className="text-lg font-medium text-[#F3F1E9] mb-2">
+                No matching destinations found
+              </h3>
+              <p className="text-sm text-[#A4ADA4] max-w-md mx-auto mb-6">
+                No destinations matched &ldquo;{searchQuery}&rdquo; in {activeCategory}.
+              </p>
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                className="px-5 py-2.5 rounded-[4px] bg-[#C8AD80] hover:bg-[#d6be96] text-[#080E0B] text-xs font-semibold tracking-[0.18em] uppercase transition-colors cursor-pointer"
+              >
+                Reset Filters
+              </button>
+            </div>
+          )}
+        </section>
 
-        {/* Asymmetric Destination Grid */}
-        {filteredDestinations.length > 0 ? (
-          <DestinationGrid
-            destinations={filteredDestinations}
-            onSelectDestination={handleSelectDestination}
-          />
-        ) : (
-          <div className="py-20 text-center rounded-3xl bg-[#111A14]/40 border border-white/10 p-8 my-8">
-            <MapPin className="w-10 h-10 text-[#C4A77D] mx-auto mb-4 opacity-75" />
-            <h3 className="text-lg font-medium text-white mb-2">No matching destinations found</h3>
-            <p className="text-sm text-[#A6B1A7] max-w-md mx-auto mb-6">
-              We couldn't find any destinations matching "{searchQuery}". Try searching for another region or clear your filter.
-            </p>
-            <button
-              type="button"
-              onClick={handleClearSearch}
-              className="px-6 py-2.5 rounded-xl bg-[#315B40] hover:bg-[#3d6d4f] text-white text-xs font-semibold tracking-wider uppercase transition-colors"
-            >
-              Reset Filters
-            </button>
-          </div>
-        )}
-
-        {/* Closing Journey CTA Section */}
-        <div className="mt-28">
-          <DestinationCTA />
-        </div>
+        {/* 6. Closing Route CTA */}
+        <DestinationCTA />
       </Container>
     </div>
   );
