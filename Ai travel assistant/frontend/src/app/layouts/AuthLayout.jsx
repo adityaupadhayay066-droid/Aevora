@@ -2,7 +2,6 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import gsap from 'gsap';
 import { motion } from 'framer-motion';
-import { ArrowLeft } from 'lucide-react';
 import Container from '../../components/ui/Container';
 import AuthVerificationOverlay from '../../components/auth/AuthVerificationOverlay';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
@@ -13,16 +12,9 @@ export function useAuthLayout() {
   return useContext(AuthLayoutContext);
 }
 
-const AUTH_FOOTER_LINKS = [
-  { label: 'Sign In', to: '/login' },
-  { label: 'Create Account', to: '/register' },
-  { label: 'Passkey', to: '/passkey' },
-  { label: 'Recovery', to: '/forgot-password' },
-];
-
 /**
  * Full-screen cinematic authentication layout sharing Aveora's starry Himalayan night aesthetic.
- * Renders a minimal transparent header (Logo left + Back to Home right, zero SOS/profile nav).
+ * Renders a minimal transparent header with the Aveora emblem only.
  */
 export default function AuthLayout() {
   const location = useLocation();
@@ -121,9 +113,9 @@ export default function AuthLayout() {
           />
         </motion.div>
 
-        {/* Minimal Transparent Authentication Header (Logo left + Back to Home right) */}
+        {/* Minimal Transparent Authentication Header */}
         <header className="relative z-20 w-full">
-          <div className="max-w-7xl mx-auto px-5 sm:px-8 h-16 sm:h-[72px] flex items-center justify-between">
+          <div className="max-w-7xl mx-auto px-5 sm:px-8 h-16 sm:h-[72px] flex items-center">
             <Link
               to="/"
               className="inline-flex items-center gap-2.5 group rounded-[2px] focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C7AD85]"
@@ -144,14 +136,6 @@ export default function AuthLayout() {
               <span className="font-atelier font-normal text-[22px] text-white tracking-[-0.01em]">
                 Ave<span className="italic text-[#C7AD85]">ora</span>
               </span>
-            </Link>
-
-            <Link
-              to="/"
-              className="inline-flex items-center gap-2 text-[10.5px] font-sans uppercase tracking-[0.22em] text-[#B8BEC7] hover:text-[#C7AD85] transition-colors py-1.5 rounded-[2px] focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C7AD85]"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Home</span>
             </Link>
           </div>
         </header>
@@ -184,27 +168,6 @@ export default function AuthLayout() {
                 <Outlet context={contextValue} />
               </div>
             </div>
-
-            {/* Subtle Secondary Auth Options Rail */}
-            <nav
-              aria-label="Authentication Options"
-              className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[10px] font-sans uppercase tracking-[0.22em] text-[#858D99]"
-            >
-              {AUTH_FOOTER_LINKS.map((item) => {
-                const active = location.pathname === item.to;
-                return (
-                  <Link
-                    key={item.to}
-                    to={item.to}
-                    className={`py-0.5 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C7AD85] rounded-[2px] ${
-                      active ? 'text-[#C7AD85]' : 'hover:text-white'
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
-            </nav>
           </Container>
         </main>
       </div>
