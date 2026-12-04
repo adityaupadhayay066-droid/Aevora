@@ -1,183 +1,411 @@
-import React, { useRef, useMemo, useState, Suspense } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import React, { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
-import { 
-  Globe2, Train, Plane, Bus, Ship, Sparkles, 
-  ArrowRight, ShieldCheck, Zap, Activity 
+import {
+  Globe2,
+  Train,
+  Plane,
+  Ship,
+  ShieldCheck,
+  Activity,
 } from 'lucide-react';
 import Container from '../ui/Container';
 import GlassCard from '../ui/GlassCard';
 import { useInViewport } from '../../hooks/useInViewport';
+import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+import {
+  latLngToVector3,
+  buildEarthCartographyTextures,
+  buildCoastlineGeometry,
+  buildGraticuleGeometry,
+} from '../explorer/geoUtils';
+
+const EARTH_RADIUS = 2.35;
+const INDIA_CENTER = { lat: 21.5, lng: 76.5 };
+
+const PRIMARY_ROUTE = {
+  from: { lat: 28.6139, lng: 77.209, name: 'Delhi (NDLS)' },
+  to: { lat: 18.9696, lng: 72.8193, name: 'Mumbai (CSMT)' },
+};
+
+const SECONDARY_CORRIDORS = [
+  {
+    from: { lat: 12.9716, lng: 77.5946 },
+    to: { lat: 15.2993, lng: 74.124 },
+    color: '#91B39A',
+  },
+  {
+    from: { lat: 22.5726, lng: 88.3639 },
+    to: { lat: 25.3176, lng: 82.9739 },
+    color: '#91B39A',
+  },
+  {
+    from: { lat: 28.6139, lng: 77.209 },
+    to: { lat: 34.0837, lng: 74.7973 },
+    color: '#315B40',
+  },
+  {
+    from: { lat: 18.9696, lng: 72.8193 },
+    to: { lat: 18.75, lng: 72.87 },
+    color: '#6F8D76',
+  },
+];
+
+const CITY_NODES = [
+  { lat: 28.6139, lng: 77.209, name: 'Delhi', primary: true },
+  { lat: 18.9696, lng: 72.8193, name: 'Mumbai', primary: true },
+  { lat: 12.9716, lng: 77.5946, name: 'Bengaluru', primary: false },
+  { lat: 15.2993, lng: 74.124, name: 'Goa', primary: false },
+  { lat: 22.5726, lng: 88.3639, name: 'Kolkata', primary: false },
+  { lat: 34.0837, lng: 74.7973, name: 'Srinagar', primary: false },
+];
 
 /**
- * Convert Latitude & Longitude to 3D Sphere Vector Coordinates
+ * Error boundary around WebGL Globe Canvas so unsupported devices degrade cleanly.
  */
-function latLngToVector3(lat, lng, radius) {
-  const phi = (90 - lat) * (Math.PI / 180);
-  const theta = (lng + 180) * (Math.PI / 180);
+class GlobeErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
 
-  const x = -(radius * Math.sin(phi) * Math.cos(theta));
-  const z = radius * Math.sin(phi) * Math.sin(theta);
-  const y = radius * Math.cos(phi);
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
 
-  return new THREE.Vector3(x, y, z);
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="w-full h-full flex flex-col items-center justify-center bg-[#080C0A] text-center p-6">
+          <Globe2 className="w-8 h-8 text-[#C4A77D] mb-3 opacity-80" />
+          <p className="text-xs uppercase tracking-[0.2em] text-[#C4A77D] font-mono">
+            3D Spatial Grid Standby
+          </p>
+          <p className="text-xs text-[#8E9B90] mt-1.5 max-w-xs">
+            Interactive telemetry remains active alongside the corridor readout.
+          </p>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 /**
- * 3D Elevated Geodesic Arc Component
+ * Keeps the camera radius responsive across desktop and portrait mobile canvases
+ * so the globe never clips at the container edges.
  */
-function GeodesicRouteArc({ start, end, radius = 3.2, color = '#C4A77D', animated = true }) {
-  const pulseRef = useRef();
+function ResponsiveFraming() {
+  const { camera, size } = useThree();
 
-  const { curve, geometry } = useMemo(() => {
-    const vStart = latLngToVector3(start.lat, start.lng, radius);
-    const vEnd = latLngToVector3(end.lat, end.lng, radius);
+  useEffect(() => {
+    const aspect = size.width / Math.max(1, size.height);
+    const targetDistance = aspect < 1 ? 10.2 : aspect < 1.2 ? 9.2 : 8.5;
+    if (camera.position.lengthSq() > 0.01) {
+      camera.position.setLength(targetDistance);
+      camera.lookAt(0, 0, 0);
+    }
+  }, [camera, size.width, size.height]);
 
-    // Calculate mid-point and elevate it above the sphere surface
-    const vMid = new THREE.Vector3().addVectors(vStart, vEnd).multiplyScalar(0.5);
+  return null;
+}
+
+/**
+ * Soft volumetric Fresnel atmospheric limb shader (#315B40 + #C4A77D).
+ */
+function AtmosphericFresnelHalo({ radius = EARTH_RADIUS }) {
+  const geom = useMemo(() => new THREE.SphereGeometry(radius * 1.09, 48, 48), [radius]);
+
+  const shaderMat = useMemo(() => {
+    return new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uInnerColor: { value: new THREE.Color('#315B40') },
+        uRimColor: { value: new THREE.Color('#C4A77D') },
+      },
+      vertexShader: /* glsl */ `
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
+        void main() {
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vNormal = normalize(normalMatrix * normal);
+          vViewDir = normalize(-mvPos.xyz);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uInnerColor;
+        uniform vec3 uRimColor;
+        varying vec3 vNormal;
+        varying vec3 vViewDir;
+        void main() {
+          float rim = pow(clamp(1.0 + dot(vNormal, vViewDir), 0.0, 1.0), 3.0);
+          vec3 col = mix(uInnerColor, uRimColor, rim * 0.42);
+          gl_FragColor = vec4(col, rim * 0.55);
+        }
+      `,
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      geom.dispose();
+      shaderMat.dispose();
+    };
+  }, [geom, shaderMat]);
+
+  return <mesh geometry={geom} material={shaderMat} />;
+}
+
+/**
+ * Elevated 3D Geodesic Route Arc with smooth animated light pulse.
+ */
+function GeodesicRouteArc({
+  from,
+  to,
+  radius = EARTH_RADIUS,
+  color = '#C4A77D',
+  primary = false,
+  reducedMotion = false,
+}) {
+  const pulseRef = useRef(null);
+  const trailRef = useRef(null);
+
+  const { curve, tubeGeom, pulseGeom, trailGeom } = useMemo(() => {
+    const vStart = latLngToVector3(from.lat, from.lng, radius + 0.01);
+    const vEnd = latLngToVector3(to.lat, to.lng, radius + 0.01);
     const dist = vStart.distanceTo(vEnd);
-    const elevation = 1 + (dist * 0.28) / radius;
-    vMid.normalize().multiplyScalar(radius * elevation);
 
-    const c = new THREE.CatmullRomCurve3([vStart, vMid, vEnd]);
-    const geom = new THREE.TubeGeometry(c, 40, 0.025, 8, false);
+    const vMid1 = new THREE.Vector3().lerpVectors(vStart, vEnd, 0.3).normalize();
+    const vApex = new THREE.Vector3().addVectors(vStart, vEnd).multiplyScalar(0.5).normalize();
+    const vMid2 = new THREE.Vector3().lerpVectors(vStart, vEnd, 0.7).normalize();
 
-    return { curve: c, geometry: geom };
-  }, [start, end, radius]);
+    const lift = primary ? Math.max(0.22, dist * 0.36) : Math.max(0.12, dist * 0.2);
+    vMid1.multiplyScalar(radius + lift * 0.78);
+    vApex.multiplyScalar(radius + lift);
+    vMid2.multiplyScalar(radius + lift * 0.78);
+
+    const c = new THREE.CatmullRomCurve3([vStart, vMid1, vApex, vMid2, vEnd]);
+    const tGeom = new THREE.TubeGeometry(c, primary ? 48 : 32, primary ? 0.022 : 0.011, 8, false);
+    const pGeom = new THREE.SphereGeometry(primary ? 0.052 : 0.026, 12, 12);
+    const trGeom = new THREE.SphereGeometry(primary ? 0.085 : 0.04, 10, 10);
+
+    return { curve: c, tubeGeom: tGeom, pulseGeom: pGeom, trailGeom: trGeom };
+  }, [from, to, radius, primary]);
+
+  useEffect(() => {
+    return () => {
+      tubeGeom.dispose();
+      pulseGeom.dispose();
+      trailGeom.dispose();
+    };
+  }, [tubeGeom, pulseGeom, trailGeom]);
 
   useFrame((state) => {
-    if (animated && pulseRef.current) {
-      const t = (state.clock.elapsedTime * 0.3) % 1;
-      const pt = curve.getPointAt(t);
-      pulseRef.current.position.copy(pt);
+    if (reducedMotion || !pulseRef.current) return;
+    const speed = primary ? 0.28 : 0.2;
+    const t = (state.clock.elapsedTime * speed) % 1;
+    curve.getPointAt(t, pulseRef.current.position);
+    if (trailRef.current) {
+      trailRef.current.position.copy(pulseRef.current.position);
     }
   });
 
   return (
     <group>
-      <mesh geometry={geometry}>
-        <meshBasicMaterial color={color} transparent opacity={0.8} />
+      <mesh geometry={tubeGeom}>
+        <meshBasicMaterial color={color} transparent opacity={primary ? 0.92 : 0.45} />
       </mesh>
-      {animated && (
-        <mesh ref={pulseRef}>
-          <sphereGeometry args={[0.06, 12, 12]} />
-          <meshBasicMaterial color="#FFFFFF" />
-        </mesh>
+      {primary && (
+        <>
+          <mesh ref={pulseRef} geometry={pulseGeom}>
+            <meshBasicMaterial color="#FFFFFF" />
+          </mesh>
+          <mesh ref={trailRef} geometry={trailGeom}>
+            <meshBasicMaterial color="#C4A77D" transparent opacity={0.42} />
+          </mesh>
+        </>
       )}
     </group>
   );
 }
 
 /**
- * 3D City Beacon Pin
+ * Tangentially aligned waypoint beacon pin on the Earth surface.
  */
-function CityBeacon({ lat, lng, name, radius = 3.2, active = false }) {
-  const ringRef = useRef();
-  const pos = useMemo(() => latLngToVector3(lat, lng, radius), [lat, lng, radius]);
+function CityWaypointPin({ lat, lng, radius = EARTH_RADIUS, primary = false, reducedMotion = false }) {
+  const ringRef = useRef(null);
 
-  useFrame(() => {
-    if (ringRef.current) {
-      ringRef.current.scale.x = 1 + Math.sin(Date.now() * 0.005) * 0.3;
-      ringRef.current.scale.y = 1 + Math.sin(Date.now() * 0.005) * 0.3;
-    }
+  const { pos, surfaceQuat, dotGeom, ringGeom, stemGeom } = useMemo(() => {
+    const p = latLngToVector3(lat, lng, radius + 0.015);
+    const normal = p.clone().normalize();
+    const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+
+    return {
+      pos: p,
+      surfaceQuat: quat,
+      dotGeom: new THREE.SphereGeometry(primary ? 0.052 : 0.032, 14, 14),
+      ringGeom: new THREE.RingGeometry(primary ? 0.08 : 0.05, primary ? 0.125 : 0.072, 24),
+      stemGeom: new THREE.CylinderGeometry(0.006, 0.006, primary ? 0.16 : 0.06, 6),
+    };
+  }, [lat, lng, radius, primary]);
+
+  useEffect(() => {
+    return () => {
+      dotGeom.dispose();
+      ringGeom.dispose();
+      stemGeom.dispose();
+    };
+  }, [dotGeom, ringGeom, stemGeom]);
+
+  useFrame((state) => {
+    if (reducedMotion || !primary || !ringRef.current) return;
+    const pulse = 1 + Math.sin(state.clock.elapsedTime * 2.8) * 0.25;
+    ringRef.current.scale.set(pulse, pulse, 1);
   });
 
   return (
-    <group position={pos}>
-      <mesh>
-        <sphereGeometry args={[0.05, 12, 12]} />
-        <meshBasicMaterial color={active ? '#C4A77D' : '#91B39A'} />
+    <group position={pos} quaternion={surfaceQuat}>
+      <mesh geometry={dotGeom} position={[0, 0, primary ? 0.045 : 0.015]}>
+        <meshBasicMaterial color={primary ? '#C4A77D' : '#91B39A'} />
       </mesh>
-      {active && (
-        <mesh ref={ringRef}>
-          <ringGeometry args={[0.08, 0.12, 16]} />
-          <meshBasicMaterial color="#C4A77D" transparent opacity={0.7} side={THREE.DoubleSide} />
+      {primary && (
+        <mesh geometry={stemGeom} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, 0.08]}>
+          <meshBasicMaterial color="#C4A77D" transparent opacity={0.85} />
         </mesh>
       )}
+      <mesh ref={ringRef} geometry={ringGeom} position={[0, 0, 0.008]}>
+        <meshBasicMaterial
+          color={primary ? '#C4A77D' : '#91B39A'}
+          transparent
+          opacity={primary ? 0.8 : 0.45}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
     </group>
   );
 }
 
 /**
- * 3D Interactive Globe Object
+ * Interactive Luxury 3D Earth Cartography Scene oriented to India / South Asia.
  */
-function InteractiveGlobe({ activeMode }) {
-  const globeRef = useRef();
+function LuxuryLandingGlobe({ reducedMotion }) {
+  const outerAstrolabeRef = useRef(null);
 
-  // Major transit corridors
-  const corridors = [
-    { from: { lat: 28.6139, lng: 77.2090, name: 'Delhi' }, to: { lat: 18.9696, lng: 72.8193, name: 'Mumbai' }, mode: 'Train', color: '#C4A77D' },
-    { from: { lat: 12.9716, lng: 77.5946, name: 'Bengaluru' }, to: { lat: 15.2993, lng: 74.1240, name: 'Goa' }, mode: 'Train', color: '#91B39A' },
-    { from: { lat: 22.5726, lng: 88.3639, name: 'Kolkata' }, to: { lat: 25.3176, lng: 82.9739, name: 'Varanasi' }, mode: 'Train', color: '#C4A77D' },
-    { from: { lat: 28.6139, lng: 77.2090, name: 'Delhi' }, to: { lat: 34.0837, lng: 74.7973, name: 'Srinagar' }, mode: 'Flight', color: '#91B39A' },
-    { from: { lat: 18.9696, lng: 72.8193, name: 'Mumbai' }, to: { lat: 18.7500, lng: 72.8700, name: 'Mandwa' }, mode: 'Ferry', color: '#6F8D76' },
-  ];
+  const {
+    sphereGeom,
+    coastlineGeom,
+    graticuleGeom,
+    astrolabeGeom,
+    diffuseTexture,
+    bumpTexture,
+  } = useMemo(() => {
+    const { diffuseTexture: dTex, bumpTexture: bTex } = buildEarthCartographyTextures({
+      oceanColor: '#080C0A',
+      landColor: '#1C3324',
+      coastColor: 'rgba(196, 167, 125, 0.58)',
+    });
 
-  const cities = [
-    { lat: 28.6139, lng: 77.2090, name: 'Delhi', active: true },
-    { lat: 18.9696, lng: 72.8193, name: 'Mumbai', active: true },
-    { lat: 12.9716, lng: 77.5946, name: 'Bengaluru', active: true },
-    { lat: 15.2993, lng: 74.1240, name: 'Goa', active: false },
-    { lat: 22.5726, lng: 88.3639, name: 'Kolkata', active: false },
-    { lat: 34.0837, lng: 74.7973, name: 'Srinagar', active: false },
-  ];
+    return {
+      sphereGeom: new THREE.SphereGeometry(EARTH_RADIUS, 64, 64),
+      coastlineGeom: buildCoastlineGeometry(EARTH_RADIUS + 0.006),
+      graticuleGeom: buildGraticuleGeometry(EARTH_RADIUS + 0.003),
+      astrolabeGeom: new THREE.TorusGeometry(EARTH_RADIUS * 1.15, 0.006, 8, 128),
+      diffuseTexture: dTex,
+      bumpTexture: bTex,
+    };
+  }, []);
 
-  useFrame(() => {
-    if (globeRef.current) {
-      globeRef.current.rotation.y += 0.0018;
-    }
+  useEffect(() => {
+    return () => {
+      sphereGeom.dispose();
+      coastlineGeom.dispose();
+      graticuleGeom.dispose();
+      astrolabeGeom.dispose();
+      diffuseTexture.dispose();
+      bumpTexture.dispose();
+    };
+  }, [sphereGeom, coastlineGeom, graticuleGeom, astrolabeGeom, diffuseTexture, bumpTexture]);
+
+  useFrame((_, delta) => {
+    if (reducedMotion || !outerAstrolabeRef.current) return;
+    outerAstrolabeRef.current.rotation.z += Math.min(delta, 0.05) * 0.05;
   });
 
   return (
-    <group ref={globeRef}>
-      {/* Dark Luxury Textured Sphere Base */}
-      <mesh>
-        <sphereGeometry args={[3.2, 48, 48]} />
+    <group>
+      {/* Core Obsidian Ocean + Botanical Emerald Continental Cartography Sphere */}
+      <mesh geometry={sphereGeom}>
         <meshStandardMaterial
-          color="#111A14"
-          roughness={0.8}
-          metalness={0.2}
-          wireframe={false}
+          map={diffuseTexture}
+          bumpMap={bumpTexture}
+          bumpScale={0.032}
+          emissive="#1C3324"
+          emissiveMap={diffuseTexture}
+          emissiveIntensity={0.42}
+          roughness={0.72}
+          metalness={0.14}
         />
       </mesh>
 
-      {/* Latitudinal & Longitudinal Wireframe Meridian Rings */}
-      <mesh>
-        <sphereGeometry args={[3.22, 24, 16]} />
-        <meshBasicMaterial
-          color="#315B40"
-          wireframe
-          transparent
-          opacity={0.15}
-        />
+      {/* Low-opacity Champagne Gold Graticules */}
+      <lineSegments geometry={graticuleGeom}>
+        <lineBasicMaterial color="#C4A77D" transparent opacity={0.14} />
+      </lineSegments>
+
+      {/* Crisp 3D Vector Continental Coastlines */}
+      <lineSegments geometry={coastlineGeom}>
+        <lineBasicMaterial color="#C4A77D" transparent opacity={0.55} />
+      </lineSegments>
+
+      {/* Atmospheric Fresnel Limb Glow */}
+      <AtmosphericFresnelHalo radius={EARTH_RADIUS} />
+
+      {/* Subtle Orbital Astrolabe Ring */}
+      <mesh
+        ref={outerAstrolabeRef}
+        geometry={astrolabeGeom}
+        rotation={[Math.PI / 2.5, 0.35, 0]}
+      >
+        <meshBasicMaterial color="#C4A77D" transparent opacity={0.22} />
       </mesh>
 
-      {/* Atmospheric Halo Glow */}
-      <mesh>
-        <sphereGeometry args={[3.35, 32, 32]} />
-        <meshBasicMaterial
-          color="#91B39A"
-          transparent
-          opacity={0.06}
-          side={THREE.BackSide}
+      {/* India & South Asia Waypoint Pins (Delhi NDLS & Mumbai CSMT highlighted) */}
+      {CITY_NODES.map((city) => (
+        <CityWaypointPin
+          key={city.name}
+          lat={city.lat}
+          lng={city.lng}
+          radius={EARTH_RADIUS}
+          primary={city.primary}
+          reducedMotion={reducedMotion}
         />
-      </mesh>
-
-      {/* City Beacon Nodes */}
-      {cities.map((c) => (
-        <CityBeacon key={c.name} {...c} radius={3.22} />
       ))}
 
-      {/* Elevated Geodesic Route Arcs */}
-      {corridors.map((corridor, idx) => (
+      {/* Active Primary Corridor: Delhi (NDLS) -> Mumbai (CSMT) */}
+      <GeodesicRouteArc
+        from={PRIMARY_ROUTE.from}
+        to={PRIMARY_ROUTE.to}
+        radius={EARTH_RADIUS}
+        color="#C4A77D"
+        primary={true}
+        reducedMotion={reducedMotion}
+      />
+
+      {/* Secondary Regional Network Arcs */}
+      {SECONDARY_CORRIDORS.map((corridor, idx) => (
         <GeodesicRouteArc
           key={idx}
-          start={corridor.from}
-          end={corridor.to}
+          from={corridor.from}
+          to={corridor.to}
+          radius={EARTH_RADIUS}
           color={corridor.color}
-          radius={3.22}
-          animated={true}
+          primary={false}
+          reducedMotion={reducedMotion}
         />
       ))}
     </group>
@@ -192,18 +420,38 @@ function InteractiveGlobe({ activeMode }) {
 export default function Globe3DSection() {
   const globeRef = useRef(null);
   const inViewport = useInViewport(globeRef, '250px');
-  const [activeMode, setActiveMode] = useState('All');
+  const reducedMotion = usePrefersReducedMotion();
+  const [webGLAvailable, setWebGLAvailable] = useState(true);
 
-  const modes = [
-    { id: 'All', label: 'All Modes' },
-    { id: 'Train', label: 'Railways', icon: Train },
-    { id: 'Flight', label: 'Airlines', icon: Plane },
-    { id: 'Ferry', label: 'Ro-Pax Ferries', icon: Ship },
-  ];
+  useEffect(() => {
+    try {
+      const canvas = document.createElement('canvas');
+      const gl =
+        canvas.getContext('webgl2') ||
+        canvas.getContext('webgl') ||
+        canvas.getContext('experimental-webgl');
+      if (!gl) {
+        setWebGLAvailable(false);
+      } else {
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      }
+    } catch {
+      setWebGLAvailable(false);
+    }
+  }, []);
+
+  // Orient initial camera toward India / South Asia (21.5°N, 76.5°E) with generous margin
+  const initialCameraPos = useMemo(() => {
+    const vec = latLngToVector3(INDIA_CENTER.lat, INDIA_CENTER.lng, 8.6);
+    return [vec.x, vec.y, vec.z];
+  }, []);
 
   return (
-    <section ref={globeRef} className="py-24 sm:py-32 bg-[#0E1611] relative overflow-hidden border-t border-b border-white/5">
-      {/* Subtle background glow (radial gradient, zero offscreen blur pass) */}
+    <section
+      ref={globeRef}
+      className="py-24 sm:py-32 bg-[#0E1611] relative overflow-hidden border-t border-b border-white/5"
+    >
+      {/* Subtle background glow */}
       <div
         className="absolute top-1/2 left-1/3 -translate-y-1/2 w-[700px] h-[700px] rounded-full pointer-events-none"
         style={{
@@ -219,49 +467,76 @@ export default function Globe3DSection() {
             <span>Planetary Transit Grid</span>
           </div>
           <h2 className="font-display font-bold text-3xl sm:text-5xl text-[#F1F3ED] tracking-tight leading-tight">
-            Interconnected corridors, <span className="font-editorial italic font-normal text-[#C4A77D]">unified</span>.
+            Interconnected corridors,{' '}
+            <span className="font-editorial italic font-normal text-[#C4A77D]">unified</span>.
           </h2>
           <p className="text-[#A6B1A7] text-base sm:text-lg mt-3 font-light">
-            Aevora harmonizes rail timetables, air departures, interstate coaches, and water transit lines into a single synchronized spatial graph.
+            Aveora harmonizes rail timetables, air departures, interstate coaches, and water transit
+            lines into a single synchronized spatial graph.
           </p>
         </div>
 
         {/* 3D Globe + Frosted Glass Telemetry Card */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           {/* 3D Globe Canvas Viewport */}
-          <div className="lg:col-span-7 h-[420px] sm:h-[520px] relative rounded-3xl overflow-hidden glass-card border border-white/10 shadow-2xl">
+          <div className="lg:col-span-7 h-[380px] sm:h-[460px] lg:h-[520px] relative rounded-3xl overflow-hidden glass-card border border-white/10 shadow-2xl bg-[#080C0A]">
             {/* Overlay hint */}
-            <div className="absolute top-4 left-4 z-10 px-3 py-1.5 rounded-xl bg-[#0B100D]/75 backdrop-blur-md border border-white/10 text-xs text-[#91B39A] font-mono flex items-center gap-2 pointer-events-none">
-              <span className="w-2 h-2 rounded-full bg-[#C4A77D] animate-ping" />
-              <span>DRAG TO ROTATE GLOBE</span>
+            <div className="absolute top-4 left-4 z-10 px-3 py-1.5 rounded-xl bg-[#0B100D]/80 backdrop-blur-md border border-white/10 text-[11px] text-[#91B39A] font-mono flex items-center gap-2 pointer-events-none">
+              <span
+                className={`w-2 h-2 rounded-full bg-[#C4A77D] ${
+                  reducedMotion ? '' : 'animate-ping'
+                }`}
+              />
+              <span>DRAG TO ROTATE • NDLS ➔ CSMT ACTIVE</span>
             </div>
 
-            <Canvas
-              frameloop={inViewport ? 'always' : 'never'}
-              camera={{ position: [0, 1.2, 8], fov: 45 }}
-              dpr={[1, 1.5]}
-              gl={{ antialias: true, alpha: true }}
-            >
-              <ambientLight intensity={0.65} color="#A6B1A7" />
-              <directionalLight position={[10, 10, 5]} intensity={1.5} color="#C4A77D" />
-              <directionalLight position={[-10, -5, -5]} intensity={0.5} color="#91B39A" />
+            {webGLAvailable ? (
+              <GlobeErrorBoundary>
+                <Canvas
+                  frameloop={inViewport ? 'always' : 'never'}
+                  camera={{ position: initialCameraPos, fov: 42, near: 0.1, far: 100 }}
+                  dpr={[1, 1.75]}
+                  gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
+                >
+                  <ResponsiveFraming />
 
-              <OrbitControls
-                enableZoom={false}
-                autoRotate
-                autoRotateSpeed={0.8}
-                dampingFactor={0.05}
-              />
+                  {/* Balanced Luxury Illumination focused on India / South Asia (-Z hemisphere) */}
+                  <ambientLight intensity={0.85} color="#B8CEC0" />
+                  <hemisphereLight args={['#DCEAE0', '#0B100D', 0.65]} />
+                  <directionalLight position={[8, 7, -11]} intensity={2.1} color="#F3DFC1" />
+                  <directionalLight position={[-9, -3, 10]} intensity={0.95} color="#315B40" />
+                  <pointLight position={[3, 4, -8]} intensity={1.15} color="#C4A77D" />
 
-              <Suspense fallback={null}>
-                <InteractiveGlobe activeMode={activeMode} />
-              </Suspense>
-            </Canvas>
+                  <OrbitControls
+                    enableZoom={false}
+                    enablePan={false}
+                    enableDamping
+                    dampingFactor={0.05}
+                    rotateSpeed={0.65}
+                    autoRotate={!reducedMotion}
+                    autoRotateSpeed={0.28}
+                  />
+
+                  <Suspense fallback={null}>
+                    <LuxuryLandingGlobe reducedMotion={reducedMotion} />
+                  </Suspense>
+                </Canvas>
+              </GlobeErrorBoundary>
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center bg-[#080C0A] text-center p-6">
+                <Globe2 className="w-9 h-9 text-[#C4A77D] mb-3 opacity-80" />
+                <p className="text-xs font-mono uppercase tracking-[0.2em] text-[#C4A77D]">
+                  NDLS ➔ CSMT Golden Corridor
+                </p>
+                <p className="text-xs text-[#8E9B90] mt-1 max-w-xs">
+                  WebGL hardware rendering unavailable; corridor telemetry remains synchronized.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Frosted Glass Telemetry & Corridor Metrics */}
           <div className="lg:col-span-5 flex flex-col gap-4">
-            {/* Active Corridor Card */}
             <GlassCard elevated className="p-6 sm:p-7 border border-white/10">
               <div className="flex items-center justify-between pb-4 border-b border-white/10 mb-5">
                 <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#91B39A]">
@@ -277,7 +552,8 @@ export default function Globe3DSection() {
                 Delhi (NDLS) ➔ Mumbai (CSMT)
               </h3>
               <p className="text-xs text-[#A6B1A7] font-light mb-6">
-                Golden Corridor multimodal route synthesis. Evaluating 12952 Rajdhani Express, domestic flight corridors, and Western expressway coaches.
+                Golden Corridor multimodal route synthesis. Evaluating 12952 Rajdhani Express,
+                domestic flight corridors, and Western expressway coaches.
               </p>
 
               {/* Multimodal Metric Breakdown */}

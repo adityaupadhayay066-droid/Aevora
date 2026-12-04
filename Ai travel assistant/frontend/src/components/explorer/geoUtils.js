@@ -84,7 +84,11 @@ export function computeCorridorCamera(route) {
  * Paints high-resolution (2048x1024) obsidian-ocean & botanical-slate landmass
  * diffuse + bump CanvasTextures from Natural Earth TopoJSON coastlines.
  */
-export function buildEarthCartographyTextures() {
+export function buildEarthCartographyTextures({
+  oceanColor = '#080C0A',
+  landColor = '#142219',
+  coastColor = 'rgba(196, 167, 125, 0.48)',
+} = {}) {
   const width = 2048;
   const height = 1024;
 
@@ -99,7 +103,7 @@ export function buildEarthCartographyTextures() {
   const bCtx = bumpCanvas.getContext('2d');
 
   // 1. Obsidian Ocean base
-  dCtx.fillStyle = '#080C0A';
+  dCtx.fillStyle = oceanColor;
   dCtx.fillRect(0, 0, width, height);
 
   bCtx.fillStyle = '#000000';
@@ -134,10 +138,10 @@ export function buildEarthCartographyTextures() {
   const paintPolygon = (rings) => {
     // Diffuse landmass fill + crisp champagne coastline
     drawRings(dCtx, rings);
-    dCtx.fillStyle = '#142219';
+    dCtx.fillStyle = landColor;
     dCtx.fill();
     dCtx.lineWidth = 1.25;
-    dCtx.strokeStyle = 'rgba(196, 167, 125, 0.48)';
+    dCtx.strokeStyle = coastColor;
     dCtx.stroke();
 
     // Bump landmass relief
