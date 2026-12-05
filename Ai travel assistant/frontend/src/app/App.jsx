@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from '../context/AuthContext';
 import { SOSProvider } from '../context/SOSContext';
 import Navbar from '../components/layout/Navbar';
 import Footer from '../components/layout/Footer';
+import ScrollToTopButton from '../components/layout/ScrollToTopButton';
 
 function SessionExpiryWatcher() {
   const { sessionExpiredRedirect, clearSessionExpiredRedirect } = useAuth();
@@ -61,24 +62,14 @@ export default function App() {
   }, []);
 
   const isHomeRoute = location.pathname === '/';
-  const isAuthRoute = [
-    '/login',
-    '/register',
-    '/signup',
-    '/verify-otp',
-    '/forgot-password',
-    '/mfa',
-    '/passkey',
-    '/session-expired',
-  ].some((p) => location.pathname === p || location.pathname.startsWith(`${p}/`));
 
   return (
     <AuthProvider>
       <SOSProvider>
         <SessionExpiryWatcher />
         <div className="min-h-screen flex flex-col bg-[#05080D] text-[#F1F3ED] font-sans selection:bg-[#C7AD85]/30 selection:text-white overflow-x-clip">
-          {/* Omit public Navbar/Profile/SOS on dedicated authentication screens */}
-          {!isAuthRoute && <Navbar />}
+          {/* Render Floating 3D Navbar strictly on the Landing Page (/) */}
+          {isHomeRoute && <Navbar />}
 
           {/* Main Page Outlet */}
           <div className="flex-1 flex flex-col">
@@ -87,6 +78,9 @@ export default function App() {
 
           {/* Render Global Luxury Footer strictly on the Landing Page (/) */}
           {isHomeRoute && <Footer />}
+
+          {/* Floating Return to Top Button (visible after scrolling) */}
+          <ScrollToTopButton />
         </div>
       </SOSProvider>
     </AuthProvider>

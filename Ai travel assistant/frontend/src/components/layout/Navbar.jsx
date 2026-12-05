@@ -52,13 +52,21 @@ export default function Navbar() {
   const destMenuRef = useRef(null);
   const destHoverTimerRef = useRef(null);
 
-  const { isScrolled } = useScrollState(24);
+  const { isScrolled } = useScrollState(40);
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const { isOpen: isSosOpen, toggleSOS } = useSOS();
   const reducedMotion = usePrefersReducedMotion();
   const location = useLocation();
 
   const previewDestinations = useMemo(() => destinationsCollection.slice(0, 6), []);
+
+  // Close open popovers when scrolling hides the navbar
+  useEffect(() => {
+    if (!isScrolled) return;
+    setUserMenuOpen(false);
+    setLangMenuOpen(false);
+    setDestMenuOpen(false);
+  }, [isScrolled]);
 
   // Close open popovers on route change
   useEffect(() => {
@@ -174,8 +182,9 @@ export default function Navbar() {
 
   return (
     <header
-      className={`fixed top-0 inset-x-0 z-50 w-full transition-all duration-500 pointer-events-none ${
-        isScrolled ? 'px-3 sm:px-6 pt-2' : 'px-3 sm:px-6 pt-3 sm:pt-4'
+      aria-hidden={isScrolled || undefined}
+      className={`fixed top-0 inset-x-0 z-50 w-full px-3 sm:px-6 pt-3 sm:pt-4 transition-all duration-400 pointer-events-none ${
+        isScrolled ? '-translate-y-full opacity-0' : 'translate-y-0 opacity-100'
       }`}
     >
       <div
@@ -187,15 +196,11 @@ export default function Navbar() {
             ? undefined
             : `perspective(1200px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateZ(0)`,
           transition: tilt.hovered
-            ? 'transform 120ms ease-out, max-width 450ms ease, background-color 400ms ease, border-color 350ms ease, box-shadow 350ms ease'
-            : 'transform 450ms cubic-bezier(0.22, 1, 0.36, 1), max-width 450ms ease, background-color 400ms ease, border-color 350ms ease, box-shadow 350ms ease',
+            ? 'transform 120ms ease-out, background-color 400ms ease, border-color 350ms ease, box-shadow 350ms ease'
+            : 'transform 450ms cubic-bezier(0.22, 1, 0.36, 1), background-color 400ms ease, border-color 350ms ease, box-shadow 350ms ease',
         }}
-        className={`pointer-events-auto relative mx-auto rounded-full backdrop-blur-[22px] border transition-all ${
-          isScrolled ? 'max-w-[1160px]' : 'max-w-[1260px]'
-        } ${
-          isScrolled
-            ? 'bg-[#05080D]/86 border-[#C7AD85]/32 shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_20px_48px_rgba(0,0,0,0.68)]'
-            : 'bg-[#060A10]/68 border-[#C7AD85]/22 hover:border-[#C7AD85]/42 shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_14px_38px_rgba(0,0,0,0.48)]'
+        className={`relative mx-auto max-w-[1260px] rounded-full backdrop-blur-[22px] border transition-all bg-[#060A10]/68 border-[#C7AD85]/22 hover:border-[#C7AD85]/42 shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_14px_38px_rgba(0,0,0,0.48)] ${
+          isScrolled ? 'pointer-events-none' : 'pointer-events-auto'
         }`}
       >
         {/* Subtle Top Champagne Rim Highlight */}
