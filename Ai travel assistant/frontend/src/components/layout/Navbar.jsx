@@ -1,18 +1,27 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Menu, X, ArrowUpRight,
-  ChevronDown, LogOut, User as UserIcon, Compass, ShieldCheck, ShieldAlert
+  ArrowRight,
+  ArrowUpRight,
+  ChevronDown,
+  Compass,
+  LogOut,
+  ShieldAlert,
+  ShieldCheck,
+  User as UserIcon,
 } from 'lucide-react';
 import { useScrollState } from '../../hooks/useScrollState';
 import { useAuth } from '../../context/AuthContext';
 import { useSOS } from '../../context/SOSContext';
+import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 import { resolveMediaUrl } from '../../services/api';
+import { destinationsCollection } from '../../data/destinationsData';
 import { AtelierEmblem } from '../../features/ai-studio/components/StudioPrimitives';
 
-const navLinks = [
+const NAV_LINKS = [
   { name: 'Home', path: '/' },
-  { name: 'Destinations', path: '/destinations' },
+  { name: 'Destinations', path: '/destinations', hasDropdown: true },
   { name: 'AI Planner', path: '/plan' },
   { name: 'Experiences', path: '/explore' },
   { name: 'AI Studio', path: '/ai-studio', icon: AtelierEmblem },
@@ -32,27 +41,40 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [destMenuOpen, setDestMenuOpen] = useState(false);
   const [language, setLanguage] = useState('EN');
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0, hovered: false });
+
+  const navShellRef = useRef(null);
   const userMenuRef = useRef(null);
   const userButtonRef = useRef(null);
   const langMenuRef = useRef(null);
+  const destMenuRef = useRef(null);
+  const destHoverTimerRef = useRef(null);
 
-  const { isScrolled } = useScrollState(16);
+  const { isScrolled } = useScrollState(24);
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const { isOpen: isSosOpen, toggleSOS } = useSOS();
+  const reducedMotion = usePrefersReducedMotion();
   const location = useLocation();
 
-  // Close menus on navigation
+  const previewDestinations = useMemo(() => destinationsCollection.slice(0, 6), []);
+
+  // Close open popovers on route change
   useEffect(() => {
     setMobileMenuOpen(false);
     setUserMenuOpen(false);
+    setLangMenuOpen(false);
+    setDestMenuOpen(false);
   }, [location.pathname, location.search]);
 
-  // Escape + outside click
+  // Escape & outside pointerdown dismissal
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         setMobileMenuOpen(false);
+        setLangMenuOpen(false);
+        setDestMenuOpen(false);
         setUserMenuOpen((open) => {
           if (open) userButtonRef.current?.focus();
           return false;
@@ -66,6 +88,9 @@ export default function Navbar() {
       if (langMenuRef.current && !langMenuRef.current.contains(e.target)) {
         setLangMenuOpen(false);
       }
+      if (destMenuRef.current && !destMenuRef.current.contains(e.target)) {
+        setDestMenuOpen(false);
+      }
     };
 
     window.addEventListener('keydown', handleKeyDown);
@@ -76,7 +101,7 @@ export default function Navbar() {
     };
   }, []);
 
-  // Lock page scroll while mobile drawer is open
+  // Lock body scroll while mobile menu is open
   useEffect(() => {
     if (!mobileMenuOpen) return undefined;
     const prev = document.body.style.overflow;
@@ -86,55 +111,112 @@ export default function Navbar() {
     };
   }, [mobileMenuOpen]);
 
+  // Very subtle 3D perspective tilt on fine pointers
+  const handleShellPointerMove = (e) => {
+    if (reducedMotion || destMenuOpen || userMenuOpen || langMenuOpen) return;
+    if (typeof window !== 'undefined' && !window.matchMedia('(pointer: fine)').matches) return;
+    const el = navShellRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+    const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    setTilt({
+      rx: Number((-ny * 1.15).toFixed(2)),
+      ry: Number((nx * 1.15).toFixed(2)),
+      hovered: true,
+    });
+  };
+
+  const handleShellPointerLeave = () => {
+    setTilt({ rx: 0, ry: 0, hovered: false });
+  };
+
+  const openDestMenu = () => {
+    if (destHoverTimerRef.current) clearTimeout(destHoverTimerRef.current);
+    setDestMenuOpen(true);
+  };
+
+  const scheduleCloseDestMenu = () => {
+    if (destHoverTimerRef.current) clearTimeout(destHoverTimerRef.current);
+    destHoverTimerRef.current = window.setTimeout(() => {
+      setDestMenuOpen(false);
+    }, 150);
+  };
+
   const isActive = (link) => {
-    if (link.path === '/') {
-      return location.pathname === '/';
-    }
+    if (link.path === '/') return location.pathname === '/';
     const onPath =
-      location.pathname === link.path ||
-      location.pathname.startsWith(`${link.path}/`);
+      location.pathname === link.path || location.pathname.startsWith(`${link.path}/`);
     if (!onPath) return false;
-    const moreSpecificMatch = navLinks.some(
+    const moreSpecific = NAV_LINKS.some(
       (other) =>
         other.path !== '/' &&
         other.path !== link.path &&
         other.path.startsWith(`${link.path}/`) &&
         (location.pathname === other.path || location.pathname.startsWith(`${other.path}/`))
     );
-    if (moreSpecificMatch) return false;
-    return true;
+    return !moreSpecific;
   };
 
-  const toPath = (link) => ({ pathname: link.path, search: link.search || '' });
   const initial = (user?.name || user?.email || 'U').charAt(0).toUpperCase();
   const avatarUrl = resolveMediaUrl(user?.profile_image || user?.avatar);
 
   const Avatar = ({ size = 'w-6 h-6' }) =>
     avatarUrl ? (
-      <img src={avatarUrl} alt="" className={`${size} rounded-[2px] object-cover shrink-0`} />
+      <img src={avatarUrl} alt="" className={`${size} rounded-full object-cover shrink-0`} />
     ) : (
-      <div className={`${size} rounded-[2px] bg-[#142219] border border-[#C4A77D]/45 text-[#C4A77D] font-mono text-[11px] flex items-center justify-center shrink-0`}>
+      <div
+        className={`${size} rounded-full bg-[#142219] border border-[#C7AD85]/50 text-[#C7AD85] font-mono text-[10.5px] flex items-center justify-center shrink-0`}
+      >
         {initial}
       </div>
     );
 
   return (
     <header
-      className={`fixed top-0 inset-x-0 z-50 w-full transition-all duration-500 ${
-        isScrolled
-          ? 'bg-[#05080D]/90 backdrop-blur-md border-b border-white/[0.16] shadow-[0_12px_36px_rgba(0,0,0,0.55)]'
-          : 'bg-gradient-to-b from-[#05080D]/75 via-[#05080D]/28 to-transparent border-b border-white/[0.08]'
+      className={`fixed top-0 inset-x-0 z-50 w-full transition-all duration-500 pointer-events-none ${
+        isScrolled ? 'px-3 sm:px-6 pt-2' : 'px-3 sm:px-6 pt-3 sm:pt-4'
       }`}
     >
-      <div className="max-w-7xl mx-auto px-5 sm:px-8">
+      <div
+        ref={navShellRef}
+        onPointerMove={handleShellPointerMove}
+        onPointerLeave={handleShellPointerLeave}
+        style={{
+          transform: reducedMotion
+            ? undefined
+            : `perspective(1200px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateZ(0)`,
+          transition: tilt.hovered
+            ? 'transform 120ms ease-out, max-width 450ms ease, background-color 400ms ease, border-color 350ms ease, box-shadow 350ms ease'
+            : 'transform 450ms cubic-bezier(0.22, 1, 0.36, 1), max-width 450ms ease, background-color 400ms ease, border-color 350ms ease, box-shadow 350ms ease',
+        }}
+        className={`pointer-events-auto relative mx-auto rounded-full backdrop-blur-[22px] border transition-all ${
+          isScrolled ? 'max-w-[1160px]' : 'max-w-[1260px]'
+        } ${
+          isScrolled
+            ? 'bg-[#05080D]/86 border-[#C7AD85]/32 shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_20px_48px_rgba(0,0,0,0.68)]'
+            : 'bg-[#060A10]/68 border-[#C7AD85]/22 hover:border-[#C7AD85]/42 shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_14px_38px_rgba(0,0,0,0.48)]'
+        }`}
+      >
+        {/* Subtle Top Champagne Rim Highlight */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#C7AD85]/45 to-transparent"
+        />
+
         <nav
           aria-label="Aveora Main Navigation"
-          className="h-16 sm:h-[68px] flex items-center justify-between"
+          className={`flex items-center justify-between gap-3 px-4 sm:px-6 transition-all duration-300 ${
+            isScrolled ? 'h-12 sm:h-[54px]' : 'h-14 sm:h-[60px]'
+          }`}
         >
-          {/* Brand Wordmark */}
-          <Link to="/" className={`flex items-center gap-2.5 group rounded-[2px] ${focusRing}`}>
+          {/* Left: Existing Aveora Emblem & Wordmark */}
+          <Link
+            to="/"
+            className={`flex items-center gap-2.5 group rounded-full py-1 pr-2 shrink-0 ${focusRing}`}
+          >
             <svg
-              className="w-5 h-5 text-[#C4A77D] transition-transform duration-500 group-hover:scale-105"
+              className="w-5 h-5 text-[#C7AD85] transition-transform duration-500 group-hover:scale-105"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -143,42 +225,153 @@ export default function Navbar() {
               strokeLinejoin="round"
               aria-hidden="true"
             >
-              <polygon points="12 2 19 21 12 17 5 21 12 2" fill="rgba(196, 167, 125, 0.12)" />
-              <circle cx="12" cy="11" r="1.4" fill="#91B39A" stroke="none" />
+              <polygon points="12 2 19 21 12 17 5 21 12 2" fill="rgba(199, 173, 133, 0.14)" />
+              <circle cx="12" cy="11" r="1.4" fill="#C7AD85" stroke="none" />
             </svg>
-            <span className="font-atelier font-normal text-[22px] text-[#F1F3ED] tracking-[-0.01em]">
-              Ave<span className="italic text-[#C4A77D]">ora</span>
+            <span className="font-atelier font-normal text-[21px] sm:text-[22px] text-white tracking-[-0.01em]">
+              Ave<span className="italic text-[#C7AD85]">ora</span>
             </span>
           </Link>
 
-          {/* Primary Navigation Links (revealed after sign in / sign up) */}
-          {isAuthenticated && user && (
-            <div className="hidden lg:flex items-center gap-5 xl:gap-7">
-              {navLinks.map((link) => {
-                const active = isActive(link);
-                const LinkIcon = link.icon;
-                return (
-                  <Link
-                    key={link.name}
-                    to={toPath(link)}
-                    data-active={active ? 'true' : 'false'}
-                    aria-current={active ? 'page' : undefined}
-                    className={`atelier-underline inline-flex items-center gap-1.5 font-atelier-sans text-[10.5px] uppercase tracking-[0.2em] transition-colors py-1.5 whitespace-nowrap ${focusRing} ${
-                      active
-                        ? 'text-[#F1F3ED] font-medium'
-                        : 'text-[#8E9B90] hover:text-[#F1F3ED]'
-                    }`}
-                  >
-                    {LinkIcon && <LinkIcon className="w-3 h-3 text-[#C4A77D] shrink-0" />}
-                    <span>{link.name}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          )}
+          {/* Center: Desktop & Tablet Navigation Links */}
+          <div className="hidden md:flex items-center justify-center gap-3 lg:gap-5 xl:gap-6 min-w-0">
+            {NAV_LINKS.map((link) => {
+              const active = isActive(link);
+              const LinkIcon = link.icon;
 
-          {/* Auth, Language & SOS Actions */}
-          <div className="hidden lg:flex items-center gap-3 shrink-0">
+              if (link.hasDropdown) {
+                return (
+                  <div
+                    key={link.name}
+                    ref={destMenuRef}
+                    className="relative"
+                    onMouseEnter={openDestMenu}
+                    onMouseLeave={scheduleCloseDestMenu}
+                  >
+                    <div className="flex items-center gap-0.5">
+                      <Link
+                        to={link.path}
+                        aria-current={active ? 'page' : undefined}
+                        className={`relative inline-flex items-center gap-1 py-1.5 font-sans text-[10.5px] lg:text-[11px] uppercase tracking-[0.16em] whitespace-nowrap transition-all duration-200 ${
+                          reducedMotion ? '' : 'hover:-translate-y-0.5'
+                        } ${focusRing} ${
+                          active ? 'text-white font-medium' : 'text-[#B8BEC7] hover:text-white'
+                        }`}
+                      >
+                        <span>{link.name}</span>
+                        {active && (
+                          <motion.span
+                            layoutId="navbarActiveUnderline"
+                            className="absolute inset-x-0 -bottom-0.5 h-[1.5px] bg-[#C7AD85] rounded-full"
+                            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                          />
+                        )}
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setDestMenuOpen((v) => !v)}
+                        aria-expanded={destMenuOpen}
+                        aria-controls="aveora-destinations-preview"
+                        aria-label="Toggle Destinations Preview"
+                        className={`p-1 text-[#B8BEC7] hover:text-[#C7AD85] transition-colors cursor-pointer rounded-full ${focusRing}`}
+                      >
+                        <ChevronDown
+                          className={`w-3 h-3 transition-transform duration-200 ${
+                            destMenuOpen ? 'rotate-180 text-[#C7AD85]' : ''
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {/* Animated Destinations Preview Dropdown with Real Photography */}
+                    <AnimatePresence>
+                      {destMenuOpen && (
+                        <motion.div
+                          id="aveora-destinations-preview"
+                          initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: 10, scale: 0.98 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
+                          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                          className="absolute left-1/2 -translate-x-1/2 top-full mt-4 w-[540px] max-w-[90vw] rounded-2xl bg-[#070C12]/92 backdrop-blur-[24px] border border-[#C7AD85]/28 p-4 shadow-[0_28px_70px_rgba(0,0,0,0.8)] z-50"
+                        >
+                          <div className="flex items-center justify-between pb-3 mb-3 border-b border-white/[0.1]">
+                            <span className="text-[10px] font-sans uppercase tracking-[0.24em] text-[#C7AD85]">
+                              Curated Indian Sanctuaries
+                            </span>
+                            <Link
+                              to="/destinations"
+                              onClick={() => setDestMenuOpen(false)}
+                              className="inline-flex items-center gap-1.5 text-[10px] font-sans uppercase tracking-[0.2em] text-[#B8BEC7] hover:text-white transition-colors"
+                            >
+                              <span>View All {destinationsCollection.length}</span>
+                              <ArrowRight className="w-3 h-3 text-[#C7AD85]" />
+                            </Link>
+                          </div>
+
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                            {previewDestinations.map((dest) => (
+                              <Link
+                                key={dest.id}
+                                to={dest.slug}
+                                onClick={() => setDestMenuOpen(false)}
+                                className="group/item relative h-28 rounded-xl overflow-hidden bg-[#0B111A] border border-white/[0.12] hover:border-[#C7AD85]/60 transition-colors"
+                              >
+                                <img
+                                  src={dest.image}
+                                  alt={dest.name}
+                                  loading="lazy"
+                                  className={`absolute inset-0 w-full h-full object-cover ${
+                                    reducedMotion
+                                      ? ''
+                                      : 'transition-transform duration-700 group-hover/item:scale-105'
+                                  }`}
+                                />
+                                <div className="absolute inset-0 bg-gradient-to-t from-[#05080D] via-[#05080D]/40 to-transparent" />
+                                <div className="relative z-10 h-full p-2.5 flex flex-col justify-end">
+                                  <span className="text-[9px] font-sans uppercase tracking-[0.18em] text-[#C7AD85] truncate">
+                                    {dest.region}
+                                  </span>
+                                  <span className="font-atelier text-base text-white leading-tight truncate">
+                                    {dest.name}
+                                  </span>
+                                </div>
+                              </Link>
+                            ))}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                );
+              }
+
+              return (
+                <Link
+                  key={link.name}
+                  to={link.path}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative inline-flex items-center gap-1.5 py-1.5 font-sans text-[10.5px] lg:text-[11px] uppercase tracking-[0.16em] whitespace-nowrap transition-all duration-200 ${
+                    reducedMotion ? '' : 'hover:-translate-y-0.5'
+                  } ${focusRing} ${
+                    active ? 'text-white font-medium' : 'text-[#B8BEC7] hover:text-white'
+                  }`}
+                >
+                  {LinkIcon && <LinkIcon className="w-3 h-3 text-[#C7AD85] shrink-0" />}
+                  <span>{link.name}</span>
+                  {active && (
+                    <motion.span
+                      layoutId="navbarActiveUnderline"
+                      className="absolute inset-x-0 -bottom-0.5 h-[1.5px] bg-[#C7AD85] rounded-full"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    />
+                  )}
+                </Link>
+              );
+            })}
+          </div>
+
+          {/* Right: Language Selector, Profile / Auth & SOS Button */}
+          <div className="hidden md:flex items-center gap-2 lg:gap-2.5 shrink-0">
             {/* Compact Language Selector */}
             <div className="relative" ref={langMenuRef}>
               <button
@@ -186,13 +379,15 @@ export default function Navbar() {
                 onClick={() => setLangMenuOpen((v) => !v)}
                 aria-expanded={langMenuOpen}
                 aria-label="Select Language"
-                className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-[2px] border border-white/[0.16] bg-[#0B111A]/60 hover:border-[#C7AD85]/60 text-[10px] font-sans uppercase tracking-[0.2em] text-[#B8BEC7] hover:text-white transition-colors cursor-pointer ${focusRing}`}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-white/[0.14] bg-white/[0.04] hover:border-[#C7AD85]/55 text-[10px] font-sans uppercase tracking-[0.16em] text-[#B8BEC7] hover:text-white transition-colors cursor-pointer ${focusRing}`}
               >
                 <span>{language}</span>
-                <ChevronDown className={`w-3 h-3 transition-transform ${langMenuOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown
+                  className={`w-3 h-3 transition-transform ${langMenuOpen ? 'rotate-180' : ''}`}
+                />
               </button>
               {langMenuOpen && (
-                <div className="absolute right-0 mt-2 w-28 rounded-[2px] bg-[#0B111A]/96 backdrop-blur-md border border-white/[0.18] py-1 shadow-2xl z-50">
+                <div className="absolute right-0 mt-2.5 w-28 rounded-xl bg-[#070C12]/95 backdrop-blur-xl border border-[#C7AD85]/25 py-1 shadow-2xl z-50">
                   {LANGUAGES.map((lang) => (
                     <button
                       key={lang.code}
@@ -221,16 +416,16 @@ export default function Navbar() {
                   ref={userButtonRef}
                   type="button"
                   onClick={() => setUserMenuOpen((v) => !v)}
-                  className={`flex items-center gap-2.5 px-3 py-1.5 rounded-[2px] bg-[#111A14]/90 hover:bg-[#17221A] border border-[#C4A77D]/25 transition-colors text-[11px] font-atelier-sans tracking-[0.06em] cursor-pointer ${focusRing}`}
+                  className={`flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-[#C7AD85]/30 transition-colors text-[11px] font-sans cursor-pointer ${focusRing}`}
                   aria-expanded={userMenuOpen}
                   aria-haspopup="menu"
                 >
                   <Avatar />
-                  <span className="text-[#F1F3ED] max-w-[140px] truncate text-left">
+                  <span className="text-white max-w-[100px] lg:max-w-[130px] truncate hidden lg:inline">
                     {user.name || user.email}
                   </span>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 text-[#8E9B90] shrink-0 transition-transform ${
+                    className={`w-3.5 h-3.5 text-[#B8BEC7] shrink-0 transition-transform ${
                       userMenuOpen ? 'rotate-180' : ''
                     }`}
                   />
@@ -239,26 +434,31 @@ export default function Navbar() {
                 {userMenuOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 mt-2 w-64 rounded-[2px] bg-[#0E1511]/95 backdrop-blur-md border border-[#C4A77D]/25 p-2 shadow-2xl z-50"
+                    className="absolute right-0 mt-3 w-64 rounded-2xl bg-[#070C12]/95 backdrop-blur-xl border border-[#C7AD85]/28 p-2 shadow-2xl z-50"
                   >
-                    <div className="px-3 py-2.5 border-b border-[#C4A77D]/16 mb-1">
-                      <p className="font-atelier text-base text-[#F1F3ED] truncate">{user.name || 'Patron'}</p>
-                      <p className="text-[11px] text-[#8E9B90] truncate font-mono mt-0.5">{user.email}</p>
+                    <div className="px-3 py-2.5 border-b border-[#C7AD85]/18 mb-1">
+                      <p className="font-atelier text-base text-white truncate">
+                        {user.name || 'Patron'}
+                      </p>
+                      <p className="text-[11px] text-[#858D99] truncate font-mono mt-0.5">
+                        {user.email}
+                      </p>
                       {user.role && (
-                        <span className="inline-block mt-1.5 text-[9.5px] uppercase tracking-[0.2em] text-[#C4A77D] font-mono">
+                        <span className="inline-block mt-1.5 text-[9.5px] uppercase tracking-[0.2em] text-[#C7AD85] font-mono">
                           {user.role}
                         </span>
                       )}
                     </div>
+
                     {isAdmin && (
                       <Link
                         role="menuitem"
                         to="/admin"
                         onClick={() => setUserMenuOpen(false)}
-                        className={`flex items-center justify-between gap-2.5 px-3 py-2 rounded-[2px] text-xs text-[#C4A77D] bg-[#142219]/60 hover:bg-[#142219] border border-[#C4A77D]/25 transition-colors mb-1.5 ${focusRing}`}
+                        className={`flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs text-[#C7AD85] bg-[#101A14]/80 hover:bg-[#142219] border border-[#C7AD85]/25 transition-colors mb-1.5 ${focusRing}`}
                       >
                         <span className="flex items-center gap-2.5">
-                          <ShieldCheck className="w-3.5 h-3.5 text-[#C4A77D]" />
+                          <ShieldCheck className="w-3.5 h-3.5 text-[#C7AD85]" />
                           <span>Admin Console</span>
                         </span>
                         <span className="text-[9px] font-mono uppercase tracking-[0.18em] text-[#91B39A]">
@@ -266,33 +466,37 @@ export default function Navbar() {
                         </span>
                       </Link>
                     )}
+
                     <Link
                       role="menuitem"
                       to="/dashboard"
                       onClick={() => setUserMenuOpen(false)}
-                      className={`flex items-center gap-2.5 px-3 py-2 rounded-[2px] text-xs text-[#F1F3ED] hover:bg-[#142219] transition-colors ${focusRing}`}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-white hover:bg-white/[0.06] transition-colors ${focusRing}`}
                     >
-                      <AtelierEmblem className="w-3.5 h-3.5 text-[#C4A77D]" />
+                      <AtelierEmblem className="w-3.5 h-3.5 text-[#C7AD85]" />
                       <span>Traveler Dashboard</span>
                     </Link>
+
                     <Link
                       role="menuitem"
                       to="/dashboard/profile"
                       onClick={() => setUserMenuOpen(false)}
-                      className={`flex items-center gap-2.5 px-3 py-2 rounded-[2px] text-xs text-[#D4DDD6] hover:text-[#F1F3ED] hover:bg-[#142219] transition-colors ${focusRing}`}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#B8BEC7] hover:text-white hover:bg-white/[0.06] transition-colors ${focusRing}`}
                     >
-                      <UserIcon className="w-3.5 h-3.5 text-[#C4A77D]" />
+                      <UserIcon className="w-3.5 h-3.5 text-[#C7AD85]" />
                       <span>Account Profile</span>
                     </Link>
+
                     <Link
                       role="menuitem"
                       to="/plan"
                       onClick={() => setUserMenuOpen(false)}
-                      className={`flex items-center gap-2.5 px-3 py-2 rounded-[2px] text-xs text-[#D4DDD6] hover:text-[#F1F3ED] hover:bg-[#142219] transition-colors ${focusRing}`}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#B8BEC7] hover:text-white hover:bg-white/[0.06] transition-colors ${focusRing}`}
                     >
-                      <Compass className="w-3.5 h-3.5 text-[#91B39A]" />
+                      <Compass className="w-3.5 h-3.5 text-[#C7AD85]" />
                       <span>My Itineraries</span>
                     </Link>
+
                     <button
                       role="menuitem"
                       type="button"
@@ -300,7 +504,7 @@ export default function Navbar() {
                         setUserMenuOpen(false);
                         logout();
                       }}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-[2px] text-xs text-[#C98B8B] hover:bg-[#1B1212] transition-colors mt-1 cursor-pointer ${focusRing}`}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#FCA5A5] hover:bg-[#1E0E12] transition-colors mt-1 cursor-pointer ${focusRing}`}
                     >
                       <LogOut className="w-3.5 h-3.5" />
                       <span>Sign Out</span>
@@ -309,167 +513,218 @@ export default function Navbar() {
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-5">
+              <div className="flex items-center gap-2">
                 <Link
                   to="/login"
-                  className={`atelier-underline py-1.5 font-atelier-sans text-[10.5px] uppercase tracking-[0.2em] text-[#D4DDD6] hover:text-[#F1F3ED] transition-colors whitespace-nowrap ${focusRing}`}
+                  className={`px-3 py-1.5 rounded-full font-sans text-[10.5px] uppercase tracking-[0.18em] text-[#B8BEC7] hover:text-white transition-colors whitespace-nowrap ${focusRing}`}
                 >
                   Sign In
                 </Link>
                 <Link
                   to="/register"
-                  className={`px-4 py-2 rounded-[2px] bg-[#111A14] hover:bg-[#17221A] border border-[#C4A77D] text-[#F1F3ED] font-atelier-sans text-[10.5px] font-medium uppercase tracking-[0.2em] transition-colors whitespace-nowrap ${focusRing}`}
+                  className={`px-4 py-1.5 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] font-sans text-[10.5px] font-semibold uppercase tracking-[0.18em] transition-colors whitespace-nowrap ${focusRing}`}
                 >
-                  Create Account
+                  Join
                 </Link>
               </div>
             )}
 
+            {/* Rightmost Emergency SOS Pill Trigger */}
             <button
               type="button"
               onClick={(e) => toggleSOS(e.currentTarget)}
               aria-expanded={isSosOpen}
               aria-controls="aveora-sos-popover"
               aria-label="Open Emergency SOS Dispatch"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] border border-[#EF4444]/65 bg-[#DC2626]/20 hover:bg-[#DC2626]/35 text-[10px] font-atelier-sans uppercase tracking-[0.2em] text-[#FFFFFF] transition-colors whitespace-nowrap cursor-pointer ${focusRing}`}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#EF4444]/65 bg-[#DC2626]/20 hover:bg-[#DC2626]/35 text-[10px] font-sans font-semibold uppercase tracking-[0.18em] text-white transition-colors whitespace-nowrap cursor-pointer ${focusRing}`}
             >
               <ShieldAlert className="w-3.5 h-3.5 text-[#EF4444] shrink-0" />
               <span>SOS</span>
             </button>
           </div>
 
-          {/* Mobile trigger & SOS */}
-          <div className="flex lg:hidden items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((v) => !v)}
-              className={`p-2 rounded-[2px] bg-[#111A14]/90 border border-[#C4A77D]/30 text-[#F1F3ED] ${focusRing}`}
-              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              aria-expanded={mobileMenuOpen}
-              aria-controls="mobile-nav-drawer"
-            >
-              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-            </button>
+          {/* Mobile: Animated Hamburger & SOS Shortcut */}
+          <div className="flex md:hidden items-center gap-2">
             <button
               type="button"
               onClick={(e) => toggleSOS(e.currentTarget)}
               aria-expanded={isSosOpen}
               aria-controls="aveora-sos-popover"
               aria-label="Open Emergency SOS Dispatch"
-              className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-[2px] border border-[#EF4444]/65 bg-[#DC2626]/20 text-[10px] font-atelier-sans uppercase tracking-[0.18em] text-[#FFFFFF] cursor-pointer ${focusRing}`}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-[#EF4444]/65 bg-[#DC2626]/25 text-[10px] font-sans font-semibold uppercase tracking-[0.16em] text-white cursor-pointer ${focusRing}`}
             >
               <ShieldAlert className="w-3.5 h-3.5 text-[#EF4444]" />
               <span>SOS</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className={`w-9 h-9 rounded-full bg-white/[0.06] border border-[#C7AD85]/30 flex flex-col items-center justify-center gap-1 text-white cursor-pointer ${focusRing}`}
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-nav-drawer"
+            >
+              <span
+                className={`block w-4 h-[1.5px] bg-white transition-transform duration-300 ${
+                  mobileMenuOpen ? 'translate-y-[5.5px] rotate-45' : ''
+                }`}
+              />
+              <span
+                className={`block w-4 h-[1.5px] bg-[#C7AD85] transition-opacity duration-200 ${
+                  mobileMenuOpen ? 'opacity-0' : ''
+                }`}
+              />
+              <span
+                className={`block w-4 h-[1.5px] bg-white transition-transform duration-300 ${
+                  mobileMenuOpen ? '-translate-y-[5.5px] -rotate-45' : ''
+                }`}
+              />
             </button>
           </div>
         </nav>
       </div>
 
-      {/* Mobile drawer + backdrop */}
-      {mobileMenuOpen && (
-        <>
-          <button
-            type="button"
-            aria-label="Close navigation menu"
-            tabIndex={-1}
-            onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 z-40 bg-black/65 lg:hidden cursor-default"
-          />
-          <div
-            id="mobile-nav-drawer"
-            className="fixed inset-x-4 top-20 z-50 max-h-[calc(100vh-6rem)] overflow-y-auto bg-[#0E1511] border border-[#C4A77D]/30 rounded-[2px] p-5 shadow-2xl lg:hidden"
-          >
-            <div className="flex flex-col gap-1">
-              {isAuthenticated && user && (
-                <>
-                  <Link
-                    to="/dashboard"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="p-3 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/20 mb-2 flex items-center justify-between"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-atelier text-base text-[#F1F3ED] truncate">{user.name || 'Account'}</p>
-                      <p className="text-xs text-[#8E9B90] font-mono truncate">{user.email}</p>
-                    </div>
-                    <ArrowUpRight className="w-4 h-4 text-[#C4A77D] shrink-0" />
-                  </Link>
-                  {isAdmin && (
+      {/* Mobile Glass Drawer */}
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <>
+            <motion.button
+              type="button"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              aria-label="Close navigation menu"
+              tabIndex={-1}
+              onClick={() => setMobileMenuOpen(false)}
+              className="pointer-events-auto fixed inset-0 z-40 bg-black/65 md:hidden cursor-default"
+            />
+            <motion.div
+              id="mobile-nav-drawer"
+              initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.98 }}
+              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              className="pointer-events-auto fixed inset-x-3 top-20 z-50 max-h-[calc(100vh-6rem)] overflow-y-auto bg-[#070C12]/95 backdrop-blur-[24px] border border-[#C7AD85]/28 rounded-2xl p-5 shadow-2xl md:hidden"
+            >
+              <div className="flex flex-col gap-1">
+                {isAuthenticated && user && (
+                  <>
                     <Link
-                      to="/admin"
+                      to="/dashboard"
                       onClick={() => setMobileMenuOpen(false)}
-                      className="flex items-center justify-between p-3 rounded-[2px] bg-[#142219]/75 border border-[#C4A77D]/30 text-[11px] uppercase tracking-[0.2em] text-[#C4A77D] mb-2"
+                      className="p-3 rounded-xl bg-white/[0.04] border border-[#C7AD85]/20 mb-2 flex items-center justify-between"
                     >
-                      <span className="inline-flex items-center gap-2">
-                        <ShieldCheck className="w-3.5 h-3.5 text-[#C4A77D] shrink-0" />
-                        <span>Admin Console</span>
-                      </span>
-                      <ArrowUpRight className="w-4 h-4 text-[#C4A77D]" />
+                      <div className="min-w-0">
+                        <p className="font-atelier text-base text-white truncate">
+                          {user.name || 'Account'}
+                        </p>
+                        <p className="text-xs text-[#858D99] font-mono truncate">{user.email}</p>
+                      </div>
+                      <ArrowUpRight className="w-4 h-4 text-[#C7AD85] shrink-0" />
                     </Link>
-                  )}
-                </>
-              )}
 
-              {isAuthenticated && user && (
-                <>
-                  {navLinks.map((link) => {
-                    const active = isActive(link);
-                    const LinkIcon = link.icon;
-                    return (
+                    {isAdmin && (
                       <Link
-                        key={link.name}
-                        to={toPath(link)}
+                        to="/admin"
                         onClick={() => setMobileMenuOpen(false)}
-                        aria-current={active ? 'page' : undefined}
-                        className={`flex items-center justify-between p-3 rounded-[2px] text-[11px] uppercase tracking-[0.2em] transition-colors ${
-                          active ? 'text-[#F1F3ED] bg-[#142219]' : 'text-[#8E9B90] hover:text-[#F1F3ED]'
-                        }`}
+                        className="flex items-center justify-between p-3 rounded-xl bg-[#101A14]/80 border border-[#C7AD85]/30 text-[11px] uppercase tracking-[0.2em] text-[#C7AD85] mb-2"
                       >
                         <span className="inline-flex items-center gap-2">
-                          {LinkIcon && <LinkIcon className="w-3.5 h-3.5 text-[#C4A77D] shrink-0" />}
-                          <span>{link.name}</span>
+                          <ShieldCheck className="w-3.5 h-3.5 text-[#C7AD85] shrink-0" />
+                          <span>Admin Console</span>
                         </span>
-                        <ArrowUpRight className={`w-4 h-4 ${active ? 'text-[#C4A77D]' : 'text-[#8E9B90]'}`} />
+                        <ArrowUpRight className="w-4 h-4 text-[#C7AD85]" />
                       </Link>
-                    );
-                  })}
+                    )}
+                  </>
+                )}
 
-                  <div className="h-px bg-[#C4A77D]/16 my-3" />
-                </>
-              )}
+                {NAV_LINKS.map((link) => {
+                  const active = isActive(link);
+                  const LinkIcon = link.icon;
+                  return (
+                    <Link
+                      key={link.name}
+                      to={link.path}
+                      onClick={() => setMobileMenuOpen(false)}
+                      aria-current={active ? 'page' : undefined}
+                      className={`flex items-center justify-between p-3 rounded-xl text-[11px] uppercase tracking-[0.2em] transition-colors ${
+                        active
+                          ? 'text-white bg-white/[0.08] border border-[#C7AD85]/30'
+                          : 'text-[#B8BEC7] hover:text-white'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        {LinkIcon && <LinkIcon className="w-3.5 h-3.5 text-[#C7AD85] shrink-0" />}
+                        <span>{link.name}</span>
+                      </span>
+                      <ArrowUpRight
+                        className={`w-4 h-4 ${active ? 'text-[#C7AD85]' : 'text-[#858D99]'}`}
+                      />
+                    </Link>
+                  );
+                })}
 
-              {isAuthenticated ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    logout();
-                  }}
-                  className="w-full text-center py-2.5 rounded-[2px] text-[11px] uppercase tracking-[0.2em] text-[#C98B8B] border border-[#9E5A5A]/40"
-                >
-                  Sign Out
-                </button>
-              ) : (
-                <div className="flex flex-col gap-2.5">
-                  <Link
-                    to="/login"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="text-center py-2.5 rounded-[2px] border border-[#C4A77D]/25 text-[#D4DDD6] text-[11px] uppercase tracking-[0.2em]"
-                  >
-                    Sign In
-                  </Link>
-                  <Link
-                    to="/login?mode=register"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="text-center py-2.5 rounded-[2px] bg-[#111A14] border border-[#C4A77D] text-[#F1F3ED] text-[11px] uppercase tracking-[0.2em]"
-                  >
-                    Create Account
-                  </Link>
+                {/* Mobile Language Switcher */}
+                <div className="flex items-center justify-between px-3 py-2.5 mt-2 border-t border-white/[0.1]">
+                  <span className="text-[10px] uppercase tracking-[0.2em] text-[#858D99]">
+                    Language
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {LANGUAGES.map((lang) => (
+                      <button
+                        key={lang.code}
+                        type="button"
+                        onClick={() => setLanguage(lang.code)}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-mono border cursor-pointer ${
+                          language === lang.code
+                            ? 'bg-[#C7AD85] text-[#05080D] border-[#C7AD85] font-semibold'
+                            : 'text-[#B8BEC7] border-white/[0.15]'
+                        }`}
+                      >
+                        {lang.code}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              )}
-            </div>
-          </div>
-        </>
-      )}
+
+                <div className="h-px bg-white/[0.1] my-2" />
+
+                {isAuthenticated ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      logout();
+                    }}
+                    className="w-full text-center py-2.5 rounded-full text-[11px] uppercase tracking-[0.2em] text-[#FCA5A5] border border-[#EF4444]/40 cursor-pointer"
+                  >
+                    Sign Out
+                  </button>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2.5 pt-1">
+                    <Link
+                      to="/login"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="text-center py-2.5 rounded-full border border-white/[0.2] text-white text-[11px] uppercase tracking-[0.18em]"
+                    >
+                      Sign In
+                    </Link>
+                    <Link
+                      to="/register"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="text-center py-2.5 rounded-full bg-[#C7AD85] text-[#05080D] font-semibold text-[11px] uppercase tracking-[0.18em]"
+                    >
+                      Create Account
+                    </Link>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
     </header>
   );
 }
