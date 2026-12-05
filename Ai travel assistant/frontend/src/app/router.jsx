@@ -1,41 +1,56 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import App from './App';
 import HomePage from '../pages/HomePage';
-import DestinationsPage from '../pages/DestinationsPage';
-import DestinationDetailPage from '../pages/DestinationDetailPage';
-import RouteExplorerPage from '../pages/RouteExplorerPage';
-import JourneyPlannerPage from '../pages/JourneyPlannerPage';
-import LoginPage from '../pages/LoginPage';
-import ProfilePage from '../pages/ProfilePage';
-import SosPage from '../pages/SosPage';
-import AboutPage from '../pages/AboutPage';
-import PlaceholderPage from '../pages/PlaceholderPage';
-
-import AuthLayout from './layouts/AuthLayout';
-import AuthCheckpointPreview from '../components/auth/AuthCheckpointPreview';
 import RequireAuth from '../components/auth/RequireAuth';
 import RequireAdmin from '../components/auth/RequireAdmin';
-import AdminLayout from './layouts/AdminLayout';
-import AdminOverviewPage from '../pages/admin/AdminOverviewPage';
-import AdminPhasePreview from '../components/admin/AdminPhasePreview';
-import DashboardLayout from './layouts/DashboardLayout';
-import { CheckpointModulePreview } from '../components/dashboard/DashboardPrimitives';
 
-import AIStudioLayout from './layouts/AIStudioLayout';
-import AIStudioOverviewPage from '../pages/ai-studio/AIStudioOverviewPage';
-import AssistantPage from '../pages/ai-studio/AssistantPage';
-import TripPlannerPage from '../pages/ai-studio/TripPlannerPage';
-import RouteIntelligencePage from '../pages/ai-studio/RouteIntelligencePage';
-import PredictionsPage from '../pages/ai-studio/PredictionsPage';
-import KnowledgeExplorerPage from '../pages/ai-studio/KnowledgeExplorerPage';
-import AgentsPage from '../pages/ai-studio/AgentsPage';
-import VoiceStudioPage from '../pages/ai-studio/VoiceStudioPage';
-import KnowledgeGraphPage from '../pages/ai-studio/KnowledgeGraphPage';
-import AutomationPage from '../pages/ai-studio/AutomationPage';
-import HistoryPage from '../pages/ai-studio/HistoryPage';
-import SavedResultsPage from '../pages/ai-studio/SavedResultsPage';
-import PreferencesPage from '../pages/ai-studio/PreferencesPage';
+const RouteExplorerPage = lazy(() => import('../pages/RouteExplorerPage'));
+const DestinationsPage = lazy(() => import('../pages/DestinationsPage'));
+const DestinationDetailPage = lazy(() => import('../pages/DestinationDetailPage'));
+const JourneyPlannerPage = lazy(() => import('../pages/JourneyPlannerPage'));
+const LoginPage = lazy(() => import('../pages/LoginPage'));
+const ProfilePage = lazy(() => import('../pages/ProfilePage'));
+const SosPage = lazy(() => import('../pages/SosPage'));
+const AboutPage = lazy(() => import('../pages/AboutPage'));
+const PlaceholderPage = lazy(() => import('../pages/PlaceholderPage'));
+
+const AuthLayout = lazy(() => import('./layouts/AuthLayout'));
+const AuthCheckpointPreview = lazy(() => import('../components/auth/AuthCheckpointPreview'));
+const AdminLayout = lazy(() => import('./layouts/AdminLayout'));
+const AdminOverviewPage = lazy(() => import('../pages/admin/AdminOverviewPage'));
+const AdminPhasePreview = lazy(() => import('../components/admin/AdminPhasePreview'));
+const DashboardLayout = lazy(() => import('./layouts/DashboardLayout'));
+const CheckpointModulePreview = lazy(() =>
+  import('../components/dashboard/DashboardPrimitives').then((m) => ({
+    default: m.CheckpointModulePreview,
+  }))
+);
+
+const AIStudioLayout = lazy(() => import('./layouts/AIStudioLayout'));
+const AIStudioOverviewPage = lazy(() => import('../pages/ai-studio/AIStudioOverviewPage'));
+const AssistantPage = lazy(() => import('../pages/ai-studio/AssistantPage'));
+const TripPlannerPage = lazy(() => import('../pages/ai-studio/TripPlannerPage'));
+const RouteIntelligencePage = lazy(() => import('../pages/ai-studio/RouteIntelligencePage'));
+const PredictionsPage = lazy(() => import('../pages/ai-studio/PredictionsPage'));
+const KnowledgeExplorerPage = lazy(() => import('../pages/ai-studio/KnowledgeExplorerPage'));
+const AgentsPage = lazy(() => import('../pages/ai-studio/AgentsPage'));
+const VoiceStudioPage = lazy(() => import('../pages/ai-studio/VoiceStudioPage'));
+const KnowledgeGraphPage = lazy(() => import('../pages/ai-studio/KnowledgeGraphPage'));
+const AutomationPage = lazy(() => import('../pages/ai-studio/AutomationPage'));
+const HistoryPage = lazy(() => import('../pages/ai-studio/HistoryPage'));
+const SavedResultsPage = lazy(() => import('../pages/ai-studio/SavedResultsPage'));
+const PreferencesPage = lazy(() => import('../pages/ai-studio/PreferencesPage'));
+
+function RouteSuspenseFallback() {
+  return (
+    <div className="min-h-[60vh] flex items-center justify-center bg-[#05080D]">
+      <div className="w-6 h-6 rounded-full border border-[#C7AD85]/25 border-t-[#C7AD85] animate-spin" />
+    </div>
+  );
+}
+
+const withSuspense = (node) => <Suspense fallback={<RouteSuspenseFallback />}>{node}</Suspense>;
 
 export const router = createBrowserRouter([
   {
@@ -48,24 +63,24 @@ export const router = createBrowserRouter([
       },
       {
         path: 'explore',
-        element: <RouteExplorerPage />,
+        element: withSuspense(<RouteExplorerPage />),
       },
       {
         path: 'destinations',
-        element: <DestinationsPage />,
+        element: withSuspense(<DestinationsPage />),
       },
       {
         path: 'destinations/:id',
-        element: <DestinationDetailPage />,
+        element: withSuspense(<DestinationDetailPage />),
       },
       {
         path: 'plan',
-        element: <JourneyPlannerPage />,
+        element: withSuspense(<JourneyPlannerPage />),
       },
 
       // ─── Authentication Suite (7 Core Routes inside <AuthLayout />) ───
       {
-        element: <AuthLayout />,
+        element: withSuspense(<AuthLayout />),
         children: [
           {
             path: 'login',
@@ -147,7 +162,7 @@ export const router = createBrowserRouter([
         path: 'dashboard',
         element: (
           <RequireAuth>
-            <DashboardLayout />
+            {withSuspense(<DashboardLayout />)}
           </RequireAuth>
         ),
         children: [
@@ -465,7 +480,7 @@ export const router = createBrowserRouter([
       // ─── AI Studio Workspace (/ai-studio/*) ───
       {
         path: 'ai-studio',
-        element: <AIStudioLayout />,
+        element: withSuspense(<AIStudioLayout />),
         children: [
           { index: true, element: <AIStudioOverviewPage /> },
           { path: 'assistant', element: <AssistantPage /> },
@@ -484,13 +499,13 @@ export const router = createBrowserRouter([
       },
       {
         path: 'profile',
-        element: <ProfilePage />,
+        element: withSuspense(<ProfilePage />),
       },
       {
         path: 'admin',
         element: (
           <RequireAdmin>
-            <AdminLayout />
+            {withSuspense(<AdminLayout />)}
           </RequireAdmin>
         ),
         children: [
@@ -635,11 +650,11 @@ export const router = createBrowserRouter([
       },
       {
         path: 'sos',
-        element: <SosPage />,
+        element: withSuspense(<SosPage />),
       },
       {
         path: 'about',
-        element: <AboutPage />,
+        element: withSuspense(<AboutPage />),
       },
       {
         path: 'ai-assistant',
@@ -647,7 +662,7 @@ export const router = createBrowserRouter([
       },
       {
         path: '*',
-        element: (
+        element: withSuspense(
           <PlaceholderPage
             title="Page Not Found"
             description="The requested destination does not exist or has moved."

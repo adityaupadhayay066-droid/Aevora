@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import BackgroundImage from '../components/home/BackgroundImage';
@@ -7,9 +7,39 @@ import EditorialDestinationsSection from '../components/home/EditorialDestinatio
 import AIConciergePreview from '../components/home/AIConciergePreview';
 import SignatureExperiencesSection from '../components/home/SignatureExperiencesSection';
 import JourneySearch from '../components/home/JourneySearch';
-import Globe3DSection from '../components/3d/Globe3DSection';
 import TravelStoriesSection from '../components/home/TravelStoriesSection';
 import Container from '../components/ui/Container';
+import { useInViewport } from '../hooks/useInViewport';
+
+const Globe3DSection = lazy(() => import('../components/3d/Globe3DSection'));
+
+function DeferredGlobeSection() {
+  const hostRef = useRef(null);
+  const inView = useInViewport(hostRef, '500px');
+  const [activated, setActivated] = useState(false);
+
+  useEffect(() => {
+    if (inView && !activated) {
+      setActivated(true);
+    }
+  }, [inView, activated]);
+
+  return (
+    <div ref={hostRef} className="min-h-[680px] bg-[#0E1611]">
+      {activated && (
+        <Suspense
+          fallback={
+            <div className="min-h-[680px] flex items-center justify-center bg-[#0E1611] text-xs font-mono uppercase tracking-[0.22em] text-[#C7AD85]">
+              Initializing Spatial Transit Grid...
+            </div>
+          }
+        >
+          <Globe3DSection />
+        </Suspense>
+      )}
+    </div>
+  );
+}
 
 export default function HomePage() {
   const [searchParams] = useSearchParams();
@@ -128,15 +158,8 @@ export default function HomePage() {
           </Container>
         </section>
 
-        {/* 6. Interactive 3D Planetary Transit Grid (India-Oriented Delhi -> Mumbai Corridor) */}
-        <motion.div
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, amount: 0.1 }}
-          variants={sectionVariants}
-        >
-          <Globe3DSection />
-        </motion.div>
+        {/* 6. Interactive 3D Planetary Transit Grid (Lazy-loaded near viewport) */}
+        <DeferredGlobeSection />
 
         {/* 7. Travel Stories ("Stories From Around the World.") */}
         <TravelStoriesSection />

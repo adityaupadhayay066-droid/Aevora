@@ -142,6 +142,7 @@ export default function BackgroundImage({
             src={imageSrc}
             alt={alt}
             loading="eager"
+            fetchPriority="high"
             decoding="async"
             data-paused={motionDisabled ? 'true' : 'false'}
             className="bg-ambient-drift w-full h-full object-cover opacity-100"

@@ -23,6 +23,7 @@ export default defineConfig({
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
           'vendor-three': ['three', '@react-three/fiber', '@react-three/drei'],
           'vendor-motion': ['framer-motion', 'gsap', 'lenis'],
+          'vendor-charts': ['recharts'],
           'vendor-icons': ['lucide-react'],
         },
       },
