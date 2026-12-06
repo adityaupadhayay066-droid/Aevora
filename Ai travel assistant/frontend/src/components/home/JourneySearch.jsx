@@ -20,6 +20,23 @@ import StationAutocompleteInput from '../search/StationAutocompleteInput';
 
 const BUDGET_TIERS = ['Budget', 'Economy', 'Premium', 'Luxury'];
 
+const TRAIN_QUOTAS = [
+  { value: 'GENERAL', label: 'GENERAL' },
+  { value: 'LADIES', label: 'LADIES' },
+  { value: 'LOWER_BERTH_SR_CITIZEN', label: 'LOWER BERTH / SR. CITIZEN' },
+  { value: 'TATKAL', label: 'TATKAL' },
+  { value: 'PREMIUM_TATKAL', label: 'PREMIUM TATKAL' },
+  { value: 'DIVYAANG', label: 'DIVYAANG' },
+];
+
+const TRAIN_CONCESSIONS = [
+  { value: 'None', label: 'None' },
+  { value: 'Senior Citizen', label: 'Senior Citizen' },
+  { value: 'Student', label: 'Student' },
+  { value: 'Person With Disability', label: 'Person With Disability' },
+  { value: 'Railway Pass', label: 'Railway Pass' },
+];
+
 const TRANSPORT_CONFIG = {
   Train: {
     id: 'Train',
@@ -30,8 +47,16 @@ const TRANSPORT_CONFIG = {
     destLabel: 'Arrival Station',
     sourcePlaceholder: 'e.g. New Delhi (NDLS)',
     destPlaceholder: 'e.g. Shimla (SML) or Mumbai (CSMT)',
-    classLabel: 'Coach Class',
-    classOptions: ['All Classes', '1A First AC', '2A Tier AC', '3A Economy AC', 'Chair Car (CC)'],
+    classLabel: 'Class',
+    classOptions: [
+      'All Classes',
+      '1A First AC',
+      '2A Tier AC',
+      '3A Economy AC',
+      'Executive Chair (EC)',
+      'Chair Car (CC)',
+      'Sleeper (SL)',
+    ],
     travelStyles: [
       'Scenic Journey',
       'Fastest Route',
@@ -151,6 +176,9 @@ export default function JourneySearch({ initialSource = '', initialDestination =
   const [budget, setBudget] = useState('Premium');
   const [travelClass, setTravelClass] = useState(TRANSPORT_CONFIG.Train.classOptions[0]);
   const [travelStyle, setTravelStyle] = useState(TRANSPORT_CONFIG.Train.travelStyles[0]);
+  const [quota, setQuota] = useState('GENERAL');
+  const [concession, setConcession] = useState('None');
+  const [flexibleDate, setFlexibleDate] = useState(false);
   const [preferences, setPreferences] = useState('');
 
   const [isSearching, setIsSearching] = useState(false);
@@ -195,6 +223,10 @@ export default function JourneySearch({ initialSource = '', initialDestination =
     }
     if (!nextConfig.supportsInfants && passengers.infants > 0) {
       setPassengers((prev) => ({ ...prev, infants: 0 }));
+    }
+    if (modeId !== 'Train') {
+      setQuota('GENERAL');
+      setConcession('None');
     }
     setErrorMsg('');
     setFieldErrors({});
@@ -290,6 +322,8 @@ export default function JourneySearch({ initialSource = '', initialDestination =
         budget,
         class: travelClass,
         style: travelStyle,
+        ...(selectedTransport === 'Train' ? { quota, concession } : {}),
+        ...(flexibleDate ? { flexibleDate: 'true' } : {}),
         ...(preferences.trim() ? { notes: preferences.trim() } : {}),
       });
 
@@ -653,6 +687,80 @@ export default function JourneySearch({ initialSource = '', initialDestination =
                 )}
               </button>
             </div>
+          </div>
+
+          {/* Rail Quota, Concession Type & Flexible Date Options */}
+          <div className="pt-1 flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+            {selectedTransport === 'Train' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 max-w-2xl">
+                <div>
+                  <label
+                    htmlFor="journey-quota"
+                    className="block h-4 leading-4 text-[10px] font-sans font-medium uppercase tracking-[0.18em] text-[#9BA3B2] mb-1.5 truncate"
+                  >
+                    Quota
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="journey-quota"
+                      value={quota}
+                      onChange={(e) => setQuota(e.target.value)}
+                      className="w-full h-12 pl-3.5 pr-9 rounded-md bg-[#10141E] border border-[#292E3A] focus:border-[#CDB58F] focus:outline-none text-sm text-[#F5F3EF] appearance-none cursor-pointer transition-colors"
+                    >
+                      {TRAIN_QUOTAS.map((q) => (
+                        <option key={q.value} value={q.value} className="bg-[#0D1018] text-[#F5F3EF]">
+                          {q.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9BA3B2] pointer-events-none" />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="journey-concession"
+                    className="block h-4 leading-4 text-[10px] font-sans font-medium uppercase tracking-[0.18em] text-[#9BA3B2] mb-1.5 truncate"
+                  >
+                    Concession Type
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="journey-concession"
+                      value={concession}
+                      onChange={(e) => setConcession(e.target.value)}
+                      className="w-full h-12 pl-3.5 pr-9 rounded-md bg-[#10141E] border border-[#292E3A] focus:border-[#CDB58F] focus:outline-none text-sm text-[#F5F3EF] appearance-none cursor-pointer transition-colors"
+                    >
+                      {TRAIN_CONCESSIONS.map((c) => (
+                        <option key={c.value} value={c.value} className="bg-[#0D1018] text-[#F5F3EF]">
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9BA3B2] pointer-events-none" />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <label
+              htmlFor="journey-flexible-date"
+              className="inline-flex items-center gap-2.5 h-12 px-3.5 rounded-md bg-[#10141E] border border-[#292E3A] hover:border-[#CDB58F]/50 cursor-pointer select-none transition-colors self-start lg:self-end"
+            >
+              <input
+                id="journey-flexible-date"
+                type="checkbox"
+                checked={flexibleDate}
+                onChange={(e) => setFlexibleDate(e.target.checked)}
+                className="w-4 h-4 rounded border-[#292E3A] bg-[#080B11] accent-[#CDB58F] cursor-pointer"
+              />
+              <span className="text-xs font-medium text-[#F5F3EF] whitespace-nowrap">
+                Flexible With Date
+              </span>
+              <span className="text-[10px] font-mono text-[#9BA3B2] whitespace-nowrap">
+                &plusmn;3 days
+              </span>
+            </label>
           </div>
         </form>
 

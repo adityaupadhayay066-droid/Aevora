@@ -21,19 +21,34 @@ export const STATION_DIRECTORY = [
   { station_code: 'HVL', station_name: 'Swaraj Dweep (Havelock) Jetty', city: 'Havelock Island', state: 'Andaman & Nicobar', latitude: 12.0369, longitude: 92.9866, hasAirport: false, platforms: 2, elevation: '3 m' },
 ];
 
+function getDefaultClassesForRoute(route) {
+  const hasAir = route.legs?.some((l) => l.mode === 'air');
+  const hasRail = route.legs?.some((l) => l.mode === 'rail');
+  const hasRoad = route.legs?.every((l) => l.mode === 'road');
+  const hasFerry = route.legs?.every((l) => l.mode === 'transit');
+  if (hasAir) return ['Economy', 'Premium Economy', 'Business'];
+  if (hasRail) return ['CC', 'EC', '3A', '2A'];
+  if (hasRoad) return ['Semi-Sleeper', 'Volvo AC'];
+  if (hasFerry) return ['Standard Deck', 'Premium', 'Deluxe'];
+  return ['Economy', 'Flex'];
+}
+
 /**
  * Additional single-mode and multi-modal routes so every transport tab
  * (Train, Flight, Bus, Ferry, Multi-Modal) has rich, inspectable results.
  */
 export const EXTENDED_MULTIMODAL_ROUTES = [
-  ...SAMPLE_ROUTES.map((r) => ({
-    ...r,
-    serviceNumber: r.legs[0]?.carrier?.match(/\d{4,5}/)?.[0] || '12005',
-    categoryTag: r.legs.length > 1 ? 'Multi-Modal' : 'Direct',
-    classes: r.legs[0]?.mode === 'rail' ? ['EC', 'CC', '3A', '2A'] : ['Economy', 'Flex'],
-    availableClasses: ['EC', 'CC', '3A', '2A'],
-    isBookableTrain: r.legs.some((l) => l.mode === 'rail'),
-  })),
+  ...SAMPLE_ROUTES.map((r) => {
+    const modeClasses = getDefaultClassesForRoute(r);
+    return {
+      ...r,
+      serviceNumber: r.legs[0]?.carrier?.match(/\d{4,5}/)?.[0] || '12005',
+      categoryTag: r.legs.length > 1 ? 'Multi-Modal' : 'Direct',
+      classes: modeClasses,
+      availableClasses: modeClasses,
+      isBookableTrain: r.legs.some((l) => l.mode === 'rail'),
+    };
+  }),
   {
     id: 'ndls-bbs-rajdhani',
     name: 'New Delhi → Bhubaneswar Rajdhani Express',
@@ -100,8 +115,8 @@ export const EXTENDED_MULTIMODAL_ROUTES = [
     categoryTag: 'Fastest',
     serviceNumber: 'AI-473',
     isBookableTrain: false,
-    classes: ['Economy', 'Business'],
-    availableClasses: ['Economy', 'Business'],
+    classes: ['Economy', 'Premium Economy', 'Business'],
+    availableClasses: ['Economy', 'Premium Economy', 'Business'],
     origin: {
       code: 'DEL',
       city: 'New Delhi',
@@ -119,7 +134,7 @@ export const EXTENDED_MULTIMODAL_ROUTES = [
       elevation: '42 m',
     },
     totalDistanceKm: 1298,
-    totalDurationMin: 195,
+    totalDurationMin: 245,
     estimatedCostInr: 5890,
     reliabilityScore: 95.8,
     cameraFocus: { lat: 24.4, lng: 81.5, distance: 7.0 },
@@ -283,18 +298,35 @@ export const EXTENDED_MULTIMODAL_ROUTES = [
 ];
 
 const CLASS_MULTIPLIERS = {
+  'All Classes': 1.0,
   SL: 0.55,
+  'Sleeper (SL)': 0.55,
   '3E': 0.88,
   '3A': 1.0,
+  '3A Economy AC': 1.0,
   CC: 0.92,
+  'Chair Car (CC)': 0.92,
   EC: 1.45,
+  'Executive Chair (EC)': 1.45,
   '2A': 1.42,
+  '2A Tier AC': 1.42,
   '1A': 2.35,
+  '1A First AC': 2.35,
   Economy: 1.0,
+  'Premium Economy': 1.35,
   Flex: 1.22,
   Business: 2.15,
+  'First Class': 2.8,
   'Semi-Sleeper': 0.85,
+  'Luxury Semi-Sleeper': 1.0,
   'Volvo AC': 1.0,
+  'Volvo AC Sleeper': 1.15,
+  'AC Seater': 0.9,
+  'Express Non-AC': 0.65,
+  'Standard Deck': 0.85,
+  'High-Speed Catamaran': 1.0,
+  'Premium Cruise': 1.3,
+  'Private Cabin': 1.85,
   Premium: 1.0,
   Deluxe: 1.3,
   Royal: 1.75,
@@ -308,9 +340,21 @@ export function calculateFareBreakdown(route, { travelClass = '3A', passengers =
   const pax = Math.max(1, Number(passengers) || 1);
   const mult = CLASS_MULTIPLIERS[travelClass] || 1.0;
 
-  const legItems = (route.legs || []).map((leg, idx) => {
+  const legs = route.legs || [];
+  // Apply class multiplier to the highest-fare primary leg (rather than always index 0, which may be a short feeder shuttle)
+  let primaryLegIdx = 0;
+  let maxLegCost = -1;
+  legs.forEach((leg, idx) => {
+    const c = Number(leg.costInr || 0);
+    if (c > maxLegCost) {
+      maxLegCost = c;
+      primaryLegIdx = idx;
+    }
+  });
+
+  const legItems = legs.map((leg, idx) => {
     const rawCost = Number(leg.costInr || 500);
-    const scaledBase = Math.round((idx === 0 ? rawCost * mult : rawCost) * pax);
+    const scaledBase = Math.round((idx === primaryLegIdx ? rawCost * mult : rawCost) * pax);
     return {
       id: leg.id,
       label: `${leg.from.code} → ${leg.to.code}`,
