@@ -156,7 +156,7 @@ export default function Navbar() {
 
   // Very subtle 3D perspective tilt on fine pointers
   const handleShellPointerMove = (e) => {
-    if (reducedMotion || destMenuOpen || userMenuOpen || langMenuOpen) return;
+    if (reducedMotion || destMenuOpen || userMenuOpen || walletMenuOpen) return;
     if (typeof window !== 'undefined' && !window.matchMedia('(pointer: fine)').matches) return;
     const el = navShellRef.current;
     if (!el) return;

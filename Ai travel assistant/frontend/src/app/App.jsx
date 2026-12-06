@@ -61,15 +61,30 @@ export default function App() {
     }
   }, []);
 
+  const AUTH_PATHS = new Set([
+    '/login',
+    '/register',
+    '/signup',
+    '/verify-otp',
+    '/forgot-password',
+    '/mfa',
+    '/passkey',
+    '/session-expired',
+  ]);
   const isHomeRoute = location.pathname === '/';
+  const isStandaloneShell =
+    AUTH_PATHS.has(location.pathname) ||
+    location.pathname.startsWith('/dashboard') ||
+    location.pathname.startsWith('/admin');
+  const showNavbar = !isStandaloneShell;
 
   return (
     <AuthProvider>
       <SOSProvider>
         <SessionExpiryWatcher />
         <div className="min-h-screen flex flex-col bg-[#05080D] text-[#F1F3ED] font-sans selection:bg-[#C7AD85]/30 selection:text-white overflow-x-clip">
-          {/* Render Floating 3D Navbar strictly on the Landing Page (/) */}
-          {isHomeRoute && <Navbar />}
+          {/* Render Floating 3D Navbar on all primary pages (excluded on Auth / Dashboard / Admin shells) */}
+          {showNavbar && <Navbar />}
 
           {/* Main Page Outlet */}
           <div className="flex-1 flex flex-col">
