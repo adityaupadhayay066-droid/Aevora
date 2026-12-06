@@ -33,6 +33,7 @@ export default function StationAutocompleteInput({
   required = false,
   compact = false,
   editorial = false,
+  surface = 'default',
   transportMode = 'Train',
   hasError = false,
   errorText = '',
@@ -157,7 +158,9 @@ export default function StationAutocompleteInput({
         <label
           htmlFor={inputId}
           className={
-            editorial
+            surface === 'command'
+              ? 'block h-4 leading-4 text-[10px] font-mono font-medium uppercase tracking-[0.18em] text-[#9BA99F] mb-1.5 truncate'
+              : editorial
               ? 'block h-4 leading-4 text-[10px] font-sans font-medium uppercase tracking-[0.18em] text-[#9BA3B2] mb-1.5 truncate'
               : 'block text-[11px] font-semibold uppercase tracking-wider text-[#91B39A] mb-1.5 ml-1'
           }
@@ -190,6 +193,10 @@ export default function StationAutocompleteInput({
           className={`${
             compact
               ? 'atelier-input h-9 pl-8 pr-2.5 text-xs'
+              : surface === 'command'
+              ? `w-full h-11 pl-10 pr-3.5 rounded-sm bg-[#0B100D] border ${
+                  hasError ? 'border-red-500/80' : 'border-[#CDB58F]/[0.18] focus:border-[#CDB58F]'
+                } focus:outline-none text-sm text-[#F4F3ED] placeholder:text-[#9BA99F]/60 transition-colors`
               : editorial
               ? `w-full h-12 pl-10 pr-3.5 rounded-md bg-[#10141E] border ${
                   hasError ? 'border-red-500/80' : 'border-[#292E3A] focus:border-[#CDB58F]'

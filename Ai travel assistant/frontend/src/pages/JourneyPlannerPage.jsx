@@ -8,18 +8,21 @@ import {
   Search,
   ArrowRightLeft,
   Calendar,
-  Sparkles,
   Radio,
   Globe2,
   Clock,
   Layers,
-  Info,
   AlertCircle,
   CheckCircle2,
   RotateCcw,
   Users,
   Plus,
   Minus,
+  ChevronDown,
+  ChevronUp,
+  Ticket,
+  Compass,
+  Navigation,
 } from 'lucide-react';
 import Container from '../components/ui/Container';
 import { useMultiModalSearch } from '../hooks/useMultiModalSearch';
@@ -44,7 +47,15 @@ const MODE_TABS = [
   { id: 'transit', label: 'Ferries', autocompleteMode: 'Ferry', icon: Ship },
 ];
 
-const TRAIN_CLASSES = ['All Classes', '1A First AC', '2A Tier AC', '3A Economy AC', 'Executive Chair (EC)', 'Chair Car (CC)', 'Sleeper (SL)'];
+const TRAIN_CLASSES = [
+  'All Classes',
+  '1A First AC',
+  '2A Tier AC',
+  '3A Economy AC',
+  'Executive Chair (EC)',
+  'Chair Car (CC)',
+  'Sleeper (SL)',
+];
 const TRAIN_QUOTAS = [
   { value: 'GENERAL', label: 'GENERAL' },
   { value: 'LADIES', label: 'LADIES' },
@@ -68,8 +79,9 @@ function getTodayISO() {
 }
 
 /**
- * Multi-Modal Journey Planner, Smart Comparison, 3D Route Preview,
- * AI Intelligence & 9-Step Booking Workspace (/plan).
+ * Aveora 3D AI Travel Command Center (/plan)
+ * Editorial journey planning, AI route recommendations, interactive 3D route explorer,
+ * travel intelligence forecasts, and sequential booking checkout.
  */
 export default function JourneyPlannerPage() {
   const [searchParams] = useSearchParams();
@@ -103,6 +115,7 @@ export default function JourneyPlannerPage() {
     setSortBy,
     cameraTarget,
     selectRoute,
+    focusWaypoint,
     searchMultiModalRoutes,
     fetchLiveTrainTracking,
     resetFilters,
@@ -111,7 +124,6 @@ export default function JourneyPlannerPage() {
     searchMessage,
     searchError,
     setSearchError,
-    hasSearched,
     forecasts,
     isForecastLoading,
     liveTrainStatus,
@@ -136,7 +148,7 @@ export default function JourneyPlannerPage() {
     advanceLifecycleStatus,
   } = useBookingLifecycle();
 
-  // Step 1-3 booking requirement state
+  // Booking requirements state
   const [selectedModeTab, setSelectedModeTab] = useState(initialMode);
   const [tripType, setTripType] = useState('One Way');
   const [returnDate, setReturnDate] = useState('');
@@ -153,23 +165,23 @@ export default function JourneyPlannerPage() {
     infants: Math.max(0, Number(searchParams.get('infants')) || 0),
   }));
 
+  // Modals & Secondary Operations drawer
   const [liveModalOpen, setLiveModalOpen] = useState(false);
   const [trackedTrainNum, setTrackedTrainNum] = useState('12005');
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
+  const [isLedgerExpanded, setIsLedgerExpanded] = useState(false);
 
   const activeModeMeta = useMemo(
     () => MODE_TABS.find((t) => t.id === selectedModeTab) || MODE_TABS[0],
     [selectedModeTab]
   );
 
-  // Sync URL-initiated search on mount
   useEffect(() => {
     if (initialFrom && initialTo) {
       searchMultiModalRoutes();
     }
   }, [initialFrom, initialTo]);
 
-  // Keep class aligned to selected route when activeRoute changes
   useEffect(() => {
     if (activeRoute?.availableClasses?.length) {
       setTravelClass((prev) =>
@@ -178,7 +190,6 @@ export default function JourneyPlannerPage() {
     }
   }, [activeRoute?.id]);
 
-  // Keep total passengers synced for Flights adults/children/infants
   useEffect(() => {
     if (selectedModeTab === 'air') {
       const sum = Math.min(9, Math.max(1, flightPax.adults + flightPax.children + flightPax.infants));
@@ -257,6 +268,18 @@ export default function JourneyPlannerPage() {
     });
   };
 
+  const handleLegSelect = (leg, idx) => {
+    setActiveLegIndex(idx);
+    if (leg?.to && typeof leg.to.lat === 'number' && typeof leg.to.lng === 'number') {
+      focusWaypoint({
+        lat: leg.to.lat,
+        lng: leg.to.lng,
+        code: leg.to.code,
+        name: leg.to.name,
+      });
+    }
+  };
+
   const handleOpenLiveTrack = (trainNum) => {
     const num = trainNum || activeRoute?.serviceNumber || '12005';
     setTrackedTrainNum(num);
@@ -285,100 +308,96 @@ export default function JourneyPlannerPage() {
     searchMultiModalRoutes();
   };
 
-  const selectInputCls =
-    'w-full h-11 px-3 rounded-xl bg-[#0B100D]/85 border border-white/15 focus:border-[#C4A77D] focus:outline-none text-xs text-[#F1F3ED] cursor-pointer';
-
-  const labelCls =
-    'block text-[10.5px] font-semibold uppercase tracking-wider text-[#91B39A] mb-1.5 ml-0.5';
+  const compactSelectCls =
+    'w-full h-9 px-2.5 rounded-sm bg-[#0B100D] border border-[#CDB58F]/[0.18] focus:border-[#CDB58F] focus:outline-none text-xs text-[#F4F3ED] cursor-pointer';
+  const fieldLabelCls =
+    'block h-4 leading-4 text-[10px] font-mono uppercase tracking-[0.18em] text-[#9BA99F] mb-1.5 truncate';
 
   return (
-    <div className="min-h-screen bg-[#0B100D] text-[#F1F3ED] pt-28 pb-24">
+    <div className="min-h-screen bg-[#0B100D] text-[#F4F3ED] pt-24 sm:pt-28 pb-20 font-atelier-sans">
       <Container className="space-y-8">
-        {/* Page Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#17221A] border border-[#C4A77D]/30 text-[11px] font-mono uppercase tracking-wider text-[#C4A77D] mb-3">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Multi-Modal Command &amp; Bookings</span>
-            </div>
-            <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#F1F3ED] tracking-tight">
-              Plan, Compare &amp; <span className="font-editorial italic font-normal text-[#C4A77D]">Reserve</span>
-            </h1>
-            <p className="text-sm text-[#A6B1A7] font-light mt-1.5 max-w-2xl">
-              Configure your transport mode, compare direct and multi-leg corridors in 3D, and complete your reservation.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => handleOpenLiveTrack(activeRoute?.serviceNumber)}
-              className="px-4 py-2 rounded-xl bg-[#111A14] hover:bg-[#17221A] border border-[#C4A77D]/35 text-xs font-semibold text-[#F1F3ED] flex items-center gap-2 cursor-pointer"
-            >
-              <Radio className="w-3.5 h-3.5 text-[#C4A77D]" />
-              <span>Live Train Status</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleInspectOnGlobe(activeRoute)}
-              className="px-4 py-2 rounded-xl bg-[#315B40] hover:bg-[#3b6d4d] text-xs font-semibold text-[#F1F3ED] flex items-center gap-2 cursor-pointer"
-            >
-              <Globe2 className="w-3.5 h-3.5 text-[#C4A77D]" />
-              <span>Full 3D Route Explorer</span>
-            </button>
-          </div>
-        </div>
-
-        {/* STEPS 1 – 3: Search & Booking Requirements Card */}
-        <section className="p-5 sm:p-6 rounded-2xl bg-[#111A14]/85 backdrop-blur-xl border border-[#C4A77D]/25 shadow-xl space-y-6">
-          {/* STEP 1 — TRANSPORTATION TYPE */}
-          <div className="space-y-2.5 pb-5 border-b border-white/10">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[10.5px] font-mono uppercase tracking-[0.2em] text-[#C4A77D]">
-                Step 1 &bull; Transportation Type
-              </span>
-              <span className="text-[11px] font-mono text-[#8F9E93]">
-                {dataSource === 'live' ? 'Live Express/FastAPI Sync' : 'Verified Multi-Modal Index'}
-              </span>
+        {/* 1. Compact Editorial Hero + Journey Search Command Bar */}
+        <section className="space-y-6">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-2.5 mb-3">
+                <span className="h-px w-6 bg-[#CDB58F]" />
+                <span className="text-[10px] font-mono uppercase tracking-[0.26em] text-[#CDB58F]">
+                  3D AI Travel Command Center
+                </span>
+              </div>
+              <h1 className="font-atelier font-normal text-3xl sm:text-5xl text-[#F4F3ED] tracking-[-0.015em] leading-[1.08]">
+                Your next journey, <span className="italic text-[#CDB58F]">intelligently planned.</span>
+              </h1>
+              <p className="mt-2.5 text-sm sm:text-base text-[#9BA99F] font-light leading-relaxed">
+                Discover smarter routes, compare journeys and explore the world through intelligent travel planning.
+              </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Transportation Type">
-              {MODE_TABS.map((tab) => {
-                const Icon = tab.icon;
-                const active = selectedModeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => handleModeTabSelect(tab.id)}
-                    className={`px-4 py-2 rounded-xl text-xs font-medium flex items-center gap-2 border transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#315B40] border-[#C4A77D]/60 text-[#F1F3ED]'
-                        : 'bg-white/5 border-white/10 text-[#A6B1A7] hover:text-white'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5 text-[#C4A77D]" />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleOpenLiveTrack(activeRoute?.serviceNumber)}
+                className="px-3.5 py-2 rounded-sm bg-[#111913] hover:bg-[#151F18] border border-[#CDB58F]/[0.25] text-xs font-mono text-[#F4F3ED] inline-flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <Radio className="w-3.5 h-3.5 text-[#CDB58F]" />
+                <span>Live Rail Status</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsLedgerExpanded((v) => !v)}
+                className="px-3.5 py-2 rounded-sm bg-[#111913] hover:bg-[#151F18] border border-[#CDB58F]/[0.25] text-xs font-mono text-[#F4F3ED] inline-flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <Ticket className="w-3.5 h-3.5 text-[#47765B]" />
+                <span>Bookings ({bookings.length})</span>
+              </button>
             </div>
           </div>
 
-          <form onSubmit={handleSubmitSearch} noValidate className="space-y-6">
-            {/* STEP 2 — JOURNEY DETAILS */}
-            <div className="space-y-3">
-              <span className="block text-[10.5px] font-mono uppercase tracking-[0.2em] text-[#C4A77D]">
-                Step 2 &bull; Journey Details
-              </span>
+          {/* Compact Search Bar */}
+          <div className="p-5 rounded-sm bg-[#111913] border border-[#CDB58F]/[0.18] space-y-4">
+            {/* Transportation Selector + Sync State */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#CDB58F]/[0.14]">
+              <div
+                role="tablist"
+                aria-label="Transportation Type"
+                className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0"
+              >
+                {MODE_TABS.map((tab) => {
+                  const Icon = tab.icon;
+                  const active = selectedModeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => handleModeTabSelect(tab.id)}
+                      className={`px-3.5 py-1.5 rounded-sm text-[11px] font-sans uppercase tracking-[0.14em] inline-flex items-center gap-1.5 border transition-colors shrink-0 cursor-pointer ${
+                        active
+                          ? 'bg-[#CDB58F] border-[#CDB58F] text-[#0B100D] font-semibold'
+                          : 'bg-[#0B100D] border-[#CDB58F]/[0.18] text-[#9BA99F] hover:text-[#F4F3ED]'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
+              <span className="text-[10.5px] font-mono text-[#9BA99F]">
+                {dataSource === 'live' ? 'Live Express/FastAPI Sync' : 'Verified Corridor Index'}
+              </span>
+            </div>
+
+            <form onSubmit={handleSubmitSearch} noValidate className="space-y-4">
+              {/* Primary Journey Row */}
               <div
                 className={`grid grid-cols-1 md:grid-cols-2 ${
                   tripType === 'Round Trip'
-                    ? 'lg:grid-cols-[1.15fr_40px_1.15fr_0.9fr_0.9fr]'
-                    : 'lg:grid-cols-[1.25fr_40px_1.25fr_1fr]'
+                    ? 'xl:grid-cols-[minmax(0,1.1fr)_38px_minmax(0,1.1fr)_165px_165px_130px_auto]'
+                    : 'xl:grid-cols-[minmax(0,1.2fr)_38px_minmax(0,1.2fr)_175px_135px_auto]'
                 } gap-3 items-end`}
               >
                 <StationAutocompleteInput
@@ -386,10 +405,10 @@ export default function JourneyPlannerPage() {
                     selectedModeTab === 'air'
                       ? 'From Airport'
                       : selectedModeTab === 'road'
-                      ? 'From Bus Terminal'
+                      ? 'From Terminal'
                       : selectedModeTab === 'transit'
                       ? 'From Port / Jetty'
-                      : 'From Station / Hub'
+                      : 'From'
                   }
                   value={originQuery}
                   onChange={(val) => {
@@ -398,8 +417,9 @@ export default function JourneyPlannerPage() {
                   }}
                   onSelectStation={(stn) => handleLocationSelect('origin', stn)}
                   transportMode={activeModeMeta.autocompleteMode}
+                  surface="command"
                   placeholder="e.g. New Delhi (NDLS)"
-                  iconColor="#C4A77D"
+                  iconColor="#CDB58F"
                 />
 
                 <div className="flex justify-center">
@@ -407,7 +427,7 @@ export default function JourneyPlannerPage() {
                     type="button"
                     onClick={handleSwap}
                     aria-label="Swap departure and destination"
-                    className="w-10 h-10 lg:mb-1 rounded-xl bg-white/5 hover:bg-[#315B40]/40 border border-white/10 flex items-center justify-center text-[#A6B1A7] hover:text-white cursor-pointer"
+                    className="w-10 h-11 rounded-sm bg-[#0B100D] hover:border-[#CDB58F] border border-[#CDB58F]/[0.18] flex items-center justify-center text-[#9BA99F] hover:text-[#F4F3ED] transition-colors cursor-pointer"
                   >
                     <ArrowRightLeft className="w-4 h-4 rotate-90 md:rotate-0" />
                   </button>
@@ -418,10 +438,10 @@ export default function JourneyPlannerPage() {
                     selectedModeTab === 'air'
                       ? 'To Airport'
                       : selectedModeTab === 'road'
-                      ? 'To Bus Terminal'
+                      ? 'To Terminal'
                       : selectedModeTab === 'transit'
                       ? 'To Port / Jetty'
-                      : 'To Station / Hub'
+                      : 'To'
                   }
                   value={destinationQuery}
                   onChange={(val) => {
@@ -430,550 +450,542 @@ export default function JourneyPlannerPage() {
                   }}
                   onSelectStation={(stn) => handleLocationSelect('dest', stn)}
                   transportMode={activeModeMeta.autocompleteMode}
-                  placeholder="e.g. Shimla (SML) or Bhubaneswar (BBS)"
-                  iconColor="#91B39A"
+                  surface="command"
+                  placeholder="e.g. Shimla (SML) or Bhubaneswar"
+                  iconColor="#47765B"
                 />
 
                 <div>
-                  <label htmlFor="plan-dep-date" className={labelCls}>
+                  <label htmlFor="cmd-dep-date" className={fieldLabelCls}>
                     Departure Date
                   </label>
                   <div className="relative">
-                    <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#A6B1A7] pointer-events-none" />
+                    <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#CDB58F] pointer-events-none" />
                     <input
-                      id="plan-dep-date"
+                      id="cmd-dep-date"
                       type="date"
                       min={todayISO}
                       value={departureDate}
                       onChange={(e) => handleDateChange(e.target.value)}
-                      className="glass-input w-full h-12 pl-10 pr-3 rounded-xl text-sm font-medium [color-scheme:dark]"
+                      className="w-full h-11 pl-9 pr-2.5 rounded-sm bg-[#0B100D] border border-[#CDB58F]/[0.18] focus:border-[#CDB58F] focus:outline-none text-xs font-mono text-[#F4F3ED] [color-scheme:dark]"
                     />
                   </div>
                 </div>
 
                 {tripType === 'Round Trip' && (
                   <div>
-                    <label htmlFor="plan-ret-date" className={labelCls}>
+                    <label htmlFor="cmd-ret-date" className={fieldLabelCls}>
                       Return Date
                     </label>
                     <div className="relative">
-                      <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#A6B1A7] pointer-events-none" />
+                      <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9BA99F] pointer-events-none" />
                       <input
-                        id="plan-ret-date"
+                        id="cmd-ret-date"
                         type="date"
                         min={departureDate || todayISO}
                         value={returnDate}
                         onChange={(e) => setReturnDate(e.target.value)}
-                        className="glass-input w-full h-12 pl-10 pr-3 rounded-xl text-sm font-medium [color-scheme:dark]"
+                        className="w-full h-11 pl-9 pr-2.5 rounded-sm bg-[#0B100D] border border-[#CDB58F]/[0.18] focus:border-[#CDB58F] focus:outline-none text-xs font-mono text-[#F4F3ED] [color-scheme:dark]"
                       />
                     </div>
                   </div>
                 )}
-              </div>
-            </div>
 
-            {/* STEP 3 — TRAVEL REQUIREMENTS (Mode-Specific) */}
-            <div className="space-y-3 pt-4 border-t border-white/10">
-              <span className="block text-[10.5px] font-mono uppercase tracking-[0.2em] text-[#C4A77D]">
-                Step 3 &bull; Travel Requirements ({activeModeMeta.label})
-              </span>
-
-              {selectedModeTab === 'rail' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                  <div>
-                    <label htmlFor="req-train-class" className={labelCls}>Travel Class</label>
-                    <select
-                      id="req-train-class"
-                      value={travelClass}
-                      onChange={(e) => setTravelClass(e.target.value)}
-                      className={selectInputCls}
-                    >
-                      {TRAIN_CLASSES.map((c) => (
-                        <option key={c} value={c} className="bg-[#0B100D]">{c}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="req-train-quota" className={labelCls}>Booking Quota</label>
-                    <select
-                      id="req-train-quota"
-                      value={quota}
-                      onChange={(e) => setQuota(e.target.value)}
-                      className={selectInputCls}
-                    >
-                      {TRAIN_QUOTAS.map((q) => (
-                        <option key={q.value} value={q.value} className="bg-[#0B100D]">{q.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <span className={labelCls}>Number of Passengers</span>
-                    <div className="h-11 px-3 rounded-xl bg-[#0B100D]/85 border border-white/15 flex items-center justify-between">
-                      <span className="text-xs text-[#A6B1A7] flex items-center gap-1.5">
-                        <Users className="w-3.5 h-3.5 text-[#C4A77D]" /> {passengers}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setPassengers(Math.max(1, passengers - 1))}
-                          disabled={passengers <= 1}
-                          className="w-6 h-6 rounded bg-white/5 hover:bg-white/15 flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                          aria-label="Decrease passengers"
-                        >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPassengers(Math.min(9, passengers + 1))}
-                          disabled={passengers >= 9}
-                          className="w-6 h-6 rounded bg-white/5 hover:bg-white/15 flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                          aria-label="Increase passengers"
-                        >
-                          <Plus className="w-3 h-3" />
-                        </button>
-                      </div>
+                <div>
+                  <span className={fieldLabelCls}>Passengers</span>
+                  <div className="h-11 px-2.5 rounded-sm bg-[#0B100D] border border-[#CDB58F]/[0.18] flex items-center justify-between gap-1">
+                    <span className="text-xs font-mono text-[#F4F3ED] flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-[#CDB58F]" />
+                      {passengers}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setPassengers(Math.max(1, passengers - 1))}
+                        disabled={passengers <= 1 || selectedModeTab === 'air'}
+                        className="w-6 h-6 rounded-sm hover:bg-[#151F18] flex items-center justify-center text-[#F4F3ED] disabled:opacity-30 cursor-pointer"
+                        aria-label="Decrease passengers"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPassengers(Math.min(9, passengers + 1))}
+                        disabled={passengers >= 9 || selectedModeTab === 'air'}
+                        className="w-6 h-6 rounded-sm hover:bg-[#151F18] flex items-center justify-center text-[#F4F3ED] disabled:opacity-30 cursor-pointer"
+                        aria-label="Increase passengers"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
                     </div>
                   </div>
-                  <div>
-                    <label htmlFor="req-pax-cat" className={labelCls}>Passenger Categories</label>
-                    <select
-                      id="req-pax-cat"
-                      value={passengerCategory}
-                      onChange={(e) => setPassengerCategory(e.target.value)}
-                      className={selectInputCls}
-                    >
-                      {PASSENGER_CATEGORIES.map((c) => (
-                        <option key={c} value={c} className="bg-[#0B100D]">{c}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="req-berth-pref" className={labelCls}>Berth Preferences</label>
-                    <select
-                      id="req-berth-pref"
-                      value={seatPreference}
-                      onChange={(e) => setSeatPreference(e.target.value)}
-                      className={selectInputCls}
-                    >
-                      {BERTH_PREFERENCES.map((b) => (
-                        <option key={b} value={b} className="bg-[#0B100D]">{b}</option>
-                      ))}
-                    </select>
-                  </div>
                 </div>
-              )}
 
-              {selectedModeTab === 'air' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                  <div>
-                    <label htmlFor="req-flight-cabin" className={labelCls}>Cabin Class</label>
-                    <select
-                      id="req-flight-cabin"
-                      value={travelClass}
-                      onChange={(e) => setTravelClass(e.target.value)}
-                      className={selectInputCls}
-                    >
-                      {FLIGHT_CABINS.map((c) => (
-                        <option key={c} value={c} className="bg-[#0B100D]">{c}</option>
-                      ))}
-                    </select>
+                <div className="flex items-center gap-2 md:col-span-2 xl:col-span-1">
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="flex-1 xl:flex-none h-11 px-5 rounded-sm bg-[#CDB58F] hover:bg-[#d7c29f] text-[#0B100D] font-sans text-[11px] font-semibold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60"
+                  >
+                    <Search className="w-3.5 h-3.5" />
+                    <span>{isLoading ? 'Searching...' : 'Search Routes'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetAll}
+                    aria-label="Reset search filters"
+                    title="Reset search"
+                    className="h-11 px-3 rounded-sm bg-[#0B100D] hover:bg-[#151F18] border border-[#CDB58F]/[0.18] text-xs text-[#9BA99F] hover:text-[#F4F3ED] inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Compact Mode-Specific Requirements Strip */}
+              <div className="pt-3 border-t border-[#CDB58F]/[0.12]">
+                {selectedModeTab === 'rail' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div>
+                      <label htmlFor="cmd-rail-class" className={fieldLabelCls}>Travel Class</label>
+                      <select
+                        id="cmd-rail-class"
+                        value={travelClass}
+                        onChange={(e) => setTravelClass(e.target.value)}
+                        className={compactSelectCls}
+                      >
+                        {TRAIN_CLASSES.map((c) => (
+                          <option key={c} value={c} className="bg-[#0B100D]">{c}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="cmd-rail-quota" className={fieldLabelCls}>Booking Quota</label>
+                      <select
+                        id="cmd-rail-quota"
+                        value={quota}
+                        onChange={(e) => setQuota(e.target.value)}
+                        className={compactSelectCls}
+                      >
+                        {TRAIN_QUOTAS.map((q) => (
+                          <option key={q.value} value={q.value} className="bg-[#0B100D]">{q.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="cmd-rail-cat" className={fieldLabelCls}>Passenger Category</label>
+                      <select
+                        id="cmd-rail-cat"
+                        value={passengerCategory}
+                        onChange={(e) => setPassengerCategory(e.target.value)}
+                        className={compactSelectCls}
+                      >
+                        {PASSENGER_CATEGORIES.map((c) => (
+                          <option key={c} value={c} className="bg-[#0B100D]">{c}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="cmd-rail-berth" className={fieldLabelCls}>Berth Preference</label>
+                      <select
+                        id="cmd-rail-berth"
+                        value={seatPreference}
+                        onChange={(e) => setSeatPreference(e.target.value)}
+                        className={compactSelectCls}
+                      >
+                        {BERTH_PREFERENCES.map((b) => (
+                          <option key={b} value={b} className="bg-[#0B100D]">{b}</option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
-                  <div>
-                    <label htmlFor="req-trip-type" className={labelCls}>Trip Type</label>
-                    <select
-                      id="req-trip-type"
-                      value={tripType}
-                      onChange={(e) => setTripType(e.target.value)}
-                      className={selectInputCls}
-                    >
-                      {TRIP_TYPES.map((t) => (
-                        <option key={t} value={t} className="bg-[#0B100D]">{t}</option>
-                      ))}
-                    </select>
-                  </div>
-                  {[
-                    { key: 'adults', label: 'Adults (12+)' },
-                    { key: 'children', label: 'Children (2–11)' },
-                    { key: 'infants', label: 'Infants (<2)' },
-                  ].map((item) => (
-                    <div key={item.key}>
-                      <span className={labelCls}>{item.label}</span>
-                      <div className="h-11 px-3 rounded-xl bg-[#0B100D]/85 border border-white/15 flex items-center justify-between">
-                        <span className="text-xs font-mono text-[#F1F3ED]">{flightPax[item.key]}</span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => updateFlightPax(item.key, -1)}
-                            className="w-6 h-6 rounded bg-white/5 hover:bg-white/15 flex items-center justify-center cursor-pointer"
-                            aria-label={`Decrease ${item.label}`}
-                          >
-                            <Minus className="w-3 h-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateFlightPax(item.key, 1)}
-                            className="w-6 h-6 rounded bg-white/5 hover:bg-white/15 flex items-center justify-center cursor-pointer"
-                            aria-label={`Increase ${item.label}`}
-                          >
-                            <Plus className="w-3 h-3" />
-                          </button>
+                )}
+
+                {selectedModeTab === 'air' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    <div>
+                      <label htmlFor="cmd-air-cabin" className={fieldLabelCls}>Cabin Class</label>
+                      <select
+                        id="cmd-air-cabin"
+                        value={travelClass}
+                        onChange={(e) => setTravelClass(e.target.value)}
+                        className={compactSelectCls}
+                      >
+                        {FLIGHT_CABINS.map((c) => (
+                          <option key={c} value={c} className="bg-[#0B100D]">{c}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="cmd-air-trip" className={fieldLabelCls}>Trip Type</label>
+                      <select
+                        id="cmd-air-trip"
+                        value={tripType}
+                        onChange={(e) => setTripType(e.target.value)}
+                        className={compactSelectCls}
+                      >
+                        {TRIP_TYPES.map((t) => (
+                          <option key={t} value={t} className="bg-[#0B100D]">{t}</option>
+                        ))}
+                      </select>
+                    </div>
+                    {[
+                      { key: 'adults', label: 'Adults (12+)' },
+                      { key: 'children', label: 'Children (2–11)' },
+                      { key: 'infants', label: 'Infants (<2)' },
+                    ].map((item) => (
+                      <div key={item.key}>
+                        <span className={fieldLabelCls}>{item.label}</span>
+                        <div className="h-9 px-2.5 rounded-sm bg-[#0B100D] border border-[#CDB58F]/[0.18] flex items-center justify-between">
+                          <span className="text-xs font-mono text-[#F4F3ED]">{flightPax[item.key]}</span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => updateFlightPax(item.key, -1)}
+                              className="w-6 h-6 rounded-sm hover:bg-[#151F18] flex items-center justify-center cursor-pointer"
+                              aria-label={`Decrease ${item.label}`}
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateFlightPax(item.key, 1)}
+                              className="w-6 h-6 rounded-sm hover:bg-[#151F18] flex items-center justify-center cursor-pointer"
+                              aria-label={`Increase ${item.label}`}
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+                    ))}
+                  </div>
+                )}
 
-              {selectedModeTab === 'road' && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label htmlFor="req-bus-type" className={labelCls}>Bus Type</label>
-                    <select
-                      id="req-bus-type"
-                      value={busType}
-                      onChange={(e) => {
-                        setBusType(e.target.value);
-                        setTravelClass(e.target.value);
-                      }}
-                      className={selectInputCls}
-                    >
-                      {BUS_TYPES.map((b) => (
-                        <option key={b} value={b} className="bg-[#0B100D]">{b}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="req-bus-seat" className={labelCls}>Seat Preference</label>
-                    <select
-                      id="req-bus-seat"
-                      value={seatPreference}
-                      onChange={(e) => setSeatPreference(e.target.value)}
-                      className={selectInputCls}
-                    >
-                      {BUS_SEATS.map((s) => (
-                        <option key={s} value={s} className="bg-[#0B100D]">{s}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <span className={labelCls}>Number of Passengers</span>
-                    <div className="h-11 px-3 rounded-xl bg-[#0B100D]/85 border border-white/15 flex items-center justify-between">
-                      <span className="text-xs text-[#A6B1A7] flex items-center gap-1.5">
-                        <Users className="w-3.5 h-3.5 text-[#C4A77D]" /> {passengers}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setPassengers(Math.max(1, passengers - 1))}
-                          disabled={passengers <= 1}
-                          className="w-6 h-6 rounded bg-white/5 hover:bg-white/15 flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                          aria-label="Decrease passengers"
-                        >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPassengers(Math.min(9, passengers + 1))}
-                          disabled={passengers >= 9}
-                          className="w-6 h-6 rounded bg-white/5 hover:bg-white/15 flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                          aria-label="Increase passengers"
-                        >
-                          <Plus className="w-3 h-3" />
-                        </button>
-                      </div>
+                {selectedModeTab === 'road' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label htmlFor="cmd-bus-type" className={fieldLabelCls}>Bus Type</label>
+                      <select
+                        id="cmd-bus-type"
+                        value={busType}
+                        onChange={(e) => {
+                          setBusType(e.target.value);
+                          setTravelClass(e.target.value);
+                        }}
+                        className={compactSelectCls}
+                      >
+                        {BUS_TYPES.map((b) => (
+                          <option key={b} value={b} className="bg-[#0B100D]">{b}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="cmd-bus-seat" className={fieldLabelCls}>Seat Preference</label>
+                      <select
+                        id="cmd-bus-seat"
+                        value={seatPreference}
+                        onChange={(e) => setSeatPreference(e.target.value)}
+                        className={compactSelectCls}
+                      >
+                        {BUS_SEATS.map((s) => (
+                          <option key={s} value={s} className="bg-[#0B100D]">{s}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="cmd-bus-trip" className={fieldLabelCls}>Journey Type</label>
+                      <select
+                        id="cmd-bus-trip"
+                        value={tripType}
+                        onChange={(e) => setTripType(e.target.value)}
+                        className={compactSelectCls}
+                      >
+                        {['One Way', 'Round Trip'].map((t) => (
+                          <option key={t} value={t} className="bg-[#0B100D]">{t}</option>
+                        ))}
+                      </select>
                     </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {selectedModeTab === 'transit' && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label htmlFor="req-ferry-type" className={labelCls}>Ferry Type</label>
-                    <select
-                      id="req-ferry-type"
-                      value={ferryType}
-                      onChange={(e) => {
-                        setFerryType(e.target.value);
-                        setTravelClass(e.target.value);
-                      }}
-                      className={selectInputCls}
-                    >
-                      {FERRY_TYPES.map((f) => (
-                        <option key={f} value={f} className="bg-[#0B100D]">{f}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="req-ferry-vehicle" className={labelCls}>Vehicle Option</label>
-                    <select
-                      id="req-ferry-vehicle"
-                      value={vehicleOption}
-                      onChange={(e) => setVehicleOption(e.target.value)}
-                      className={selectInputCls}
-                    >
-                      {FERRY_VEHICLES.map((v) => (
-                        <option key={v} value={v} className="bg-[#0B100D]">{v}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <span className={labelCls}>Passenger Count</span>
-                    <div className="h-11 px-3 rounded-xl bg-[#0B100D]/85 border border-white/15 flex items-center justify-between">
-                      <span className="text-xs text-[#A6B1A7] flex items-center gap-1.5">
-                        <Users className="w-3.5 h-3.5 text-[#C4A77D]" /> {passengers}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setPassengers(Math.max(1, passengers - 1))}
-                          disabled={passengers <= 1}
-                          className="w-6 h-6 rounded bg-white/5 hover:bg-white/15 flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                          aria-label="Decrease passengers"
-                        >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPassengers(Math.min(9, passengers + 1))}
-                          disabled={passengers >= 9}
-                          className="w-6 h-6 rounded bg-white/5 hover:bg-white/15 flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                          aria-label="Increase passengers"
-                        >
-                          <Plus className="w-3 h-3" />
-                        </button>
-                      </div>
+                {selectedModeTab === 'transit' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label htmlFor="cmd-ferry-type" className={fieldLabelCls}>Ferry Type</label>
+                      <select
+                        id="cmd-ferry-type"
+                        value={ferryType}
+                        onChange={(e) => {
+                          setFerryType(e.target.value);
+                          setTravelClass(e.target.value);
+                        }}
+                        className={compactSelectCls}
+                      >
+                        {FERRY_TYPES.map((f) => (
+                          <option key={f} value={f} className="bg-[#0B100D]">{f}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="cmd-ferry-vehicle" className={fieldLabelCls}>Vehicle Option</label>
+                      <select
+                        id="cmd-ferry-vehicle"
+                        value={vehicleOption}
+                        onChange={(e) => setVehicleOption(e.target.value)}
+                        className={compactSelectCls}
+                      >
+                        {FERRY_VEHICLES.map((v) => (
+                          <option key={v} value={v} className="bg-[#0B100D]">{v}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="cmd-ferry-trip" className={fieldLabelCls}>Sailing Type</label>
+                      <select
+                        id="cmd-ferry-trip"
+                        value={tripType}
+                        onChange={(e) => setTripType(e.target.value)}
+                        className={compactSelectCls}
+                      >
+                        {['One Way', 'Round Trip'].map((t) => (
+                          <option key={t} value={t} className="bg-[#0B100D]">{t}</option>
+                        ))}
+                      </select>
                     </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {selectedModeTab === 'all' && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label htmlFor="req-mm-pref" className={labelCls}>Seat / Berth Preference</label>
-                    <select
-                      id="req-mm-pref"
-                      value={seatPreference}
-                      onChange={(e) => setSeatPreference(e.target.value)}
-                      className={selectInputCls}
-                    >
-                      {BERTH_PREFERENCES.map((b) => (
-                        <option key={b} value={b} className="bg-[#0B100D]">{b}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="req-mm-trip" className={labelCls}>Journey Type</label>
-                    <select
-                      id="req-mm-trip"
-                      value={tripType}
-                      onChange={(e) => setTripType(e.target.value)}
-                      className={selectInputCls}
-                    >
-                      {['One Way', 'Round Trip'].map((t) => (
-                        <option key={t} value={t} className="bg-[#0B100D]">{t}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <span className={labelCls}>Passengers</span>
-                    <div className="h-11 px-3 rounded-xl bg-[#0B100D]/85 border border-white/15 flex items-center justify-between">
-                      <span className="text-xs text-[#A6B1A7] flex items-center gap-1.5">
-                        <Users className="w-3.5 h-3.5 text-[#C4A77D]" /> {passengers}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setPassengers(Math.max(1, passengers - 1))}
-                          disabled={passengers <= 1}
-                          className="w-6 h-6 rounded bg-white/5 hover:bg-white/15 flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                          aria-label="Decrease passengers"
-                        >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPassengers(Math.min(9, passengers + 1))}
-                          disabled={passengers >= 9}
-                          className="w-6 h-6 rounded bg-white/5 hover:bg-white/15 flex items-center justify-center disabled:opacity-30 cursor-pointer"
-                          aria-label="Increase passengers"
-                        >
-                          <Plus className="w-3 h-3" />
-                        </button>
-                      </div>
+                {selectedModeTab === 'all' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
+                    <div>
+                      <label htmlFor="cmd-mm-pref" className={fieldLabelCls}>Seat / Berth Preference</label>
+                      <select
+                        id="cmd-mm-pref"
+                        value={seatPreference}
+                        onChange={(e) => setSeatPreference(e.target.value)}
+                        className={compactSelectCls}
+                      >
+                        {BERTH_PREFERENCES.map((b) => (
+                          <option key={b} value={b} className="bg-[#0B100D]">{b}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="cmd-mm-trip" className={fieldLabelCls}>Trip Type</label>
+                      <select
+                        id="cmd-mm-trip"
+                        value={tripType}
+                        onChange={(e) => setTripType(e.target.value)}
+                        className={compactSelectCls}
+                      >
+                        {['One Way', 'Round Trip'].map((t) => (
+                          <option key={t} value={t} className="bg-[#0B100D]">{t}</option>
+                        ))}
+                      </select>
                     </div>
                   </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            </form>
 
-            {/* Search & Reset Actions */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <div className="text-xs">
-                {searchError && (
+            {(searchError || searchMessage) && (
+              <div className="pt-2 border-t border-[#CDB58F]/[0.1] text-xs">
+                {searchError ? (
                   <span role="alert" className="inline-flex items-center gap-1.5 text-red-400">
                     <AlertCircle className="w-3.5 h-3.5" />
                     {searchError}
                   </span>
-                )}
-                {!searchError && searchMessage && (
-                  <span className="inline-flex items-center gap-1.5 font-mono text-[#91B39A]">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[#9BA99F]">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#47765B]" />
                     {searchMessage}
                   </span>
                 )}
               </div>
-
-              <div className="flex items-center gap-2.5 ml-auto">
-                <button
-                  type="button"
-                  onClick={handleResetAll}
-                  className="h-11 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-[#A6B1A7] hover:text-white flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset</span>
-                </button>
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="btn-forest h-11 px-6 rounded-xl text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-60"
-                >
-                  <Search className="w-4 h-4 text-[#C4A77D]" />
-                  <span>{isLoading ? 'Searching Routes...' : 'Search Routes'}</span>
-                </button>
-              </div>
-            </div>
-          </form>
+            )}
+          </div>
         </section>
 
-        {/* STEP 4 — SEARCH RESULTS & STEP 5 — COMPARE ROUTES */}
-        <section aria-label="Search Results and Route Comparison" className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10.5px] font-mono uppercase tracking-[0.2em] text-[#91B39A]">
-              Step 4 &bull; Search Results {hasSearched ? '(Filtered)' : '(Featured Corridors)'}
-            </span>
+        {/* 2. Main Editorial Split: Left = AI Recommendations | Right = Interactive 3D Route Explorer */}
+        <section
+          aria-label="AI Route Recommendations and 3D Globe Visualization"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+        >
+          {/* Left Column: AI Route Recommendations */}
+          <div className="lg:col-span-5">
+            <SmartRouteComparison
+              routes={routes}
+              activeRoute={activeRoute}
+              sortBy={sortBy}
+              onChangeSort={setSortBy}
+              onSelectRoute={selectRoute}
+              onConfigureRoute={() => {
+                setBookingError('');
+                setBookingModalOpen(true);
+              }}
+              isLoading={isLoading}
+              passengers={passengers}
+            />
           </div>
 
-          <SmartRouteComparison
-            routes={routes}
-            activeRoute={activeRoute}
-            sortBy={sortBy}
-            onChangeSort={setSortBy}
-            onSelectRoute={selectRoute}
-            onInspectOnGlobe={handleInspectOnGlobe}
-            passengers={passengers}
-            onBookRoute={() => {
-              setBookingError('');
-              setBookingModalOpen(true);
-            }}
-          />
-        </section>
-
-        {/* STEP 6 — SELECT JOURNEY (3D Preview + Leg Breakdown) & STEP 7 — BOOKING CONFIGURATION */}
-        {activeRoute && (
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-7 p-5 rounded-2xl bg-[#111A14]/85 backdrop-blur-xl border border-[#C4A77D]/25 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C4A77D]">
-                    Step 6 &bull; Selected Journey &amp; 3D Route Preview
-                  </span>
-                  <h3 className="font-display text-lg font-bold text-[#F1F3ED]">
-                    {activeRoute.name}
-                  </h3>
-                  <p className="text-xs text-[#A6B1A7]">
-                    {activeRoute.legs.length === 1
-                      ? 'Direct non-stop journey'
-                      : `Connecting journey across ${activeRoute.legs.length} legs (${activeRoute.legs.length - 1} transfer${activeRoute.legs.length - 1 > 1 ? 's' : ''})`}
-                    {' • '}
-                    {formatDuration(activeRoute.totalDurationMin)} &bull; {activeRoute.totalDistanceKm} km
-                  </p>
-                </div>
+          {/* Right Column: Interactive 3D Route Explorer */}
+          <div className="lg:col-span-7 rounded-sm bg-[#111913] border border-[#CDB58F]/[0.18] overflow-hidden">
+            {/* Globe Top Header */}
+            <div className="px-4 py-3 border-b border-[#CDB58F]/[0.16] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Compass className="w-4 h-4 text-[#CDB58F]" />
+                <span className="text-[10.5px] font-mono uppercase tracking-[0.2em] text-[#CDB58F]">
+                  Interactive 3D Route Explorer
+                </span>
+              </div>
+              {activeRoute && (
                 <button
                   type="button"
                   onClick={() => handleInspectOnGlobe(activeRoute)}
-                  className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-mono text-[#C4A77D] flex items-center gap-1.5 cursor-pointer"
+                  className="px-2.5 py-1 rounded-sm bg-[#0B100D] hover:bg-[#151F18] border border-[#CDB58F]/[0.25] text-[10.5px] font-mono text-[#CDB58F] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Globe2 className="w-3.5 h-3.5" />
-                  <span>Full 3D Explorer</span>
+                  <span>Fullscreen 3D Globe</span>
                 </button>
-              </div>
-
-              {/* Synced Interactive 3D Globe Preview */}
-              <div className="relative h-[260px] sm:h-[300px] w-full rounded-xl overflow-hidden border border-[#C4A77D]/20 bg-[#080C0A]">
-                <Suspense
-                  fallback={
-                    <div className="w-full h-full flex items-center justify-center text-xs font-mono text-[#8F9E93]">
-                      Initializing 3D Route Globe...
-                    </div>
-                  }
-                >
-                  <GlobeCanvas
-                    activeRoute={activeRoute}
-                    activeLegIndex={activeLegIndex}
-                    activeModes={activeModes}
-                    selectedWaypoint={selectedWaypoint}
-                    cameraTarget={cameraTarget}
-                    reducedMotion={reducedMotion}
-                  />
-                </Suspense>
-                <div className="pointer-events-none absolute bottom-2.5 left-3 px-2.5 py-1 rounded-md bg-[#0B100D]/80 border border-white/10 text-[10px] font-mono text-[#C4A77D]">
-                  Leg {activeLegIndex + 1} Highlighted &bull; Click any leg below to focus
-                </div>
-              </div>
-
-              {/* Leg & Transfer Breakdown */}
-              <div className="space-y-2.5">
-                {activeRoute.legs.map((leg, idx) => {
-                  const mm = TRANSPORT_MODES[leg.mode] || TRANSPORT_MODES.rail;
-                  const active = idx === activeLegIndex;
-                  return (
-                    <div
-                      key={leg.id}
-                      onClick={() => setActiveLegIndex(idx)}
-                      className={`p-3.5 rounded-xl border transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#17221A] border-[#C4A77D]/60'
-                          : 'bg-[#0B100D]/75 border-white/10 hover:border-white/25'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className={`px-2 py-0.5 rounded-full border text-[10px] font-mono ${mm.badgeClass}`}>
-                          Leg {idx + 1} &bull; {mm.label}
-                        </span>
-                        <span className="text-[11px] font-mono text-[#91B39A] flex items-center gap-1">
-                          <Clock className="w-3 h-3" />
-                          {formatDuration(leg.durationMin)} &bull; {leg.distanceKm} km
-                        </span>
-                      </div>
-                      <p className="text-xs font-semibold text-[#F1F3ED]">
-                        {leg.carrier}
-                      </p>
-                      <p className="text-[11px] text-[#A6B1A7] mt-0.5">
-                        {leg.from.name} ({leg.from.code}) → {leg.to.name} ({leg.to.code})
-                      </p>
-
-                      {leg.transferBufferMin > 0 && (
-                        <p className="mt-2 px-2.5 py-1 rounded-lg bg-[#315B40]/20 border border-[#315B40]/45 text-[10.5px] font-mono text-[#91B39A]">
-                          Transfer / Interchange Buffer at {leg.to.code}: {leg.transferBufferMin} min
-                        </p>
-                      )}
-
-                      {leg.notes && (
-                        <p className="mt-1.5 text-[11px] text-[#8F9E93] flex items-start gap-1">
-                          <Info className="w-3.5 h-3.5 text-[#C4A77D] shrink-0 mt-0.5" />
-                          <span>{leg.notes}</span>
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+              )}
             </div>
 
-            {/* STEP 7 — BOOKING CONFIGURATION & FARE LEDGER (Shown only after route selected) */}
-            <div className="lg:col-span-5 space-y-5">
+            {/* 3D Globe Viewport */}
+            <div className="relative h-[320px] sm:h-[400px] lg:h-[450px] w-full bg-[#080C0A]">
+              <Suspense
+                fallback={
+                  <div className="w-full h-full flex items-center justify-center text-xs font-mono text-[#9BA99F]">
+                    Initializing 3D Cartography Engine...
+                  </div>
+                }
+              >
+                <GlobeCanvas
+                  activeRoute={activeRoute}
+                  activeLegIndex={activeLegIndex}
+                  activeModes={activeModes}
+                  selectedWaypoint={selectedWaypoint}
+                  cameraTarget={cameraTarget}
+                  reducedMotion={reducedMotion}
+                />
+              </Suspense>
+
+              {/* Subtle Top-Left Coordinate Overlay */}
+              {activeRoute && (
+                <div className="pointer-events-none absolute top-3 left-3 px-3 py-1.5 rounded-sm bg-[#0B100D]/85 border border-[#CDB58F]/[0.2] text-[10.5px] font-mono text-[#F4F3ED] space-y-0.5">
+                  <div className="text-[#CDB58F] uppercase tracking-wider">
+                    {activeRoute.origin.code} &rarr; {activeRoute.destination.code}
+                  </div>
+                  <div className="text-[#9BA99F]">
+                    Drag to orbit &bull; Scroll to zoom
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Compact Telemetry & Segments Panel Connected to the Globe */}
+            {activeRoute ? (
+              <div className="p-4 sm:p-5 border-t border-[#CDB58F]/[0.16] space-y-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-3 border-b border-[#CDB58F]/[0.12]">
+                  <div>
+                    <span className="block text-[9.5px] font-mono uppercase tracking-wider text-[#9BA99F]">
+                      Total Distance
+                    </span>
+                    <span className="font-mono text-sm font-semibold text-[#F4F3ED] tabular-nums">
+                      {activeRoute.totalDistanceKm} km
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[9.5px] font-mono uppercase tracking-wider text-[#9BA99F]">
+                      Duration
+                    </span>
+                    <span className="font-mono text-sm font-semibold text-[#F4F3ED] tabular-nums inline-flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-[#CDB58F]" />
+                      {formatDuration(activeRoute.totalDurationMin)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[9.5px] font-mono uppercase tracking-wider text-[#9BA99F]">
+                      Departure
+                    </span>
+                    <span className="font-mono text-xs text-[#F4F3ED] truncate block">
+                      {activeRoute.origin.city} ({activeRoute.origin.code})
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[9.5px] font-mono uppercase tracking-wider text-[#9BA99F]">
+                      Arrival
+                    </span>
+                    <span className="font-mono text-xs text-[#CDB58F] truncate block">
+                      {activeRoute.destination.city} ({activeRoute.destination.code})
+                    </span>
+                  </div>
+                </div>
+
+                {/* Interactive Transportation Segments & Transfer Hubs */}
+                <div className="space-y-2">
+                  <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#9BA99F] flex items-center gap-1.5">
+                    <Navigation className="w-3 h-3 text-[#CDB58F]" />
+                    Segments &amp; Transfer Hubs (Click to focus globe)
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {activeRoute.legs.map((leg, idx) => {
+                      const mm = TRANSPORT_MODES[leg.mode] || TRANSPORT_MODES.rail;
+                      const isLegActive = idx === activeLegIndex;
+                      return (
+                        <button
+                          key={leg.id}
+                          type="button"
+                          onClick={() => handleLegSelect(leg, idx)}
+                          className={`text-left p-3 rounded-sm border transition-colors cursor-pointer ${
+                            isLegActive
+                              ? 'bg-[#151F18] border-[#CDB58F]'
+                              : 'bg-[#0B100D] border-[#CDB58F]/[0.14] hover:border-[#CDB58F]/40'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[10px] font-mono mb-1">
+                            <span className="text-[#CDB58F] uppercase">
+                              Leg 0{idx + 1} &bull; {mm.label}
+                            </span>
+                            <span className="text-[#9BA99F]">
+                              {formatDuration(leg.durationMin)} &bull; {leg.distanceKm} km
+                            </span>
+                          </div>
+                          <p className="text-xs font-medium text-[#F4F3ED] truncate">
+                            {leg.carrier}
+                          </p>
+                          <p className="text-[11px] font-mono text-[#9BA99F] truncate mt-0.5">
+                            {leg.from.code} &rarr; {leg.to.code}
+                            {leg.transferBufferMin > 0 ? ` • ${leg.transferBufferMin}m transfer` : ''}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="p-6 text-center text-xs text-[#9BA99F]">
+                Select a recommended corridor on the left to inspect its 3D trajectory and transfer points.
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* 3. AI Travel Intelligence & Selected Journey Fare Configuration */}
+        {activeRoute && (
+          <section
+            aria-label="AI Travel Intelligence and Fare Configuration"
+            className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+          >
+            <div className="lg:col-span-7">
+              <AIForecastPanel
+                forecasts={forecasts}
+                isLoading={isForecastLoading}
+              />
+            </div>
+
+            <div className="lg:col-span-5">
               <FareBreakdownCard
                 route={activeRoute}
                 travelClass={travelClass}
@@ -992,24 +1004,60 @@ export default function JourneyPlannerPage() {
           </section>
         )}
 
-        {/* AI Forecast Intelligence Strip */}
-        <AIForecastPanel
-          forecasts={forecasts}
-          isLoading={isForecastLoading}
-        />
+        {/* 4. Secondary Travel Features (Expandable Panel so main workspace stays clean) */}
+        <section
+          aria-label="Secondary Travel Operations"
+          className="rounded-sm bg-[#111913] border border-[#CDB58F]/[0.18] overflow-hidden"
+        >
+          <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setIsLedgerExpanded((v) => !v)}
+              aria-expanded={isLedgerExpanded}
+              className="flex items-center gap-2.5 text-left cursor-pointer"
+            >
+              <Ticket className="w-4 h-4 text-[#CDB58F]" />
+              <div>
+                <span className="text-xs font-medium text-[#F4F3ED] block">
+                  Booking History, Cancellation &amp; Refund Status ({bookings.length})
+                </span>
+                <span className="text-[11px] text-[#9BA99F]">
+                  Expand to manage reservations, view live train running status, or cancel trips
+                </span>
+              </div>
+              {isLedgerExpanded ? (
+                <ChevronUp className="w-4 h-4 text-[#9BA99F] ml-2" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-[#9BA99F] ml-2" />
+              )}
+            </button>
 
-        {/* Booking Lifecycle Tracker Section */}
-        <BookingTrackerPanel
-          bookings={bookings}
-          isLoading={isBookingsLoading}
-          onRefresh={fetchBookings}
-          onCancelBooking={cancelBooking}
-          onAdvanceStatus={advanceLifecycleStatus}
-          onTrackLive={handleOpenLiveTrack}
-        />
+            <button
+              type="button"
+              onClick={() => handleOpenLiveTrack(activeRoute?.serviceNumber)}
+              className="px-3 py-1.5 rounded-sm bg-[#0B100D] hover:bg-[#151F18] border border-[#CDB58F]/[0.25] text-[11px] font-mono text-[#CDB58F] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Radio className="w-3.5 h-3.5" />
+              <span>Track Live Train</span>
+            </button>
+          </div>
+
+          {isLedgerExpanded && (
+            <div className="border-t border-[#CDB58F]/[0.16]">
+              <BookingTrackerPanel
+                bookings={bookings}
+                isLoading={isBookingsLoading}
+                onRefresh={fetchBookings}
+                onCancelBooking={cancelBooking}
+                onAdvanceStatus={advanceLifecycleStatus}
+                onTrackLive={handleOpenLiveTrack}
+              />
+            </div>
+          )}
+        </section>
       </Container>
 
-      {/* Live Train Tracking Modal */}
+      {/* Live Rail Telemetry Modal */}
       <LiveTrainTrackerModal
         isOpen={liveModalOpen}
         onClose={() => setLiveModalOpen(false)}
@@ -1019,7 +1067,7 @@ export default function JourneyPlannerPage() {
         onFetchStatus={fetchLiveTrainTracking}
       />
 
-      {/* STEPS 8 & 9 — Passenger Details & Review/Confirm Booking Modal */}
+      {/* 4-Step Sequential Booking Modal */}
       <BookingModal
         isOpen={bookingModalOpen}
         onClose={() => setBookingModalOpen(false)}
@@ -1033,6 +1081,7 @@ export default function JourneyPlannerPage() {
         isSubmitting={isSubmitting}
         error={bookingError}
         onSubmitBooking={createBooking}
+        onBookingCompleted={() => setIsLedgerExpanded(true)}
       />
     </div>
   );
