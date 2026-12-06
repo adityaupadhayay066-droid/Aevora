@@ -5,588 +5,966 @@ import {
   Compass,
   Sparkles,
   Plus,
-  Check,
   Calendar,
   Clock,
   Sun,
   Mountain,
   Lightbulb,
   ArrowUpRight,
-  Utensils,
   Loader2,
   Trash2,
+  ArrowUp,
+  ArrowDown,
+  BookmarkCheck,
+  Send,
+  Globe2,
+  ExternalLink,
+  MessageSquare,
 } from 'lucide-react';
-import { destinationsCollection } from '../../data/destinationsData';
+import {
+  findDestinationGuide,
+  computeTripDays,
+  buildSuggestedItinerary,
+} from '../../data/destinationGuidesCatalog';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
 import { useAuth } from '../../context/AuthContext';
 
-/**
- * Supplemental gateway guide info for major transit hubs in StationDirectory
- * so every searchable city/hub gives accurate tourist places & guide context.
- */
-const HUB_GUIDE_SUPPLEMENT = {
-  shimla: {
-    id: 'shimla',
-    name: 'Shimla',
-    region: 'Himachal Pradesh',
-    location: 'Shimla Ridge & Kalka-Shimla Heritage Line',
-    elevation: '2,276m • Lower Himalaya',
-    weather: '12°C Crisp Pine Air',
-    bestSeason: 'March – June & October – February',
-    image:
-      'https://images.unsplash.com/photo-1626621341517-bbf3d9990a23?auto=format&fit=crop&w=1600&q=85',
-    about:
-      'A historic Himalayan ridge sanctuary reached by UNESCO narrow-gauge mountain rail, blending cedar forest walks, colonial promenades, and panoramic Dhauladhar views.',
-    highlights: [
-      'The Ridge & Christ Church Heritage Promenade',
-      'Jakhoo Hilltop Sanctuary & Cedar Trail',
-      'Kalka–Shimla UNESCO Heritage Toy Train Corridor',
-    ],
-    experiences: [
-      'Sunset stroll along Mall Road & Scandal Point overlooking pine valleys',
-      'Early morning trek through deodar forests up to Jakhoo Temple',
-      'Day excursion to Mashobra & Chadwick Falls woodland trail',
-    ],
-    travelTips: [
-      'Vehicles are restricted around Mall Road & The Ridge—plan comfortable walking footwear.',
-      'Mornings and evenings stay chilly year-round; carry a light fleece or wool layer.',
-    ],
-  },
-  bhubaneswar: {
-    id: 'bhubaneswar',
-    name: 'Bhubaneswar',
-    region: 'Odisha',
-    location: 'Temple City & Eastern Cultural Corridor',
-    elevation: '45m • Coastal Plains',
-    weather: '28°C Tropical Breeze',
-    bestSeason: 'October – March',
-    image:
-      'https://images.unsplash.com/photo-1587474260584-136574528ed5?auto=format&fit=crop&w=1600&q=80',
-    about:
-      'Ancient Kalinga sandstone architecture meets serene monastic caves and coastal sanctuaries along Odisha’s golden triangle toward Puri and Konark.',
-    highlights: [
-      'Lingaraj & Mukteswara Sandstone Temple Precincts',
-      'Udayagiri & Khandagiri Ancient Jain Rock Caves',
-      'Dhauli Shanti Stupa Peace Hilltop',
-    ],
-    experiences: [
-      'Sunrise heritage walk across Old Town Bindu Sagar Lake & Mukteswara',
-      'Afternoon climb through 2nd-century BCE rock-cut caves at Udayagiri',
-      'Evening traditional Odia thali & Raghurajpur craft heritage exploration',
-    ],
-    travelTips: [
-      'Visit Old Town temples between 6:00 AM and 9:30 AM for peaceful sandstone lighting.',
-      'Combine Konark Sun Temple and Puri coastline smoothly via morning highway charter.',
-    ],
-  },
-  goa: {
-    id: 'goa',
-    name: 'Goa',
-    region: 'Goa Coast',
-    location: 'Panjim Latin Quarter & Konkan Coastline',
-    elevation: '7m • Arabian Sea Coast',
-    weather: '29°C Coastal Breeze',
-    bestSeason: 'November – March',
-    image:
-      'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?auto=format&fit=crop&w=1600&q=85',
-    about:
-      'Portuguese pastel quarters in Fontainhas meet laterite coastal forts, spice plantations, and tranquil southern crescents along the Arabian Sea.',
-    highlights: [
-      'Fontainhas Latin Quarter Heritage Lanes, Panjim',
-      'Chapora & Aguada Seafront Laterite Bastions',
-      'Palolem & Agonda Quiet Southern Coves',
-    ],
-    experiences: [
-      'Morning architectural heritage walk through Panjim and Mandovi promenade',
-      'Backwater mangrove kayak excursion through Chorao Island',
-      'Golden-hour coastal viewpoint picnic along South Goa headlands',
-    ],
-    travelTips: [
-      'Base in Fontainhas or Assagao for calm cafés, or Palolem/Patnem for quiet beaches.',
-      'Rent an EV or pre-booked shuttle between Thivim/Madgaon stations and coastal stays.',
-    ],
-  },
-  mumbai: {
-    id: 'mumbai',
-    name: 'Mumbai',
-    region: 'Maharashtra',
-    location: 'South Mumbai Art Deco & Harbor Precinct',
-    elevation: '14m • Arabian Sea Harbor',
-    weather: '28°C Maritime Air',
-    bestSeason: 'November – February',
-    image:
-      'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?auto=format&fit=crop&w=1600&q=85',
-    about:
-      'Victorian Gothic landmarks, Art Deco seafronts along Marine Drive, harbor ferries from Gateway of India, and vibrant neighborhood dining await.',
-    highlights: [
-      'CSMT UNESCO Gothic Terminus & Kala Ghoda Art Precinct',
-      'Marine Drive Seafront Promenade & Chowpatty Sunset',
-      'Elephanta Island Caves by Harbor Ferry',
-    ],
-    experiences: [
-      'Guided morning heritage walk through Kala Ghoda galleries & Horniman Circle',
-      'Harbor catamaran crossing from Gateway Wharf across Bombay harbor',
-      'Evening Bandra Bandstand seafront cafés and twilight coastal stroll',
-    ],
-    travelTips: [
-      'Plan South Mumbai walks before 11 AM or after 5 PM to avoid midday heat.',
-      'Factor harbor ferry schedules ahead of weekend Elephanta crossings.',
-    ],
-  },
-  delhi: {
-    id: 'delhi',
-    name: 'New Delhi',
-    region: 'Delhi NCR',
-    location: 'Lutyens Boulevards & Mughal Heritage Quarter',
-    elevation: '216m • Yamuna Basin',
-    weather: '22°C Pleasant Sun',
-    bestSeason: 'October – March',
-    image:
-      'https://images.unsplash.com/photo-1587474260584-136574528ed5?auto=format&fit=crop&w=1600&q=85',
-    about:
-      'Centuries of Sultanate tombs, sandstone citadels, tree-lined gardens at Lodhi Colony, and storied Old Delhi culinary lanes.',
-    highlights: [
-      'Humayun’s Tomb & Sunder Nursery Mughal Gardens',
-      'Lodhi Gardens & Khan Market Art Precinct',
-      'Qutub Minar & Mehrauli Archaeological Park',
-    ],
-    experiences: [
-      'Dawn walk through Sunder Nursery botanical pavilions and Humayun’s Tomb',
-      'Late afternoon heritage & street-food rickshaw trail in Chandni Chowk',
-      'Sunset picnic amid 15th-century stone domes inside Lodhi Gardens',
-    ],
-    travelTips: [
-      'Use Airport Express / Delhi Metro for fast traffic-free transfers across monuments.',
-      'Book monument entry QR passes online in advance on weekends.',
-    ],
-  },
-};
+const ACTIVITY_CATEGORIES = [
+  'All',
+  'Nature',
+  'Adventure',
+  'Heritage & Culture',
+  'Local Markets',
+  'Food',
+  'Photography',
+  'Family-Friendly',
+];
 
-function cleanQueryName(raw) {
+const QUICK_GUIDE_QUESTIONS = [
+  'What are the best places to visit here?',
+  'What activities can I do?',
+  'What should I explore on my first day?',
+  'Suggest hidden gems nearby.',
+  'Where can I find authentic local food?',
+  'How should I plan my remaining days?',
+];
+
+function cleanPlaceLabel(raw) {
   return String(raw || '')
     .replace(/\([^)]*\)/g, '')
-    .trim()
-    .toLowerCase();
+    .trim();
 }
 
-function resolveDestinationGuide(destinationQuery, activeRoute) {
-  const cleanedInput = cleanQueryName(destinationQuery);
-  const routeCity = cleanQueryName(activeRoute?.destination?.city);
-  const candidates = [cleanedInput, routeCity].filter(Boolean);
+function estimateHoursFromText(durationStr) {
+  const nums = String(durationStr || '').match(/\d+(\.\d+)?/g);
+  if (!nums || nums.length === 0) return 2;
+  if (nums.length >= 2) return (Number(nums[0]) + Number(nums[1])) / 2;
+  return Number(nums[0]);
+}
 
-  for (const cand of candidates) {
-    const curatedMatch = destinationsCollection.find((d) => {
-      const nameLower = d.name.toLowerCase();
-      const regionLower = (d.region || '').toLowerCase();
-      const aliasMatch = (d.aliases || []).some((a) => cand.includes(a.toLowerCase()));
-      return (
-        cand.includes(nameLower) ||
-        nameLower.includes(cand) ||
-        (regionLower && (cand.includes(regionLower) || regionLower.includes(cand))) ||
-        aliasMatch
-      );
-    });
-    if (curatedMatch) return { guide: curatedMatch, isCuratedPage: true };
+function buildCuratedGuideReply(question, guide, originCity, destinationLabel, itinerary) {
+  const q = question.toLowerCase();
+  const destName = guide?.name || destinationLabel;
 
-    for (const [key, entry] of Object.entries(HUB_GUIDE_SUPPLEMENT)) {
-      if (cand.includes(key) || entry.name.toLowerCase().includes(cand)) {
-        return { guide: entry, isCuratedPage: false };
-      }
+  if (!guide) {
+    return `${destName} is outside Aveora's offline curated destination encyclopedia. Sign in with your Aveora account to query live AI Copilot recommendations tailored to ${destName}, or refine your Day-by-Day itinerary manually below.`;
+  }
+
+  if (q.includes('food') || q.includes('eat') || q.includes('dish')) {
+    const foodActs = (guide.activities || []).filter((a) => a.category === 'Food');
+    return `${guide.localFoodNotes}${
+      foodActs.length
+        ? `\n\nSuggested food experience: ${foodActs[0].title} — ${foodActs[0].detail}`
+        : ''
+    }`;
+  }
+
+  if (q.includes('first day') || q.includes('day 1')) {
+    const day1 = itinerary?.[0];
+    if (day1?.items?.length) {
+      return `For your arrival day in ${destName} from ${originCity || 'your departure city'}, keep transfer fatigue light:\n${day1.items
+        .map((it) => `• ${it.timeOfDay}: ${it.title} (${it.duration})`)
+        .join('\n')}`;
+    }
+    return `Start Day 1 with hotel check-in, an easy afternoon walk around ${guide.highlights?.[0] || destName}, and a calm local dinner.`;
+  }
+
+  if (q.includes('remaining day') || q.includes('plan')) {
+    const rest = (itinerary || []).slice(1);
+    if (rest.length > 0) {
+      return `For the rest of your ${itinerary.length}-day trip in ${destName}:\n${rest
+        .map((d) => `• ${d.title}: ${d.items.map((x) => x.title).join(', ')}`)
+        .join('\n')}`;
     }
   }
 
-  return null;
+  if (q.includes('hidden') || q.includes('gem') || q.includes('secret')) {
+    const lastAttr = guide.attractions?.[guide.attractions.length - 1];
+    const tipsText = guide.travelTips?.[0] || '';
+    return `${
+      lastAttr
+        ? `Beyond the busiest viewpoints, prioritize ${lastAttr.name} (${lastAttr.location}): ${lastAttr.whyWorthVisiting}`
+        : `Look for early-morning paths away from peak bus hours.`
+    }${tipsText ? `\n\nLocal Guide Tip: ${tipsText}` : ''}`;
+  }
+
+  if (q.includes('activit') || q.includes('things to do')) {
+    const list = (guide.activities || []).slice(0, 4);
+    if (list.length > 0) {
+      return `Top curated activities in ${destName}:\n${list
+        .map((a) => `• ${a.title} (${a.category}, ${a.duration}): ${a.detail}`)
+        .join('\n')}`;
+    }
+  }
+
+  const topPlaces = (guide.attractions || []).slice(0, 3);
+  return `${guide.whyVisit}\n\nNotable places to visit:\n${topPlaces
+    .map((p) => `• ${p.name} (${p.duration}) — ${p.description}`)
+    .join('\n')}${
+    guide.travelTips?.length ? `\n\nTip: ${guide.travelTips[0]}` : ''
+  }`;
 }
 
-/**
- * Interactive Destination Guide & Activity Planner
- * Shows where the user is travelling, suggests tourist places & activities,
- * lets them build a personal day/activity checklist, and invokes Aveora AI Guide.
- */
 export default function DestinationGuidePanel({
   originQuery,
   destinationQuery,
   departureDate,
-  passengers = 1,
-  activeRoute,
+  returnDate,
+  onFocusCoordinate,
+  onSwitchToGlobeSection,
 }) {
   const { isAuthenticated } = useAuth();
-  const targetLabel =
-    cleanQueryName(destinationQuery)
-      ? destinationQuery.replace(/\([^)]*\)/g, '').trim()
-      : activeRoute?.destination?.city || 'Your Destination';
+  const cleanOrigin = cleanPlaceLabel(originQuery) || 'Your City';
+  const cleanDest = cleanPlaceLabel(destinationQuery) || 'Your Destination';
 
-  const resolved = useMemo(
-    () => resolveDestinationGuide(destinationQuery, activeRoute),
-    [destinationQuery, activeRoute]
+  const guide = useMemo(() => findDestinationGuide(cleanDest), [cleanDest]);
+  const computedDays = useMemo(
+    () => computeTripDays(departureDate, returnDate),
+    [departureDate, returnDate]
   );
 
-  const guide = resolved?.guide;
-  const [tripDays, setTripDays] = useState(3);
-  const [selectedActivities, setSelectedActivities] = useState([]);
-  const [customActivityInput, setCustomActivityInput] = useState('');
-  const [customActivities, setCustomActivities] = useState([]);
+  const [tripDays, setTripDays] = useState(computedDays);
+  const [activeCategory, setActiveCategory] = useState('All');
+  const [itinerary, setItinerary] = useState(() =>
+    buildSuggestedItinerary(guide, cleanOrigin, cleanDest, computedDays)
+  );
+  const [selectedDayToAdd, setSelectedDayToAdd] = useState(1);
+  const [customTitle, setCustomTitle] = useState('');
+  const [customTime, setCustomTime] = useState('Afternoon');
+  const [saveFeedback, setSaveFeedback] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
 
-  const [aiGuideLoading, setAiGuideLoading] = useState(false);
-  const [aiGuideError, setAiGuideError] = useState('');
-  const [aiGuideResult, setAiGuideResult] = useState(null);
-  const [aiFoodResult, setAiFoodResult] = useState(null);
+  // Assistant chat state
+  const [guideMessages, setGuideMessages] = useState([]);
+  const [questionInput, setQuestionInput] = useState('');
+  const [isAskingGuide, setIsAskingGuide] = useState(false);
 
-  // Reset activity checklist when destination changes
+  // Reset planner & welcome assistant when destination or trip dates change
   useEffect(() => {
-    if (guide) {
-      setSelectedActivities([
-        ...(guide.highlights || []).slice(0, 2),
-        ...(guide.experiences || []).slice(0, 2),
-      ]);
-    } else {
-      setSelectedActivities([]);
-    }
-    setCustomActivities([]);
-    setAiGuideResult(null);
-    setAiFoodResult(null);
-    setAiGuideError('');
-  }, [guide?.id, targetLabel]);
+    setTripDays(computedDays);
+    const initialPlan = buildSuggestedItinerary(guide, cleanOrigin, cleanDest, computedDays);
+    setItinerary(initialPlan);
+    setSelectedDayToAdd(1);
+    setActiveCategory('All');
+    setSaveFeedback(null);
 
-  const toggleActivity = (item) => {
-    setSelectedActivities((prev) =>
-      prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]
+    setGuideMessages([
+      {
+        id: 'welcome',
+        role: 'guide',
+        sourceLabel: guide ? 'Curated Guide' : 'Travel Guide',
+        text: guide
+          ? `Welcome to ${guide.name}. ${guide.shortIntro}\n\nAsk me anything about places to visit, Day 1 pacing, local cuisine, or hidden walks.`
+          : `Ready to plan your journey to ${cleanDest}. Add custom activities to your ${computedDays}-day schedule below or ask a destination question.`,
+      },
+    ]);
+  }, [guide?.id, cleanOrigin, cleanDest, computedDays]);
+
+  const handleDaysCountChange = (nextDays) => {
+    const bounded = Math.max(1, Math.min(10, nextDays));
+    setTripDays(bounded);
+    setItinerary(buildSuggestedItinerary(guide, cleanOrigin, cleanDest, bounded));
+    if (selectedDayToAdd > bounded) setSelectedDayToAdd(bounded);
+  };
+
+  const handleAddActivityToDay = (title, duration = '2 hrs (est.)', type = 'Activity', targetDay = selectedDayToAdd) => {
+    setItinerary((prev) =>
+      prev.map((dayObj) => {
+        if (dayObj.day !== targetDay) return dayObj;
+        if (dayObj.items.some((i) => i.title.toLowerCase() === title.toLowerCase())) {
+          return dayObj;
+        }
+        return {
+          ...dayObj,
+          items: [
+            ...dayObj.items,
+            {
+              id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              timeOfDay: customTime || 'Flexible',
+              title,
+              duration,
+              type,
+            },
+          ],
+        };
+      })
     );
+    setSaveFeedback(null);
+  };
+
+  const handleRemoveItem = (dayNum, itemId) => {
+    setItinerary((prev) =>
+      prev.map((d) =>
+        d.day === dayNum
+          ? { ...d, items: d.items.filter((i) => i.id !== itemId) }
+          : d
+      )
+    );
+    setSaveFeedback(null);
+  };
+
+  const handleMoveItem = (dayNum, index, direction) => {
+    setItinerary((prev) =>
+      prev.map((d) => {
+        if (d.day !== dayNum) return d;
+        const target = index + direction;
+        if (target < 0 || target >= d.items.length) return d;
+        const nextItems = [...d.items];
+        const [moved] = nextItems.splice(index, 1);
+        nextItems.splice(target, 0, moved);
+        return { ...d, items: nextItems };
+      })
+    );
+    setSaveFeedback(null);
+  };
+
+  const handleMoveItemToDay = (fromDay, item, toDay) => {
+    if (fromDay === toDay) return;
+    setItinerary((prev) =>
+      prev.map((d) => {
+        if (d.day === fromDay) {
+          return { ...d, items: d.items.filter((i) => i.id !== item.id) };
+        }
+        if (d.day === toDay) {
+          return { ...d, items: [...d.items, item] };
+        }
+        return d;
+      })
+    );
+    setSaveFeedback(null);
   };
 
   const handleAddCustomActivity = (e) => {
     e.preventDefault();
-    const text = customActivityInput.trim();
-    if (!text) return;
-    if (!customActivities.includes(text)) {
-      setCustomActivities((prev) => [...prev, text]);
-      setSelectedActivities((prev) => [...prev, text]);
-    }
-    setCustomActivityInput('');
+    const cleaned = customTitle.trim();
+    if (!cleaned) return;
+    handleAddActivityToDay(cleaned, '1.5 – 2 hrs (est.)', 'Custom Plan', selectedDayToAdd);
+    setCustomTitle('');
   };
 
-  const handleAskAiGuide = async () => {
-    if (!targetLabel) return;
-    setAiGuideLoading(true);
-    setAiGuideError('');
+  const handleSaveItinerary = async () => {
+    setIsSaving(true);
+    setSaveFeedback(null);
 
-    const originText = originQuery?.trim() || activeRoute?.origin?.city || 'New Delhi';
-    const prompt = `Act as an expert local travel guide for a ${tripDays}-day trip from ${originText} to ${targetLabel} starting ${departureDate || 'upcoming'} for ${passengers} traveller(s). Suggest top tourist attractions, must-do daily activities, local food spots, and practical travel tips.`;
+    const draftPayload = {
+      id: `itinerary-${Date.now()}`,
+      origin: cleanOrigin,
+      destination: guide?.name || cleanDest,
+      departureDate,
+      returnDate,
+      days: tripDays,
+      itinerary,
+      savedAt: new Date().toISOString(),
+    };
 
     try {
-      const [copilotRes, foodRes] = await Promise.allSettled([
-        aiStudioApi.queryCopilot(prompt),
-        aiStudioApi.recommendFood({
-          destination: targetLabel,
-          budget: 'Moderate',
-          travelers: passengers,
-          is_student: false,
-        }),
-      ]);
-
-      if (copilotRes.status === 'fulfilled') {
-        setAiGuideResult(copilotRes.value);
-      } else {
-        setAiGuideError(
-          copilotRes.reason?.response?.data?.message ||
-            'Sign in to unlock custom AI Copilot live itinerary generation.'
-        );
-      }
-
-      if (foodRes.status === 'fulfilled') {
-        setAiFoodResult(foodRes.value);
-      }
-    } catch (err) {
-      setAiGuideError(err?.message || 'Unable to reach AI Guide service right now.');
-    } finally {
-      setAiGuideLoading(false);
+      const existing = JSON.parse(localStorage.getItem('aveora_saved_itineraries') || '[]');
+      localStorage.setItem(
+        'aveora_saved_itineraries',
+        JSON.stringify([draftPayload, ...existing].slice(0, 10))
+      );
+    } catch {
+      // Ignore storage quota issues
     }
+
+    if (isAuthenticated) {
+      try {
+        await aiStudioApi.saveTrip({
+          source: cleanOrigin,
+          destination: guide?.name || cleanDest,
+          travel_date: departureDate || new Date().toISOString().slice(0, 10),
+          budget: 15000,
+          travel_mode: 'Multi-Modal',
+          predicted_time: `${tripDays} days`,
+        });
+        setSaveFeedback({
+          type: 'cloud',
+          text: `Saved ${tripDays}-day ${guide?.name || cleanDest} itinerary to your Aveora account.`,
+        });
+        setIsSaving(false);
+        return;
+      } catch {
+        // Fallback notice below
+      }
+    }
+
+    setSaveFeedback({
+      type: 'local',
+      text: `Saved ${tripDays}-day itinerary to your browser. Sign in to sync across devices.`,
+    });
+    setIsSaving(false);
   };
 
-  const displayHighlights = guide?.highlights || [];
-  const displayExperiences = guide?.experiences || [];
-  const displayTips = guide?.travelTips || [];
+  const handleAskQuestion = async (rawQuestion) => {
+    const q = String(rawQuestion || questionInput).trim();
+    if (!q || isAskingGuide) return;
+    setQuestionInput('');
+
+    const userMsg = { id: `u-${Date.now()}`, role: 'user', text: q };
+    setGuideMessages((prev) => [...prev, userMsg]);
+    setIsAskingGuide(true);
+
+    if (isAuthenticated) {
+      try {
+        const prompt = `As a knowledgeable local travel guide for ${guide?.name || cleanDest} (trip from ${cleanOrigin}, ${departureDate || 'upcoming'} for ${tripDays} days): ${q}. Give specific, practical advice grounded in real landmarks and local culture without inventing opening hours or ticket prices.`;
+        const res = await aiStudioApi.queryCopilot(prompt);
+        const answerText = res?.reasoning || res?.summary || res?.answer;
+        if (answerText) {
+          setGuideMessages((prev) => [
+            ...prev,
+            {
+              id: `g-${Date.now()}`,
+              role: 'guide',
+              sourceLabel: 'Live AI Travel Guide',
+              text: answerText,
+            },
+          ]);
+          setIsAskingGuide(false);
+          return;
+        }
+      } catch {
+        // Fall through cleanly to curated guide response
+      }
+    }
+
+    const reply = buildCuratedGuideReply(q, guide, cleanOrigin, cleanDest, itinerary);
+    setGuideMessages((prev) => [
+      ...prev,
+      {
+        id: `g-${Date.now()}`,
+        role: 'guide',
+        sourceLabel: guide ? 'Verified Curated Guide' : 'Travel Guide',
+        text: reply,
+      },
+    ]);
+    setIsAskingGuide(false);
+  };
+
+  const filteredActivities = useMemo(() => {
+    const list = guide?.activities || [];
+    if (activeCategory === 'All') return list;
+    return list.filter((a) => a.category === activeCategory);
+  }, [guide, activeCategory]);
+
+  const availableCategories = useMemo(() => {
+    if (!guide?.activities?.length) return ['All'];
+    const present = new Set(guide.activities.map((a) => a.category));
+    return ACTIVITY_CATEGORIES.filter((c) => c === 'All' || present.has(c));
+  }, [guide]);
 
   return (
-    <section
-      aria-label="Destination Guide and Activity Planner"
-      className="rounded-xl bg-[#0B111A] border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_20px_50px_rgba(0,0,0,0.55)] overflow-hidden"
-    >
-      {/* Top Destination Overview Hero */}
-      <div className="grid grid-cols-1 lg:grid-cols-12">
-        {guide?.image && (
-          <div className="lg:col-span-5 relative min-h-[220px] lg:min-h-[290px] bg-[#05080D]">
+    <div className="space-y-10">
+      {/* ─── A. DESTINATION INTRODUCTION ───────────────────────────────────────── */}
+      <section className="rounded-xl bg-[#0B111A] border border-white/[0.12] overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.55)]">
+        <div className="grid grid-cols-1 lg:grid-cols-12">
+          <div className="lg:col-span-5 relative min-h-[260px] lg:min-h-[360px] bg-[#05080D]">
             <img
-              src={guide.image}
-              alt={guide.name}
+              src={
+                guide?.image ||
+                '/images/hero-starry-lake.jpg'
+              }
+              alt={guide?.name || cleanDest}
               className="absolute inset-0 w-full h-full object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#0B111A] via-[#0B111A]/35 to-transparent lg:bg-gradient-to-r lg:from-transparent lg:to-[#0B111A]" />
-            <div className="relative z-10 h-full flex flex-col justify-end p-5">
-              <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.2em] text-[#C7AD85]">
-                <MapPin className="w-3 h-3" />
-                {guide.region} &bull; {guide.location}
+            <div className="relative z-10 h-full flex flex-col justify-end p-6">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.22em] text-[#C7AD85]">
+                <MapPin className="w-3.5 h-3.5" />
+                {guide?.region || 'Destination'} &bull; {guide?.location || cleanDest}
               </span>
-              <h2 className="font-atelier text-3xl text-white mt-1">
-                {guide.name}
+              <h2 className="font-atelier text-3xl sm:text-4xl text-white mt-1.5">
+                {guide?.name || cleanDest}
               </h2>
             </div>
           </div>
-        )}
 
-        <div
-          className={`${
-            guide?.image ? 'lg:col-span-7' : 'lg:col-span-12'
-          } p-5 sm:p-6 flex flex-col justify-between gap-4`}
-        >
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.22em] text-[#C7AD85]">
-                <Compass className="w-3.5 h-3.5" />
-                Your Destination Guide &amp; Activity Planner
-              </span>
+          <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-6">
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.24em] text-[#C7AD85]">
+                  <Compass className="w-3.5 h-3.5" />
+                  Destination Overview &bull; {cleanOrigin} &rarr; {guide?.name || cleanDest}
+                </span>
 
-              {resolved?.isCuratedPage && guide?.slug && (
-                <Link
-                  to={guide.slug}
-                  className="inline-flex items-center gap-1 text-[11px] font-mono text-[#C7AD85] hover:underline"
-                >
-                  <span>Full Destination Dossier</span>
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                </Link>
-              )}
-            </div>
+                {guide?.slug && (
+                  <Link
+                    to={guide.slug}
+                    className="inline-flex items-center gap-1 text-[11px] font-mono text-[#C7AD85] hover:underline"
+                  >
+                    <span>Open Destination Page</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </Link>
+                )}
+              </div>
 
-            <div>
-              <h3 className="font-atelier text-2xl sm:text-3xl text-white">
-                {guide
-                  ? `Exploring ${guide.name}`
-                  : `Guide for ${targetLabel}`}
-              </h3>
-              <p className="mt-1.5 text-xs sm:text-sm text-[#B8BEC7] font-light leading-relaxed">
-                {guide?.about ||
-                  guide?.description ||
-                  `Entered journey to ${targetLabel}${
+              <p className="text-sm sm:text-base text-[#F5F3EF] leading-relaxed font-light">
+                {guide?.shortIntro ||
+                  `You are planning a ${tripDays}-day trip from ${cleanOrigin} to ${cleanDest}${
                     departureDate ? ` departing ${departureDate}` : ''
-                  }. Use the interactive AI Guide below to plan attractions, daily activities, and dining spots.`}
+                  }.`}
               </p>
+
+              {guide?.whyVisit && (
+                <div className="p-4 rounded-md bg-[#060A10] border border-white/[0.08]">
+                  <span className="block text-[10px] font-mono uppercase tracking-[0.18em] text-[#C7AD85] mb-1">
+                    Why Visit {guide.name}
+                  </span>
+                  <p className="text-xs sm:text-sm text-[#B8BEC7] leading-relaxed">
+                    {guide.whyVisit}
+                  </p>
+                </div>
+              )}
+
+              {/* Weather & Seasonal Baseline */}
+              <div className="flex flex-wrap items-center gap-2.5 text-[11px] font-mono text-[#B8BEC7]">
+                {departureDate && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#060A10] border border-white/[0.1]">
+                    <Calendar className="w-3.5 h-3.5 text-[#C7AD85]" />
+                    {departureDate}
+                    {returnDate ? ` → ${returnDate}` : ` (${tripDays}-day guide)`}
+                  </span>
+                )}
+                {guide?.weather && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#060A10] border border-white/[0.1]">
+                    <Sun className="w-3.5 h-3.5 text-[#C7AD85]" />
+                    {guide.weather}
+                  </span>
+                )}
+                {guide?.bestSeason && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#060A10] border border-white/[0.1]">
+                    Best Season: {guide.bestSeason}
+                  </span>
+                )}
+                {guide?.elevation && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#060A10] border border-white/[0.1]">
+                    <Mountain className="w-3.5 h-3.5 text-[#C7AD85]" />
+                    {guide.elevation}
+                  </span>
+                )}
+              </div>
             </div>
 
-            {/* Key Destination Telemetry Chips */}
-            <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-mono text-[#B8BEC7]">
-              {departureDate && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#060A10] border border-white/[0.1]">
-                  <Calendar className="w-3 h-3 text-[#C7AD85]" />
-                  {departureDate}
+            {guide?.highlights?.length > 0 && (
+              <div className="pt-4 border-t border-white/[0.08] flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#858D99] mr-1">
+                  Highlights:
                 </span>
-              )}
-              {guide?.bestSeason && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#060A10] border border-white/[0.1]">
-                  <Sun className="w-3 h-3 text-[#C7AD85]" />
-                  Best: {guide.bestSeason}
-                </span>
-              )}
-              {guide?.elevation && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#060A10] border border-white/[0.1]">
-                  <Mountain className="w-3 h-3 text-[#C7AD85]" />
-                  {guide.elevation}
-                </span>
-              )}
+                {guide.highlights.map((h) => (
+                  <span
+                    key={h}
+                    className="px-2.5 py-1 rounded bg-[#060A10] border border-white/[0.08] text-xs text-[#F5F3EF]"
+                  >
+                    {h}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* ─── B. TOURIST ATTRACTIONS ────────────────────────────────────────────── */}
+      {guide?.attractions?.length > 0 && (
+        <section aria-label="Tourist Attractions" className="space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <span className="text-[10px] font-mono uppercase tracking-[0.24em] text-[#C7AD85] block mb-1">
+                Explore Sights
+              </span>
+              <h2 className="font-atelier text-3xl text-white">
+                Tourist Attractions in <span className="italic text-[#C7AD85]">{guide.name}</span>
+              </h2>
             </div>
+            <span className="text-xs font-mono text-[#858D99]">
+              Durations shown are approximate guide estimates
+            </span>
           </div>
 
-          {/* Trip Duration + Ask AI Guide Action */}
-          <div className="pt-3 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <span className="text-[10.5px] font-mono uppercase tracking-[0.16em] text-[#858D99]">
-                Stay Plan:
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            {guide.attractions.map((attr) => {
+              const hasCoords = typeof attr.lat === 'number' && typeof attr.lng === 'number';
+              const osmUrl = hasCoords
+                ? `https://www.openstreetmap.org/?mlat=${attr.lat}&mlon=${attr.lng}#map=14/${attr.lat}/${attr.lng}`
+                : null;
+              return (
+                <article
+                  key={attr.id}
+                  className="rounded-lg bg-[#0B111A] border border-white/[0.12] overflow-hidden flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="relative h-48 bg-[#05080D]">
+                      <img
+                        src={attr.image || guide.image}
+                        alt={attr.name}
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded bg-[#05080D]/85 border border-white/[0.14] text-[10px] font-mono text-[#C7AD85] inline-flex items-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        Approx. {attr.duration}
+                      </span>
+                    </div>
+
+                    <div className="p-5 space-y-2.5">
+                      <h3 className="font-atelier text-xl text-white leading-snug">
+                        {attr.name}
+                      </h3>
+                      <p className="text-[11px] font-mono text-[#858D99] flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-[#C7AD85] shrink-0" />
+                        <span>{attr.location}</span>
+                      </p>
+                      <p className="text-xs text-[#B8BEC7] leading-relaxed">
+                        {attr.description}
+                      </p>
+                      <p className="text-xs text-[#F5F3EF]/90 leading-relaxed pt-1 border-t border-white/[0.06]">
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-[#C7AD85] mr-1.5">
+                          Why visit:
+                        </span>
+                        {attr.whyWorthVisiting}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="px-5 py-3.5 border-t border-white/[0.08] bg-[#060A10]/60 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      {hasCoords && onFocusCoordinate && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onFocusCoordinate({
+                              lat: attr.lat,
+                              lng: attr.lng,
+                              name: attr.name,
+                              code: guide.name,
+                            });
+                            onSwitchToGlobeSection?.();
+                          }}
+                          className="px-2.5 py-1.5 rounded bg-[#0B111A] hover:border-[#C7AD85]/60 border border-white/[0.12] text-[10.5px] font-mono text-[#C7AD85] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Globe2 className="w-3 h-3" />
+                          <span>3D Map</span>
+                        </button>
+                      )}
+                      {osmUrl && (
+                        <a
+                          href={osmUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-2.5 py-1.5 rounded bg-[#0B111A] hover:border-white/30 border border-white/[0.12] text-[10.5px] font-mono text-[#B8BEC7] inline-flex items-center gap-1"
+                        >
+                          <span>Map</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleAddActivityToDay(
+                          `Visit ${attr.name}`,
+                          attr.duration,
+                          'Sightseeing',
+                          selectedDayToAdd
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Add to Day {selectedDayToAdd}</span>
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* ─── C. THINGS TO DO & ACTIVITIES ──────────────────────────────────────── */}
+      {guide?.activities?.length > 0 && (
+        <section aria-label="Things to Do and Activities" className="space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <span className="text-[10px] font-mono uppercase tracking-[0.24em] text-[#C7AD85] block mb-1">
+                Local Guide Suggestions
               </span>
-              {[2, 3, 4, 5].map((d) => (
+              <h2 className="font-atelier text-3xl text-white">
+                Things to Do &amp; <span className="italic text-[#C7AD85]">Experiences</span>
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {availableCategories.map((cat) => (
                 <button
-                  key={d}
+                  key={cat}
                   type="button"
-                  onClick={() => setTripDays(d)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono border cursor-pointer transition-colors ${
-                    tripDays === d
+                  onClick={() => setActiveCategory(cat)}
+                  className={`px-3 py-1 rounded-full text-[11px] font-sans border transition-colors cursor-pointer ${
+                    activeCategory === cat
                       ? 'bg-[#C7AD85] border-[#C7AD85] text-[#05080D] font-semibold'
-                      : 'bg-[#060A10] border-white/[0.12] text-[#B8BEC7] hover:text-white'
+                      : 'bg-[#0B111A] border-white/[0.12] text-[#B8BEC7] hover:text-white'
                   }`}
                 >
-                  {d}D
+                  {cat}
                 </button>
               ))}
             </div>
-
-            <button
-              type="button"
-              onClick={handleAskAiGuide}
-              disabled={aiGuideLoading}
-              className="px-4 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.16em] inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60"
-            >
-              {aiGuideLoading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5" />
-              )}
-              <span>
-                {aiGuideLoading
-                  ? 'Consulting AI Guide...'
-                  : isAuthenticated
-                  ? `Generate ${tripDays}-Day AI Guide`
-                  : 'Ask AI Travel Guide'}
-              </span>
-            </button>
           </div>
-        </div>
-      </div>
 
-      {/* Tourist Places + Activity Checklist + Local Guide Advice */}
-      <div className="p-5 sm:p-6 border-t border-white/[0.08] bg-[#060A10]/60 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Tourist Places & Suggested Activities */}
-        <div className="lg:col-span-7 space-y-4">
-          {displayHighlights.length > 0 && (
-            <div>
-              <span className="block text-[10px] font-mono uppercase tracking-[0.2em] text-[#C7AD85] mb-2">
-                Tourist Places &amp; Key Landmarks
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {displayHighlights.map((place) => {
-                  const picked = selectedActivities.includes(place);
-                  return (
-                    <button
-                      key={place}
-                      type="button"
-                      onClick={() => toggleActivity(place)}
-                      className={`text-left p-3 rounded-md border flex items-start justify-between gap-2.5 transition-colors cursor-pointer ${
-                        picked
-                          ? 'bg-[#0F1724] border-[#C7AD85]/60 text-white'
-                          : 'bg-[#0B111A] border-white/[0.1] text-[#B8BEC7] hover:border-white/[0.25]'
-                      }`}
-                    >
-                      <span className="text-xs leading-snug">{place}</span>
-                      <span
-                        className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border ${
-                          picked
-                            ? 'bg-[#C7AD85] border-[#C7AD85] text-[#05080D]'
-                            : 'border-white/[0.2] text-[#858D99]'
-                        }`}
-                      >
-                        {picked ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
-                      </span>
-                    </button>
-                  );
-                })}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filteredActivities.map((act) => (
+              <div
+                key={act.id}
+                className="p-5 rounded-lg bg-[#0B111A] border border-white/[0.12] flex flex-col justify-between gap-3"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider">
+                    <span className="px-2 py-0.5 rounded bg-[#060A10] border border-[#C7AD85]/35 text-[#C7AD85]">
+                      {act.category}
+                    </span>
+                    <span className="text-[#858D99] inline-flex items-center gap-1">
+                      <Clock className="w-3 h-3 text-[#C7AD85]" />
+                      {act.duration}
+                    </span>
+                  </div>
+                  <h3 className="font-atelier text-xl text-white">{act.title}</h3>
+                  <p className="text-xs text-[#B8BEC7] leading-relaxed">{act.detail}</p>
+                </div>
+
+                <div className="pt-2 border-t border-white/[0.06] flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleAddActivityToDay(
+                        act.title,
+                        act.duration,
+                        act.category,
+                        selectedDayToAdd
+                      )
+                    }
+                    className="px-3.5 py-1.5 rounded-full bg-[#060A10] hover:bg-[#C7AD85] hover:text-[#05080D] border border-[#C7AD85]/40 text-[#C7AD85] text-[10.5px] font-mono uppercase tracking-[0.14em] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add to Day {selectedDayToAdd}</span>
+                  </button>
+                </div>
               </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* ─── D & E. DAY-WISE TRIP PLANNER + PERSONAL AI TRAVEL GUIDE ASSISTANT ── */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* D. AI-Powered Day-Wise Trip Planner */}
+        <div className="lg:col-span-7 p-6 rounded-xl bg-[#0B111A] border border-white/[0.12] space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
+            <div>
+              <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#C7AD85] block">
+                Day-Wise Itinerary
+              </span>
+              <h2 className="font-atelier text-2xl sm:text-3xl text-white">
+                Your {tripDays}-Day <span className="italic text-[#C7AD85]">Trip Plan</span>
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#060A10] border border-white/[0.12] text-xs font-mono">
+                <button
+                  type="button"
+                  onClick={() => handleDaysCountChange(tripDays - 1)}
+                  className="px-1.5 text-[#B8BEC7] hover:text-white cursor-pointer"
+                  aria-label="Fewer days"
+                >
+                  -
+                </button>
+                <span className="text-[#C7AD85]">{tripDays} Days</span>
+                <button
+                  type="button"
+                  onClick={() => handleDaysCountChange(tripDays + 1)}
+                  className="px-1.5 text-[#B8BEC7] hover:text-white cursor-pointer"
+                  aria-label="More days"
+                >
+                  +
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSaveItinerary}
+                disabled={isSaving}
+                className="px-4 py-1.5 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.16em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <BookmarkCheck className="w-3.5 h-3.5" />
+                <span>{isSaving ? 'Saving...' : 'Save Itinerary'}</span>
+              </button>
+            </div>
+          </div>
+
+          {saveFeedback && (
+            <div className="px-3.5 py-2.5 rounded-md bg-[#0F1724] border border-[#C7AD85]/40 text-xs text-[#F5F3EF]">
+              {saveFeedback.text}
             </div>
           )}
 
-          {displayExperiences.length > 0 && (
-            <div>
-              <span className="block text-[10px] font-mono uppercase tracking-[0.2em] text-[#C7AD85] mb-2">
-                Recommended Activities &amp; Guided Experiences
-              </span>
-              <div className="space-y-2">
-                {displayExperiences.map((exp) => {
-                  const picked = selectedActivities.includes(exp);
-                  return (
-                    <button
-                      key={exp}
-                      type="button"
-                      onClick={() => toggleActivity(exp)}
-                      className={`w-full text-left px-3.5 py-2.5 rounded-md border flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                        picked
-                          ? 'bg-[#0F1724] border-[#C7AD85]/55 text-white'
-                          : 'bg-[#0B111A] border-white/[0.1] text-[#B8BEC7] hover:border-white/[0.25]'
-                      }`}
-                    >
-                      <span className="text-xs leading-snug">{exp}</span>
-                      <span
-                        className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border ${
-                          picked
-                            ? 'bg-[#C7AD85] border-[#C7AD85] text-[#05080D]'
-                            : 'border-white/[0.2] text-[#858D99]'
-                        }`}
-                      >
-                        {picked ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Add Custom Activity to Plan */}
-          <form onSubmit={handleAddCustomActivity} className="flex items-center gap-2 pt-1">
+          {/* Add Custom Activity to Specific Day */}
+          <form
+            onSubmit={handleAddCustomActivity}
+            className="grid grid-cols-1 sm:grid-cols-[110px_120px_minmax(0,1fr)_auto] gap-2 p-3 rounded-md bg-[#060A10] border border-white/[0.08]"
+          >
+            <select
+              value={selectedDayToAdd}
+              onChange={(e) => setSelectedDayToAdd(Number(e.target.value))}
+              aria-label="Select target day"
+              className="h-9 px-2.5 rounded bg-[#0B111A] border border-white/[0.14] text-xs text-white"
+            >
+              {itinerary.map((d) => (
+                <option key={d.day} value={d.day}>
+                  Day {d.day}
+                </option>
+              ))}
+            </select>
+            <select
+              value={customTime}
+              onChange={(e) => setCustomTime(e.target.value)}
+              aria-label="Select time slot"
+              className="h-9 px-2.5 rounded bg-[#0B111A] border border-white/[0.14] text-xs text-white"
+            >
+              <option value="Morning">Morning</option>
+              <option value="Afternoon">Afternoon</option>
+              <option value="Evening">Evening</option>
+            </select>
             <input
               type="text"
-              value={customActivityInput}
-              onChange={(e) => setCustomActivityInput(e.target.value)}
-              placeholder={`Add a custom place or activity in ${targetLabel}...`}
-              className="flex-1 h-9 px-3 rounded-md bg-[#0B111A] border border-white/[0.14] focus:border-[#C7AD85] focus:outline-none text-xs text-white placeholder:text-[#858D99]"
+              value={customTitle}
+              onChange={(e) => setCustomTitle(e.target.value)}
+              placeholder={`Add custom activity for Day ${selectedDayToAdd}...`}
+              className="h-9 px-3 rounded bg-[#0B111A] border border-white/[0.14] focus:border-[#C7AD85] focus:outline-none text-xs text-white placeholder:text-[#858D99]"
             />
             <button
               type="submit"
-              className="h-9 px-3.5 rounded-md bg-[#0B111A] hover:border-[#C7AD85]/60 border border-white/[0.14] text-xs font-mono text-[#C7AD85] inline-flex items-center gap-1 cursor-pointer shrink-0"
+              className="h-9 px-3.5 rounded bg-[#0B111A] hover:border-[#C7AD85]/60 border border-white/[0.16] text-xs font-mono text-[#C7AD85] inline-flex items-center justify-center gap-1 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add</span>
             </button>
           </form>
+
+          {/* Day-by-Day Cards */}
+          <div className="space-y-4">
+            {itinerary.map((dayObj) => {
+              const estTotalHours = dayObj.items.reduce(
+                (sum, it) => sum + estimateHoursFromText(it.duration),
+                0
+              );
+              return (
+                <div
+                  key={dayObj.day}
+                  className="p-4 rounded-lg bg-[#060A10] border border-white/[0.1] space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/[0.06]">
+                    <h3 className="font-atelier text-lg text-white">{dayObj.title}</h3>
+                    <span className="text-[10.5px] font-mono text-[#C7AD85]">
+                      ~{estTotalHours.toFixed(1).replace(/\.0$/, '')} hrs planned
+                    </span>
+                  </div>
+
+                  {dayObj.items.length === 0 ? (
+                    <p className="text-xs text-[#858D99] py-2">
+                      No activities scheduled for Day {dayObj.day}. Add attractions or activities above.
+                    </p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {dayObj.items.map((item, idx) => (
+                        <li
+                          key={item.id}
+                          className="p-3 rounded bg-[#0B111A] border border-white/[0.08] flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-[#858D99]">
+                              <span className="text-[#C7AD85]">{item.timeOfDay}</span>
+                              <span>&bull;</span>
+                              <span>{item.duration}</span>
+                              <span>&bull;</span>
+                              <span>{item.type}</span>
+                            </div>
+                            <p className="text-xs sm:text-sm text-[#F5F3EF] mt-0.5">
+                              {item.title}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleMoveItem(dayObj.day, idx, -1)}
+                              disabled={idx === 0}
+                              aria-label="Move activity up"
+                              className="p-1 rounded hover:bg-white/[0.06] text-[#858D99] hover:text-white disabled:opacity-25 cursor-pointer"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMoveItem(dayObj.day, idx, 1)}
+                              disabled={idx === dayObj.items.length - 1}
+                              aria-label="Move activity down"
+                              className="p-1 rounded hover:bg-white/[0.06] text-[#858D99] hover:text-white disabled:opacity-25 cursor-pointer"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                            {itinerary.length > 1 && (
+                              <select
+                                value={dayObj.day}
+                                onChange={(e) =>
+                                  handleMoveItemToDay(dayObj.day, item, Number(e.target.value))
+                                }
+                                aria-label="Move to another day"
+                                className="h-6 px-1.5 rounded bg-[#060A10] border border-white/[0.12] text-[10px] font-mono text-[#B8BEC7]"
+                              >
+                                {itinerary.map((opt) => (
+                                  <option key={opt.day} value={opt.day}>
+                                    D{opt.day}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItem(dayObj.day, item.id)}
+                              aria-label={`Remove ${item.title}`}
+                              className="p-1 rounded hover:bg-red-500/10 text-[#858D99] hover:text-red-300 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Right Column: Your Planned Itinerary List + Local Guide Tips */}
-        <div className="lg:col-span-5 space-y-4">
-          <div className="p-4 rounded-md bg-[#0B111A] border border-white/[0.1] space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C7AD85] flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5" />
-                Your Planned Activities ({selectedActivities.length})
-              </span>
-              <span className="text-[10px] font-mono text-[#858D99]">
-                {tripDays}-Day Outline
-              </span>
+        {/* E. Personal AI Travel Guide Assistant + Local Tips */}
+        <div className="lg:col-span-5 space-y-5">
+          <div className="p-6 rounded-xl bg-[#0B111A] border border-white/[0.12] flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-full bg-[#C7AD85]/15 border border-[#C7AD85]/40 flex items-center justify-center">
+                  <MessageSquare className="w-4 h-4 text-[#C7AD85]" />
+                </div>
+                <div>
+                  <h3 className="font-atelier text-xl text-white leading-none">
+                    Personal AI <span className="italic text-[#C7AD85]">Travel Guide</span>
+                  </h3>
+                  <p className="text-[10.5px] font-mono text-[#858D99] mt-1">
+                    {isAuthenticated ? 'Live AI Copilot + Curated Guide' : 'Curated Local Guide Mode'}
+                  </p>
+                </div>
+              </div>
+              <Sparkles className="w-4 h-4 text-[#C7AD85]" />
             </div>
 
-            {selectedActivities.length === 0 ? (
-              <p className="text-xs text-[#858D99] py-2">
-                Click any landmark or experience on the left to add it to your activity schedule.
-              </p>
-            ) : (
-              <ul className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                {selectedActivities.map((item, idx) => (
-                  <li
-                    key={item}
-                    className="flex items-start justify-between gap-2 px-2.5 py-2 rounded bg-[#060A10] border border-white/[0.06] text-xs text-[#F5F3EF]"
-                  >
-                    <span>
-                      <span className="font-mono text-[#C7AD85] mr-1.5">
-                        Day {(idx % tripDays) + 1}:
-                      </span>
-                      {item}
+            {/* Conversation History */}
+            <div className="space-y-3 max-h-[340px] overflow-y-auto pr-1">
+              {guideMessages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className={`p-3.5 rounded-lg text-xs leading-relaxed whitespace-pre-line ${
+                    msg.role === 'user'
+                      ? 'ml-6 bg-[#C7AD85]/15 border border-[#C7AD85]/35 text-white'
+                      : 'mr-2 bg-[#060A10] border border-white/[0.1] text-[#F5F3EF]'
+                  }`}
+                >
+                  {msg.sourceLabel && (
+                    <span className="block text-[9.5px] font-mono uppercase tracking-[0.18em] text-[#C7AD85] mb-1">
+                      {msg.sourceLabel}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => toggleActivity(item)}
-                      aria-label={`Remove ${item}`}
-                      className="text-[#858D99] hover:text-red-300 shrink-0 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+                  )}
+                  {msg.text}
+                </div>
+              ))}
+              {isAskingGuide && (
+                <div className="p-3 rounded-lg bg-[#060A10] border border-white/[0.1] text-xs text-[#B8BEC7] inline-flex items-center gap-2">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#C7AD85]" />
+                  <span>Asking your Aveora travel guide...</span>
+                </div>
+              )}
+            </div>
+
+            {/* Quick Local Guide Prompts */}
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_GUIDE_QUESTIONS.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => handleAskQuestion(q)}
+                  disabled={isAskingGuide}
+                  className="px-2.5 py-1 rounded-full bg-[#060A10] hover:border-[#C7AD85]/55 border border-white/[0.12] text-[10.5px] text-[#B8BEC7] hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+
+            {/* Question Input */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleAskQuestion(questionInput);
+              }}
+              className="flex items-center gap-2 pt-1"
+            >
+              <input
+                type="text"
+                value={questionInput}
+                onChange={(e) => setQuestionInput(e.target.value)}
+                placeholder={`Ask your guide about ${guide?.name || cleanDest}...`}
+                className="flex-1 h-10 px-3.5 rounded-md bg-[#060A10] border border-white/[0.14] focus:border-[#C7AD85] focus:outline-none text-xs text-white placeholder:text-[#858D99]"
+              />
+              <button
+                type="submit"
+                disabled={isAskingGuide || !questionInput.trim()}
+                aria-label="Send question to AI Travel Guide"
+                className="h-10 px-4 rounded-md bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] inline-flex items-center justify-center cursor-pointer disabled:opacity-45"
+              >
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            </form>
           </div>
 
-          {displayTips.length > 0 && (
-            <div className="p-4 rounded-md bg-[#0B111A] border border-white/[0.1] space-y-2">
+          {/* Local Guide Advice & Travel Tips */}
+          {guide?.travelTips?.length > 0 && (
+            <div className="p-5 rounded-xl bg-[#0B111A] border border-white/[0.12] space-y-2.5">
               <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C7AD85] flex items-center gap-1.5">
                 <Lightbulb className="w-3.5 h-3.5" />
-                Local Guide Notes
+                Practical Guide Advisory
               </span>
-              <ul className="space-y-1.5">
-                {displayTips.map((tip) => (
+              <ul className="space-y-2">
+                {guide.travelTips.map((tip) => (
                   <li key={tip} className="text-xs text-[#B8BEC7] leading-relaxed">
                     &bull; {tip}
                   </li>
@@ -594,49 +972,8 @@ export default function DestinationGuidePanel({
               </ul>
             </div>
           )}
-
-          {/* Live AI Copilot & Dining Recommendations Output */}
-          {aiGuideError && (
-            <div className="p-3 rounded-md bg-[#1D0B0E] border border-red-500/35 text-xs text-red-200 flex items-center justify-between gap-2">
-              <span>{aiGuideError}</span>
-              {!isAuthenticated && (
-                <Link
-                  to="/login"
-                  className="text-[#C7AD85] font-mono uppercase tracking-wider shrink-0 hover:underline"
-                >
-                  Sign In
-                </Link>
-              )}
-            </div>
-          )}
-
-          {aiGuideResult && (
-            <div className="p-4 rounded-md bg-[#0F1724] border border-[#C7AD85]/45 space-y-2">
-              <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C7AD85] block">
-                Aveora AI Guide Response
-              </span>
-              <p className="text-xs text-[#F5F3EF] leading-relaxed whitespace-pre-line">
-                {aiGuideResult.reasoning ||
-                  aiGuideResult.summary ||
-                  aiGuideResult.answer ||
-                  JSON.stringify(aiGuideResult)}
-              </p>
-              {aiFoodResult?.recommendations?.length > 0 && (
-                <div className="pt-2 border-t border-white/[0.08] space-y-1">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#C7AD85] flex items-center gap-1">
-                    <Utensils className="w-3 h-3" /> Dining Suggestions
-                  </span>
-                  {aiFoodResult.recommendations.slice(0, 3).map((food, idx) => (
-                    <p key={idx} className="text-xs text-[#B8BEC7]">
-                      &bull; {food.name || food.dish || food}
-                    </p>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }

@@ -140,14 +140,14 @@ export default function HomePage() {
                 <div className="inline-flex items-center gap-3 mb-4">
                   <span className="h-px w-6 bg-[#C7AD85]" />
                   <span className="font-sans text-[10px] uppercase tracking-[0.32em] text-[#C7AD85]">
-                    Personalized Trip Planner
+                    AI Travel Guide
                   </span>
                 </div>
                 <h2 className="font-atelier font-normal text-4xl sm:text-5xl text-white tracking-[-0.015em] leading-[1.08]">
-                  Design Your <span className="italic text-[#C7AD85]">Bespoke Itinerary.</span>
+                  Plan Your <span className="italic text-[#C7AD85]">Next Destination.</span>
                 </h2>
                 <p className="mt-3 text-sm sm:text-base text-[#B8BEC7] font-light">
-                  Enter your departure city, destination, dates, budget tier, and style to match verified corridors.
+                  Enter your departure city, destination, and travel dates to discover attractions, activities, and a personalized itinerary.
                 </p>
               </div>
               <JourneySearch

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Bus, MapPin, Plane, Ship, Train } from 'lucide-react';
 import { STATION_DIRECTORY } from '../../data/multiModalCatalog';
+import { ALL_DESTINATION_GUIDES } from '../../data/destinationGuidesCatalog';
 import { travelApi } from '../../services/api';
 
 const FERRY_HUB_CODES = new Set(['IXZ', 'HVL', 'ERS', 'CSMT', 'MAO', 'MAA', 'HWH']);
@@ -11,7 +12,10 @@ function getModeHubScore(station, transportMode) {
   return 0;
 }
 
-function formatSelectedLabel(station, transportMode) {
+function formatSelectedLabel(station, transportMode, includeDestinations) {
+  if (includeDestinations && station.isDestinationGuide) {
+    return station.city || station.station_name;
+  }
   if (transportMode === 'Flight' && station.hasAirport && station.airportCode) {
     return `${station.city || station.station_name} (${station.airportCode})`;
   }
@@ -35,6 +39,7 @@ export default function StationAutocompleteInput({
   editorial = false,
   surface = 'default',
   transportMode = 'Train',
+  includeDestinations = false,
   hasError = false,
   errorText = '',
 }) {
@@ -90,7 +95,22 @@ export default function StationAutocompleteInput({
       const lower = q.toLowerCase();
       let pool = STATION_DIRECTORY;
 
-      if (transportMode === 'Flight') {
+      if (includeDestinations) {
+        const destEntries = ALL_DESTINATION_GUIDES.map((g) => ({
+          station_code: (g.id || g.name).slice(0, 4).toUpperCase(),
+          station_name: g.name,
+          city: g.name,
+          state: g.region,
+          isDestinationGuide: true,
+        }));
+        const seenNames = new Set();
+        pool = [...destEntries, ...STATION_DIRECTORY].filter((item) => {
+          const key = `${(item.city || '').toLowerCase()}-${item.station_code}`;
+          if (seenNames.has(key)) return false;
+          seenNames.add(key);
+          return true;
+        });
+      } else if (transportMode === 'Flight') {
         pool = STATION_DIRECTORY.filter((s) => s.hasAirport);
       } else if (transportMode === 'Ferry') {
         pool = [...STATION_DIRECTORY].sort(
@@ -104,10 +124,10 @@ export default function StationAutocompleteInput({
               s.station_code.toLowerCase().includes(lower) ||
               s.station_name.toLowerCase().includes(lower) ||
               s.city.toLowerCase().includes(lower) ||
-              s.state.toLowerCase().includes(lower) ||
+              (s.state && s.state.toLowerCase().includes(lower)) ||
               (s.airportCode && s.airportCode.toLowerCase().includes(lower))
           )
-        : pool.slice(0, 6);
+        : pool.slice(0, 7);
 
       setSuggestions(filtered.slice(0, 8));
       setActiveIndex(-1);
@@ -118,10 +138,10 @@ export default function StationAutocompleteInput({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [value, open, transportMode]);
+  }, [value, open, transportMode, includeDestinations]);
 
   const handleSelect = (stn) => {
-    const formatted = formatSelectedLabel(stn, transportMode);
+    const formatted = formatSelectedLabel(stn, transportMode, includeDestinations);
     onChange?.(formatted);
     onSelectStation?.(stn);
     setOpen(false);
