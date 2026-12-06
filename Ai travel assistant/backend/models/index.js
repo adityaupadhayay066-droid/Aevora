@@ -55,6 +55,8 @@ const HotelReservation = require('./HotelReservation');
 const ProcessedWebhookEvent = require('./ProcessedWebhookEvent');
 const IdempotencyKey = require('./IdempotencyKey');
 const BookingEvent = require('./BookingEvent');
+const Wallet = require('./Wallet');
+const WalletTransaction = require('./WalletTransaction');
 
 
 // Relationships
@@ -97,6 +99,14 @@ AdminLog.belongsTo(User, { foreignKey: 'admin_id' });
 
 User.hasMany(SecurityAlert, { foreignKey: 'user_id', onDelete: 'CASCADE' });
 SecurityAlert.belongsTo(User, { foreignKey: 'user_id' });
+
+// Wallet Relationships
+User.hasOne(Wallet, { foreignKey: 'user_id', onDelete: 'CASCADE' });
+Wallet.belongsTo(User, { foreignKey: 'user_id' });
+Wallet.hasMany(WalletTransaction, { foreignKey: 'wallet_id', onDelete: 'CASCADE' });
+WalletTransaction.belongsTo(Wallet, { foreignKey: 'wallet_id' });
+User.hasMany(WalletTransaction, { foreignKey: 'user_id', onDelete: 'CASCADE' });
+WalletTransaction.belongsTo(User, { foreignKey: 'user_id' });
 
 User.hasMany(RefreshToken, { foreignKey: 'user_id', onDelete: 'CASCADE' });
 RefreshToken.belongsTo(User, { foreignKey: 'user_id' });
@@ -285,6 +295,8 @@ module.exports = {
   BookingEvent,
   Organization,
   ApiKey,
-  ApiUsageLog
+  ApiUsageLog,
+  Wallet,
+  WalletTransaction
 };
 

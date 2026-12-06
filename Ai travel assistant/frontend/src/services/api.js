@@ -180,4 +180,12 @@ export const bookingApi = {
     api.get(`/payment/status/${encodeURIComponent(bookingId)}`),
 };
 
+export const walletApi = {
+  getWallet: async () => api.get('/wallet'),
+  topUp: async ({ amount, method = 'INSTANT_TOPUP', description }) =>
+    api.post('/wallet/topup', { amount, method, description }),
+  pay: async ({ amount, description }) =>
+    api.post('/wallet/pay', { amount, description }),
+};
+
 export default api;

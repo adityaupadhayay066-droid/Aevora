@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -10,14 +10,16 @@ import {
   ShieldAlert,
   ShieldCheck,
   User as UserIcon,
+  Wallet,
 } from 'lucide-react';
 import { useScrollState } from '../../hooks/useScrollState';
 import { useAuth } from '../../context/AuthContext';
 import { useSOS } from '../../context/SOSContext';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
-import { resolveMediaUrl } from '../../services/api';
+import { resolveMediaUrl, walletApi } from '../../services/api';
 import { destinationsCollection } from '../../data/destinationsData';
 import { AtelierEmblem } from '../../features/ai-studio/components/StudioPrimitives';
+import WalletPopover, { formatINR } from '../wallet/WalletPopover';
 
 const NAV_LINKS = [
   { name: 'Home', path: '/' },
@@ -28,28 +30,27 @@ const NAV_LINKS = [
   { name: 'About', path: '/about' },
 ];
 
-const LANGUAGES = [
-  { code: 'EN', label: 'English' },
-  { code: 'JA', label: '日本語' },
-  { code: 'HI', label: 'हिन्दी' },
-];
-
 const focusRing =
   'focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C7AD85] focus-visible:ring-offset-0';
 
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
-  const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [destMenuOpen, setDestMenuOpen] = useState(false);
-  const [language, setLanguage] = useState('EN');
+  const [walletMenuOpen, setWalletMenuOpen] = useState(false);
+  const [walletData, setWalletData] = useState(null);
+  const [walletTransactions, setWalletTransactions] = useState([]);
+  const [walletLoading, setWalletLoading] = useState(false);
+  const [walletError, setWalletError] = useState('');
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, hovered: false });
 
   const navShellRef = useRef(null);
   const userMenuRef = useRef(null);
   const userButtonRef = useRef(null);
-  const langMenuRef = useRef(null);
   const destMenuRef = useRef(null);
+  const walletMenuRef = useRef(null);
+  const mobileWalletRef = useRef(null);
+  const mobileWalletPopoverRef = useRef(null);
   const destHoverTimerRef = useRef(null);
 
   const { isScrolled } = useScrollState(40);
@@ -60,20 +61,51 @@ export default function Navbar() {
 
   const previewDestinations = useMemo(() => destinationsCollection.slice(0, 6), []);
 
+  const fetchWallet = useCallback(async () => {
+    if (!isAuthenticated) {
+      setWalletData(null);
+      setWalletTransactions([]);
+      setWalletError('');
+      return;
+    }
+    setWalletLoading(true);
+    setWalletError('');
+    try {
+      const res = await walletApi.getWallet();
+      setWalletData(res.data?.wallet || null);
+      setWalletTransactions(res.data?.transactions || []);
+    } catch (err) {
+      setWalletError(err.response?.data?.message || 'Unable to load wallet.');
+    } finally {
+      setWalletLoading(false);
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    fetchWallet();
+  }, [fetchWallet]);
+
+  const handleWalletUpdated = useCallback((updatedWallet, newTx) => {
+    setWalletData(updatedWallet);
+    if (newTx) {
+      setWalletTransactions((prev) => [newTx, ...prev].slice(0, 25));
+    }
+  }, []);
+
   // Close open popovers when scrolling hides the navbar
   useEffect(() => {
     if (!isScrolled) return;
     setUserMenuOpen(false);
-    setLangMenuOpen(false);
     setDestMenuOpen(false);
+    setWalletMenuOpen(false);
   }, [isScrolled]);
 
   // Close open popovers on route change
   useEffect(() => {
     setMobileMenuOpen(false);
     setUserMenuOpen(false);
-    setLangMenuOpen(false);
     setDestMenuOpen(false);
+    setWalletMenuOpen(false);
   }, [location.pathname, location.search]);
 
   // Escape & outside pointerdown dismissal
@@ -81,8 +113,8 @@ export default function Navbar() {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         setMobileMenuOpen(false);
-        setLangMenuOpen(false);
         setDestMenuOpen(false);
+        setWalletMenuOpen(false);
         setUserMenuOpen((open) => {
           if (open) userButtonRef.current?.focus();
           return false;
@@ -93,11 +125,14 @@ export default function Navbar() {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
         setUserMenuOpen(false);
       }
-      if (langMenuRef.current && !langMenuRef.current.contains(e.target)) {
-        setLangMenuOpen(false);
-      }
       if (destMenuRef.current && !destMenuRef.current.contains(e.target)) {
         setDestMenuOpen(false);
+      }
+      const inDesktopWallet = walletMenuRef.current?.contains(e.target);
+      const inMobileWallet = mobileWalletRef.current?.contains(e.target);
+      const inMobilePopover = mobileWalletPopoverRef.current?.contains(e.target);
+      if (!inDesktopWallet && !inMobileWallet && !inMobilePopover) {
+        setWalletMenuOpen(false);
       }
     };
 
@@ -375,42 +410,49 @@ export default function Navbar() {
             })}
           </div>
 
-          {/* Right: Language Selector, Profile / Auth & SOS Button */}
+          {/* Right: Wallet, Profile / Auth & SOS Button */}
           <div className="hidden md:flex items-center gap-2 lg:gap-2.5 shrink-0">
-            {/* Compact Language Selector */}
-            <div className="relative" ref={langMenuRef}>
+            {/* Wallet Pill & Popover */}
+            <div className="relative" ref={walletMenuRef}>
               <button
                 type="button"
-                onClick={() => setLangMenuOpen((v) => !v)}
-                aria-expanded={langMenuOpen}
-                aria-label="Select Language"
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-white/[0.14] bg-white/[0.04] hover:border-[#C7AD85]/55 text-[10px] font-sans uppercase tracking-[0.16em] text-[#B8BEC7] hover:text-white transition-colors cursor-pointer ${focusRing}`}
+                onClick={() => {
+                  setWalletMenuOpen((v) => {
+                    const next = !v;
+                    if (next && isAuthenticated) fetchWallet();
+                    return next;
+                  });
+                  setUserMenuOpen(false);
+                  setDestMenuOpen(false);
+                }}
+                aria-expanded={walletMenuOpen}
+                aria-label="Open Aveora Wallet"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border transition-colors text-[10px] font-sans uppercase tracking-[0.14em] whitespace-nowrap cursor-pointer ${focusRing} ${
+                  walletMenuOpen
+                    ? 'border-[#C7AD85]/70 bg-[#C7AD85]/15 text-white'
+                    : 'border-[#C7AD85]/30 bg-white/[0.04] hover:border-[#C7AD85]/60 text-[#E5E7EB] hover:text-white'
+                }`}
               >
-                <span>{language}</span>
-                <ChevronDown
-                  className={`w-3 h-3 transition-transform ${langMenuOpen ? 'rotate-180' : ''}`}
-                />
+                <Wallet className="w-3.5 h-3.5 text-[#C7AD85] shrink-0" />
+                <span>
+                  {isAuthenticated && walletData
+                    ? formatINR(walletData.balance)
+                    : 'Wallet'}
+                </span>
               </button>
-              {langMenuOpen && (
-                <div className="absolute right-0 mt-2.5 w-28 rounded-xl bg-[#070C12]/95 backdrop-blur-xl border border-[#C7AD85]/25 py-1 shadow-2xl z-50">
-                  {LANGUAGES.map((lang) => (
-                    <button
-                      key={lang.code}
-                      type="button"
-                      onClick={() => {
-                        setLanguage(lang.code);
-                        setLangMenuOpen(false);
-                      }}
-                      className={`w-full px-3 py-1.5 text-left text-[11px] flex items-center justify-between transition-colors cursor-pointer ${
-                        language === lang.code
-                          ? 'text-[#C7AD85] bg-white/[0.06]'
-                          : 'text-[#B8BEC7] hover:text-white hover:bg-white/[0.04]'
-                      }`}
-                    >
-                      <span>{lang.label}</span>
-                      <span className="text-[9px] font-mono opacity-70">{lang.code}</span>
-                    </button>
-                  ))}
+
+              {walletMenuOpen && (
+                <div className="absolute right-0 mt-3 z-50">
+                  <WalletPopover
+                    isAuthenticated={isAuthenticated}
+                    wallet={walletData}
+                    transactions={walletTransactions}
+                    loading={walletLoading}
+                    error={walletError}
+                    onRefresh={fetchWallet}
+                    onWalletUpdated={handleWalletUpdated}
+                    onClose={() => setWalletMenuOpen(false)}
+                  />
                 </div>
               )}
             </div>
@@ -548,8 +590,26 @@ export default function Navbar() {
             </button>
           </div>
 
-          {/* Mobile: Animated Hamburger & SOS Shortcut */}
-          <div className="flex md:hidden items-center gap-2">
+          {/* Mobile: Wallet, SOS Shortcut & Animated Hamburger */}
+          <div className="flex md:hidden items-center gap-1.5" ref={mobileWalletRef}>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setWalletMenuOpen((v) => {
+                  const next = !v;
+                  if (next && isAuthenticated) fetchWallet();
+                  return next;
+                });
+              }}
+              aria-expanded={walletMenuOpen}
+              aria-label="Open Aveora Wallet"
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-[#C7AD85]/35 bg-white/[0.05] text-[10px] font-sans uppercase tracking-[0.12em] text-white cursor-pointer ${focusRing}`}
+            >
+              <Wallet className="w-3.5 h-3.5 text-[#C7AD85]" />
+              <span>{isAuthenticated && walletData ? formatINR(walletData.balance) : 'Wallet'}</span>
+            </button>
+
             <button
               type="button"
               onClick={(e) => toggleSOS(e.currentTarget)}
@@ -589,6 +649,31 @@ export default function Navbar() {
           </div>
         </nav>
       </div>
+
+      {/* Mobile Wallet Popover */}
+      <AnimatePresence>
+        {walletMenuOpen && (
+          <motion.div
+            ref={mobileWalletPopoverRef}
+            initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+            transition={{ duration: 0.2 }}
+            className="pointer-events-auto fixed inset-x-3 top-20 z-50 flex justify-center md:hidden"
+          >
+            <WalletPopover
+              isAuthenticated={isAuthenticated}
+              wallet={walletData}
+              transactions={walletTransactions}
+              loading={walletLoading}
+              error={walletError}
+              onRefresh={fetchWallet}
+              onWalletUpdated={handleWalletUpdated}
+              onClose={() => setWalletMenuOpen(false)}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Mobile Glass Drawer */}
       <AnimatePresence>
@@ -670,29 +755,6 @@ export default function Navbar() {
                     </Link>
                   );
                 })}
-
-                {/* Mobile Language Switcher */}
-                <div className="flex items-center justify-between px-3 py-2.5 mt-2 border-t border-white/[0.1]">
-                  <span className="text-[10px] uppercase tracking-[0.2em] text-[#858D99]">
-                    Language
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    {LANGUAGES.map((lang) => (
-                      <button
-                        key={lang.code}
-                        type="button"
-                        onClick={() => setLanguage(lang.code)}
-                        className={`px-2.5 py-1 rounded-full text-[10px] font-mono border cursor-pointer ${
-                          language === lang.code
-                            ? 'bg-[#C7AD85] text-[#05080D] border-[#C7AD85] font-semibold'
-                            : 'text-[#B8BEC7] border-white/[0.15]'
-                        }`}
-                      >
-                        {lang.code}
-                      </button>
-                    ))}
-                  </div>
-                </div>
 
                 <div className="h-px bg-white/[0.1] my-2" />
 
