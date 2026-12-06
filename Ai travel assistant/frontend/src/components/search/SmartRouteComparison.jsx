@@ -36,7 +36,8 @@ function buildAiExplanation(route, { isFastest, isCheapest, transfersCount }) {
 }
 
 /**
- * Editorial AI Route Recommendations & Comparison List.
+ * Editorial AI Route Recommendations & Comparison List
+ * Styled in Aveora's Midnight Obsidian (#05080D / #0B111A) & Champagne Gold (#C7AD85).
  */
 export default function SmartRouteComparison({
   routes = [],
@@ -54,7 +55,7 @@ export default function SmartRouteComparison({
         {[1, 2, 3].map((idx) => (
           <div
             key={idx}
-            className="h-32 rounded-sm bg-[#151F18] border border-[#CDB58F]/[0.18] animate-pulse"
+            className="h-32 rounded-lg bg-[#0B111A] border border-white/[0.1] animate-pulse"
           />
         ))}
       </div>
@@ -63,11 +64,11 @@ export default function SmartRouteComparison({
 
   if (!routes || routes.length === 0) {
     return (
-      <div className="p-8 rounded-sm bg-[#111913] border border-[#CDB58F]/[0.18] text-center space-y-2">
-        <p className="font-atelier text-xl text-[#F4F3ED]">
+      <div className="p-8 rounded-lg bg-[#0B111A] border border-white/[0.12] text-center space-y-2">
+        <p className="font-atelier text-xl text-[#F5F3EF]">
           No Matching Corridors Found
         </p>
-        <p className="text-xs text-[#9BA99F] max-w-sm mx-auto leading-relaxed">
+        <p className="text-xs text-[#B8BEC7] max-w-sm mx-auto leading-relaxed">
           Refine your origin, destination, departure date, or transportation filter to view available routes.
         </p>
       </div>
@@ -80,17 +81,17 @@ export default function SmartRouteComparison({
   return (
     <div className="space-y-4">
       {/* Header + Editorial Sort Tabs */}
-      <div className="flex flex-col gap-3 pb-3 border-b border-[#CDB58F]/[0.18]">
+      <div className="flex flex-col gap-3 pb-3 border-b border-white/[0.1]">
         <div className="flex items-baseline justify-between gap-2">
           <div>
-            <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#CDB58F] block">
+            <span className="text-[10px] font-mono uppercase tracking-[0.24em] text-[#C7AD85] block">
               AI Route Recommendations
             </span>
-            <h2 className="font-atelier text-2xl font-normal text-[#F4F3ED]">
-              Curated <span className="italic text-[#CDB58F]">Corridors</span>
+            <h2 className="font-atelier text-2xl font-normal text-white">
+              Curated <span className="italic text-[#C7AD85]">Corridors</span>
             </h2>
           </div>
-          <span className="text-[11px] font-mono text-[#9BA99F]">
+          <span className="text-[11px] font-mono text-[#858D99]">
             {routes.length} {routes.length === 1 ? 'route' : 'routes'}
           </span>
         </div>
@@ -110,10 +111,10 @@ export default function SmartRouteComparison({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onChangeSort?.(opt.id)}
-                className={`px-3 py-1.5 rounded-sm text-[11px] font-sans tracking-wide border transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-full text-[11px] font-sans tracking-wide border transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#47765B]/35 border-[#CDB58F] text-[#F4F3ED] font-medium'
-                    : 'bg-[#111913] border-[#CDB58F]/[0.18] text-[#9BA99F] hover:text-[#F4F3ED]'
+                    ? 'bg-[#C7AD85] border-[#C7AD85] text-[#05080D] font-semibold'
+                    : 'bg-[#0B111A] border-white/[0.12] text-[#B8BEC7] hover:text-white hover:border-[#C7AD85]/40'
                 }`}
               >
                 {opt.label}
@@ -142,10 +143,10 @@ export default function SmartRouteComparison({
             <article
               key={route.id}
               onClick={() => onSelectRoute?.(route.id)}
-              className={`p-4 rounded-sm border transition-colors cursor-pointer ${
+              className={`p-4 rounded-lg border transition-all duration-200 cursor-pointer ${
                 isSelected
-                  ? 'bg-[#151F18] border-[#CDB58F] shadow-[inset_3px_0_0_#CDB58F]'
-                  : 'bg-[#111913] border-[#CDB58F]/[0.18] hover:border-[#CDB58F]/45 hover:bg-[#151F18]/70'
+                  ? 'bg-[#0F1724] border-[#C7AD85]/70 shadow-[inset_3px_0_0_#C7AD85,0_12px_32px_rgba(0,0,0,0.45)]'
+                  : 'bg-[#0B111A] border-white/[0.1] hover:border-[#C7AD85]/40 hover:bg-[#0E1520]'
               }`}
             >
               {/* Top Row: Transport Type + Badges + Price */}
@@ -157,52 +158,52 @@ export default function SmartRouteComparison({
                     return (
                       <span
                         key={m}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-[#0B100D] border border-[#CDB58F]/[0.18] text-[10px] font-mono uppercase tracking-wider text-[#F4F3ED]"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#060A10] border border-white/[0.1] text-[10px] font-mono uppercase tracking-wider text-[#F5F3EF]"
                       >
-                        <Icon className="w-3 h-3 text-[#CDB58F]" />
+                        <Icon className="w-3 h-3 text-[#C7AD85]" />
                         <span>{mm.label}</span>
                       </span>
                     );
                   })}
                   {isFastest && (
-                    <span className="px-2 py-0.5 rounded-sm bg-[#47765B]/30 border border-[#47765B] text-[10px] font-mono text-[#F4F3ED]">
+                    <span className="px-2 py-0.5 rounded-md bg-white/[0.06] border border-white/[0.15] text-[10px] font-mono text-[#F5F3EF]">
                       Fastest
                     </span>
                   )}
                   {isCheapest && (
-                    <span className="px-2 py-0.5 rounded-sm bg-[#CDB58F]/15 border border-[#CDB58F]/45 text-[10px] font-mono text-[#CDB58F]">
+                    <span className="px-2 py-0.5 rounded-md bg-[#C7AD85]/12 border border-[#C7AD85]/40 text-[10px] font-mono text-[#C7AD85]">
                       Lowest Fare
                     </span>
                   )}
                 </div>
 
                 <div className="text-right shrink-0">
-                  <span className="font-mono text-base font-semibold text-[#CDB58F] tabular-nums">
+                  <span className="font-mono text-base font-semibold text-[#C7AD85] tabular-nums">
                     ₹{displayFare.toLocaleString('en-IN')}
                   </span>
-                  <span className="block text-[9.5px] font-mono text-[#9BA99F]">
+                  <span className="block text-[9.5px] font-mono text-[#858D99]">
                     {passengers > 1 ? `for ${passengers} pax` : 'est. base'}
                   </span>
                 </div>
               </div>
 
-              {/* Departure -> Arrival & Route Title */}
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                <h3 className="font-atelier text-lg font-normal text-[#F4F3ED]">
+              {/* Departure -> Arrival */}
+              <div className="mb-1.5">
+                <h3 className="font-atelier text-lg font-normal text-white">
                   {route.origin.city} ({route.origin.code}){' '}
-                  <span className="text-[#CDB58F] mx-1">&rarr;</span>{' '}
+                  <span className="text-[#C7AD85] mx-1">&rarr;</span>{' '}
                   {route.destination.city} ({route.destination.code})
                 </h3>
               </div>
 
               {/* Metrics Row */}
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono text-[#9BA99F] mb-2.5">
-                <span className="inline-flex items-center gap-1 text-[#F4F3ED]">
-                  <Clock className="w-3 h-3 text-[#CDB58F]" />
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono text-[#858D99] mb-2.5">
+                <span className="inline-flex items-center gap-1 text-[#F5F3EF]">
+                  <Clock className="w-3 h-3 text-[#C7AD85]" />
                   {formatDuration(route.totalDurationMin)}
                 </span>
-                <span className="inline-flex items-center gap-1">
-                  <Layers className="w-3 h-3 text-[#47765B]" />
+                <span className="inline-flex items-center gap-1 text-[#B8BEC7]">
+                  <Layers className="w-3 h-3 text-[#C7AD85]/75" />
                   {transfersCount === 0
                     ? 'Direct'
                     : `${transfersCount} Transfer${transfersCount > 1 ? 's' : ''}`}
@@ -211,16 +212,16 @@ export default function SmartRouteComparison({
               </div>
 
               {/* AI Recommendation Explanation */}
-              <p className="text-xs text-[#9BA99F] leading-relaxed flex items-start gap-1.5 mb-3">
-                <Sparkles className="w-3.5 h-3.5 text-[#CDB58F] shrink-0 mt-0.5" />
+              <p className="text-xs text-[#B8BEC7] leading-relaxed flex items-start gap-1.5 mb-3 font-light">
+                <Sparkles className="w-3.5 h-3.5 text-[#C7AD85] shrink-0 mt-0.5" />
                 <span>{explanation}</span>
               </p>
 
               {/* Select Journey Action Row */}
-              <div className="pt-2.5 border-t border-[#CDB58F]/[0.14] flex items-center justify-between gap-2">
+              <div className="pt-2.5 border-t border-white/[0.08] flex items-center justify-between gap-2">
                 <span
-                  className={`inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.14em] ${
-                    isSelected ? 'text-[#CDB58F]' : 'text-[#9BA99F]'
+                  className={`inline-flex items-center gap-1.5 text-[10.5px] font-mono uppercase tracking-[0.16em] ${
+                    isSelected ? 'text-[#C7AD85]' : 'text-[#858D99]'
                   }`}
                 >
                   {isSelected ? (
@@ -241,10 +242,10 @@ export default function SmartRouteComparison({
                       onSelectRoute?.(route.id);
                       onConfigureRoute(route);
                     }}
-                    className={`px-3 py-1.5 rounded-sm text-[10.5px] font-sans uppercase tracking-[0.16em] inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    className={`px-3.5 py-1.5 rounded-full text-[10.5px] font-sans uppercase tracking-[0.16em] inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-[#CDB58F] text-[#0B100D] font-semibold'
-                        : 'bg-[#0B100D] border border-[#CDB58F]/35 text-[#CDB58F] hover:bg-[#CDB58F] hover:text-[#0B100D]'
+                        ? 'bg-[#C7AD85] text-[#05080D] font-semibold'
+                        : 'bg-[#060A10] border border-[#C7AD85]/35 text-[#C7AD85] hover:bg-[#C7AD85] hover:text-[#05080D]'
                     }`}
                   >
                     <span>Configure Fare</span>

@@ -159,7 +159,7 @@ export default function StationAutocompleteInput({
           htmlFor={inputId}
           className={
             surface === 'command'
-              ? 'block h-4 leading-4 text-[10px] font-mono font-medium uppercase tracking-[0.18em] text-[#9BA99F] mb-1.5 truncate'
+              ? 'block h-4 leading-4 text-[10px] font-mono font-medium uppercase tracking-[0.18em] text-[#B8BEC7] mb-1.5 truncate'
               : editorial
               ? 'block h-4 leading-4 text-[10px] font-sans font-medium uppercase tracking-[0.18em] text-[#9BA3B2] mb-1.5 truncate'
               : 'block text-[11px] font-semibold uppercase tracking-wider text-[#91B39A] mb-1.5 ml-1'
@@ -194,9 +194,9 @@ export default function StationAutocompleteInput({
             compact
               ? 'atelier-input h-9 pl-8 pr-2.5 text-xs'
               : surface === 'command'
-              ? `w-full h-11 pl-10 pr-3.5 rounded-sm bg-[#0B100D] border ${
-                  hasError ? 'border-red-500/80' : 'border-[#CDB58F]/[0.18] focus:border-[#CDB58F]'
-                } focus:outline-none text-sm text-[#F4F3ED] placeholder:text-[#9BA99F]/60 transition-colors`
+              ? `w-full h-11 pl-10 pr-3.5 rounded-md bg-[#060A10] border ${
+                  hasError ? 'border-red-500/80' : 'border-white/[0.14] focus:border-[#C7AD85]'
+                } focus:outline-none text-sm text-[#F5F3EF] placeholder:text-[#858D99] transition-colors`
               : editorial
               ? `w-full h-12 pl-10 pr-3.5 rounded-md bg-[#10141E] border ${
                   hasError ? 'border-red-500/80' : 'border-[#292E3A] focus:border-[#CDB58F]'
@@ -216,11 +216,11 @@ export default function StationAutocompleteInput({
         <div
           role="listbox"
           className={`absolute left-0 right-0 mt-1.5 z-50 ${
-            compact ? 'rounded-[2px]' : editorial ? 'rounded-md' : 'rounded-xl'
-          } bg-[#0D1018] border border-[#292E3A] shadow-[0_20px_50px_rgba(0,0,0,0.8)] overflow-hidden max-h-64 overflow-y-auto`}
+            compact ? 'rounded-[2px]' : surface === 'command' ? 'rounded-md' : editorial ? 'rounded-md' : 'rounded-xl'
+          } bg-[#0B111A] border border-white/[0.16] shadow-[0_24px_60px_rgba(0,0,0,0.85)] overflow-hidden max-h-64 overflow-y-auto`}
         >
           {loading && suggestions.length === 0 ? (
-            <div className="px-3.5 py-2.5 text-xs text-[#9BA3B2] font-mono">
+            <div className="px-3.5 py-2.5 text-xs text-[#858D99] font-mono">
               Searching {transportMode.toLowerCase()} hubs...
             </div>
           ) : (
@@ -235,13 +235,13 @@ export default function StationAutocompleteInput({
                   role="option"
                   aria-selected={isHighlighted}
                   onClick={() => handleSelect(stn)}
-                  className={`w-full text-left px-3.5 py-2.5 border-b border-[#292E3A]/60 last:border-b-0 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                    isHighlighted ? 'bg-[#171C28]' : 'hover:bg-[#141925]'
+                  className={`w-full text-left px-3.5 py-2.5 border-b border-white/[0.06] last:border-b-0 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                    isHighlighted ? 'bg-[#131C2A]' : 'hover:bg-[#101824]'
                   }`}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono font-semibold text-[#CDB58F]">
+                      <span className="text-[11px] font-mono font-semibold text-[#C7AD85]">
                         {displayCode}
                       </span>
                       <span className="text-xs font-medium text-[#F5F3EF] truncate">
@@ -254,7 +254,7 @@ export default function StationAutocompleteInput({
                           : stn.station_name}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#9BA3B2] truncate mt-0.5">
+                    <p className="text-[11px] text-[#858D99] truncate mt-0.5">
                       {stn.city}
                       {stn.state ? `, ${stn.state}` : ''}
                       {transportMode === 'Train' && stn.platforms
@@ -262,7 +262,7 @@ export default function StationAutocompleteInput({
                         : ''}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0 text-[#CDB58F]/80">
+                  <div className="flex items-center gap-1.5 shrink-0 text-[#C7AD85]/80">
                     <ModeIcon className="w-3.5 h-3.5" />
                   </div>
                 </button>
