@@ -112,6 +112,21 @@ function normalizeBackendTransport(item, idx, sourceMeta, destMeta) {
           },
         ];
 
+  const defaultClassesByMode =
+    mode === 'air'
+      ? ['Economy', 'Premium Economy', 'Business']
+      : mode === 'road'
+      ? ['AC Seater', 'Volvo AC', 'Semi-Sleeper']
+      : mode === 'transit'
+      ? ['Standard Deck', 'Premium', 'Deluxe']
+      : ['SL', '3A', '2A', '1A'];
+
+  const totalLegCost = normalizedLegs.reduce((sum, l) => sum + Number(l.costInr || 0), 0);
+  const totalLegDuration = normalizedLegs.reduce(
+    (sum, l) => sum + Number(l.durationMin || 0) + Number(l.transferBufferMin || 0),
+    0
+  );
+
   return {
     id: `live-${item.id || item.train_number || idx}-${mode}`,
     name: `${item.depStation || srcCode} → ${item.arrStation || dstCode}`,
@@ -121,8 +136,8 @@ function normalizeBackendTransport(item, idx, sourceMeta, destMeta) {
     categoryTag: normalizedLegs.length > 1 ? 'Multi-Modal' : 'Direct',
     serviceNumber: item.train_number || item.number || item.flight_number || 'SVC',
     isBookableTrain: mode === 'rail' && normalizedLegs.length === 1 && Boolean(item.train_number || item.number),
-    classes: item.available_classes || (mode === 'rail' ? ['SL', '3A', '2A', '1A'] : ['Standard']),
-    availableClasses: item.available_classes || ['SL', '3A', '2A'],
+    classes: item.available_classes?.length ? item.available_classes : defaultClassesByMode,
+    availableClasses: item.available_classes?.length ? item.available_classes : defaultClassesByMode,
     origin: {
       code: srcCode,
       city: item.depStation || sourceMeta?.city || srcCode,
@@ -140,8 +155,8 @@ function normalizeBackendTransport(item, idx, sourceMeta, destMeta) {
       elevation: '—',
     },
     totalDistanceKm: normalizedLegs.reduce((s, l) => s + (l.distanceKm || 0), 0),
-    totalDurationMin: durationMin,
-    estimatedCostInr: fare,
+    totalDurationMin: totalLegDuration > 0 ? totalLegDuration : durationMin,
+    estimatedCostInr: totalLegCost > 0 ? totalLegCost : fare,
     reliabilityScore: 96.4,
     cameraFocus: {
       lat: (sLat + dLat) / 2,
@@ -152,11 +167,40 @@ function normalizeBackendTransport(item, idx, sourceMeta, destMeta) {
   };
 }
 
+function getLocalTomorrowISO() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function parseLocationTokens(raw) {
+  const full = String(raw || '').trim().toLowerCase();
+  const codeMatch = full.match(/\(([a-z0-9]{2,6})\)/i);
+  const code = codeMatch ? codeMatch[1].toLowerCase() : '';
+  const city = full.replace(/\([^)]*\)/g, '').trim();
+  return { full, city, code };
+}
+
+function matchesLocationEndpoint(endpoint, routeName, queryRaw) {
+  const { full, city, code } = parseLocationTokens(queryRaw);
+  if (!full) return true;
+  const epCity = String(endpoint?.city || '').toLowerCase();
+  const epCode = String(endpoint?.code || '').toLowerCase();
+  const rName = String(routeName || '').toLowerCase();
+  return (
+    epCity.includes(full) ||
+    epCode === full ||
+    (city && (epCity.includes(city) || rName.includes(city))) ||
+    (code && epCode === code)
+  );
+}
+
 /**
  * Unified hook powering Multi-Modal Search, Route Comparison, AI Forecast Intelligence,
  * Live Train Tracking, and Phase 3 3D Route Explorer.
  */
 export function useMultiModalSearch(initialParams = {}) {
+  const initialModeParam = initialParams.mode || 'all';
   const [routes, setRoutes] = useState(EXTENDED_MULTIMODAL_ROUTES);
   const [selectedRouteId, setSelectedRouteId] = useState(
     initialParams.corridor && EXTENDED_MULTIMODAL_ROUTES.some((r) => r.id === initialParams.corridor)
@@ -171,10 +215,14 @@ export function useMultiModalSearch(initialParams = {}) {
   const [originQuery, setOriginQuery] = useState(initialParams.from || '');
   const [destinationQuery, setDestinationQuery] = useState(initialParams.to || '');
   const [departureDate, setDepartureDate] = useState(
-    initialParams.date || new Date(Date.now() + 86400000).toISOString().slice(0, 10)
+    initialParams.date || getLocalTomorrowISO()
   );
-  const [passengers, setPassengers] = useState(Number(initialParams.passengers) || 1);
-  const [activeModes, setActiveModes] = useState(['rail', 'air', 'road', 'transit']);
+  const [passengers, setPassengers] = useState(Math.min(9, Math.max(1, Number(initialParams.passengers) || 1)));
+  const [activeModes, setActiveModes] = useState(() =>
+    initialModeParam && initialModeParam !== 'all'
+      ? [initialModeParam]
+      : ['rail', 'air', 'road', 'transit']
+  );
   const [sortBy, setSortBy] = useState('recommended'); // 'recommended' | 'fastest' | 'cheapest' | 'fewest_transfers'
   const [cameraTarget, setCameraTarget] = useState(() =>
     computeCorridorCamera(EXTENDED_MULTIMODAL_ROUTES[0])
@@ -184,29 +232,21 @@ export function useMultiModalSearch(initialParams = {}) {
   const [isLoading, setIsLoading] = useState(false);
   const [dataSource, setDataSource] = useState('curated'); // 'live' | 'curated'
   const [searchMessage, setSearchMessage] = useState('');
+  const [searchError, setSearchError] = useState('');
+  const [hasSearched, setHasSearched] = useState(Boolean(initialParams.from && initialParams.to));
   const [forecasts, setForecasts] = useState(null);
   const [isForecastLoading, setIsForecastLoading] = useState(false);
   const [liveTrainStatus, setLiveTrainStatus] = useState(null);
   const [isLiveStatusLoading, setIsLiveStatusLoading] = useState(false);
 
-  // Filter & sort routes cleanly
+  // Filter, deduplicate & sort routes cleanly
   const filteredRoutes = useMemo(() => {
-    const oq = originQuery.trim().toLowerCase();
-    const dq = destinationQuery.trim().toLowerCase();
-
+    const seenIds = new Set();
     const list = routes.filter((route) => {
-      const matchesOrigin =
-        !oq ||
-        route.origin.city.toLowerCase().includes(oq) ||
-        route.origin.code.toLowerCase().includes(oq) ||
-        route.name.toLowerCase().includes(oq) ||
-        oq.includes(route.origin.code.toLowerCase());
-      const matchesDest =
-        !dq ||
-        route.destination.city.toLowerCase().includes(dq) ||
-        route.destination.code.toLowerCase().includes(dq) ||
-        route.name.toLowerCase().includes(dq) ||
-        dq.includes(route.destination.code.toLowerCase());
+      if (!route?.id || seenIds.has(route.id)) return false;
+      seenIds.add(route.id);
+      const matchesOrigin = matchesLocationEndpoint(route.origin, route.name, originQuery);
+      const matchesDest = matchesLocationEndpoint(route.destination, route.name, destinationQuery);
       const matchesMode =
         activeModes.length === 0 ||
         route.legs.some((leg) => activeModes.includes(leg.mode));
@@ -411,9 +451,25 @@ export function useMultiModalSearch(initialParams = {}) {
     }
   }, []);
 
-  const searchMultiModalRoutes = useCallback(async () => {
-    if (!originQuery.trim() || !destinationQuery.trim()) {
-      setSearchMessage('Showing filtered corridors across available hubs.');
+  const searchMultiModalRoutes = useCallback(async (overrideParams = {}) => {
+    const nextOrigin = (overrideParams.origin ?? originQuery).trim();
+    const nextDest = (overrideParams.destination ?? destinationQuery).trim();
+    const nextDate = overrideParams.date ?? departureDate;
+    const nextModes = overrideParams.modes ?? activeModes;
+    const nextPassengers = overrideParams.passengers ?? passengers;
+
+    setSearchError('');
+    setHasSearched(true);
+
+    if (nextOrigin && nextDest && nextOrigin.toLowerCase() === nextDest.toLowerCase()) {
+      setSearchError('Departure and destination locations cannot be identical.');
+      return;
+    }
+
+    if (!nextOrigin || !nextDest) {
+      setRoutes(EXTENDED_MULTIMODAL_ROUTES);
+      setDataSource('curated');
+      setSearchMessage('Showing verified corridors across available hubs.');
       return;
     }
 
@@ -421,11 +477,11 @@ export function useMultiModalSearch(initialParams = {}) {
     setSearchMessage('');
     try {
       const res = await travelApi.searchRoutes({
-        source: originQuery.trim(),
-        destination: destinationQuery.trim(),
-        departureDate,
-        transportMode: activeModes.length === 4 ? 'all' : activeModes[0],
-        passengers,
+        source: nextOrigin,
+        destination: nextDest,
+        departureDate: nextDate,
+        transportMode: nextModes.length === 4 ? 'all' : nextModes[0],
+        passengers: nextPassengers,
       });
 
       const data = res?.data;
@@ -443,16 +499,16 @@ export function useMultiModalSearch(initialParams = {}) {
         setRoutes(normalized);
         setSelectedRouteId(normalized[0].id);
         setDataSource('live');
-        setSearchMessage(`Synced ${normalized.length} verified routes from Aevora backend.`);
+        setSearchMessage(`Synced ${normalized.length} verified routes from Aveora backend.`);
       } else {
         setRoutes(EXTENDED_MULTIMODAL_ROUTES);
         setDataSource('curated');
-        setSearchMessage('No live route matches; showing curated multi-modal corridors.');
+        setSearchMessage('No live schedule match for this query; displaying curated corridors.');
       }
     } catch {
       setRoutes(EXTENDED_MULTIMODAL_ROUTES);
       setDataSource('curated');
-      setSearchMessage('Live backend offline — displaying verified multi-modal corridor dataset.');
+      setSearchMessage('Backend route search unavailable — showing curated corridor dataset.');
     } finally {
       setIsLoading(false);
     }
@@ -506,12 +562,16 @@ export function useMultiModalSearch(initialParams = {}) {
   const resetFilters = useCallback(() => {
     setOriginQuery('');
     setDestinationQuery('');
+    setDepartureDate(getLocalTomorrowISO());
+    setPassengers(1);
     setActiveModes(['rail', 'air', 'road', 'transit']);
     setSortBy('recommended');
     setRoutes(EXTENDED_MULTIMODAL_ROUTES);
     setSelectedRouteId(EXTENDED_MULTIMODAL_ROUTES[0].id);
     setSelectedWaypoint(null);
     setSearchMessage('');
+    setSearchError('');
+    setHasSearched(false);
   }, []);
 
   return {
@@ -534,6 +594,7 @@ export function useMultiModalSearch(initialParams = {}) {
     passengers,
     setPassengers,
     activeModes,
+    setActiveModes,
     toggleMode,
     sortBy,
     setSortBy,
@@ -548,6 +609,9 @@ export function useMultiModalSearch(initialParams = {}) {
     isLoading,
     dataSource,
     searchMessage,
+    searchError,
+    setSearchError,
+    hasSearched,
     forecasts,
     isForecastLoading,
     liveTrainStatus,
