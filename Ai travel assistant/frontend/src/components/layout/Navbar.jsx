@@ -61,6 +61,12 @@ export default function Navbar() {
 
   const previewDestinations = useMemo(() => destinationsCollection.slice(0, 6), []);
 
+  const isWorkspaceHeader =
+    location.pathname.startsWith('/dashboard') ||
+    location.pathname.startsWith('/ai-studio') ||
+    location.pathname.startsWith('/admin');
+  const brandTarget = isAuthenticated && isWorkspaceHeader ? '/dashboard' : '/';
+
   const fetchWallet = useCallback(async () => {
     if (!isAuthenticated) {
       setWalletData(null);
@@ -92,13 +98,13 @@ export default function Navbar() {
     }
   }, []);
 
-  // Close open popovers when scrolling hides the navbar
+  // Close open popovers when scrolling hides the floating landing navbar
   useEffect(() => {
-    if (!isScrolled) return;
+    if (!isScrolled || isWorkspaceHeader) return;
     setUserMenuOpen(false);
     setDestMenuOpen(false);
     setWalletMenuOpen(false);
-  }, [isScrolled]);
+  }, [isScrolled, isWorkspaceHeader]);
 
   // Close open popovers on route change
   useEffect(() => {
@@ -217,42 +223,59 @@ export default function Navbar() {
 
   return (
     <header
-      aria-hidden={isScrolled || undefined}
-      className={`fixed top-0 inset-x-0 z-50 w-full px-3 sm:px-6 pt-3 sm:pt-4 transition-all duration-400 pointer-events-none ${
-        isScrolled ? '-translate-y-full opacity-0' : 'translate-y-0 opacity-100'
-      }`}
+      aria-hidden={(!isWorkspaceHeader && isScrolled) || undefined}
+      className={
+        isWorkspaceHeader
+          ? 'fixed top-0 inset-x-0 z-50 w-full h-16 bg-[#060A10]/95 backdrop-blur-xl border-b border-white/[0.10] pointer-events-auto'
+          : `fixed top-0 inset-x-0 z-50 w-full px-3 sm:px-6 pt-3 sm:pt-4 transition-all duration-400 pointer-events-none ${
+              isScrolled ? '-translate-y-full opacity-0' : 'translate-y-0 opacity-100'
+            }`
+      }
     >
       <div
         ref={navShellRef}
-        onPointerMove={handleShellPointerMove}
-        onPointerLeave={handleShellPointerLeave}
-        style={{
-          transform: reducedMotion
+        onPointerMove={isWorkspaceHeader ? undefined : handleShellPointerMove}
+        onPointerLeave={isWorkspaceHeader ? undefined : handleShellPointerLeave}
+        style={
+          isWorkspaceHeader
             ? undefined
-            : `perspective(1200px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateZ(0)`,
-          transition: tilt.hovered
-            ? 'transform 120ms ease-out, background-color 400ms ease, border-color 350ms ease, box-shadow 350ms ease'
-            : 'transform 450ms cubic-bezier(0.22, 1, 0.36, 1), background-color 400ms ease, border-color 350ms ease, box-shadow 350ms ease',
-        }}
-        className={`relative mx-auto max-w-[1260px] rounded-full backdrop-blur-[22px] border transition-all bg-[#060A10]/68 border-[#C7AD85]/22 hover:border-[#C7AD85]/42 shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_14px_38px_rgba(0,0,0,0.48)] ${
-          isScrolled ? 'pointer-events-none' : 'pointer-events-auto'
-        }`}
+            : {
+                transform: reducedMotion
+                  ? undefined
+                  : `perspective(1200px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateZ(0)`,
+                transition: tilt.hovered
+                  ? 'transform 120ms ease-out, background-color 400ms ease, border-color 350ms ease, box-shadow 350ms ease'
+                  : 'transform 450ms cubic-bezier(0.22, 1, 0.36, 1), background-color 400ms ease, border-color 350ms ease, box-shadow 350ms ease',
+              }
+        }
+        className={
+          isWorkspaceHeader
+            ? 'h-full w-full'
+            : `relative mx-auto max-w-[1260px] rounded-full backdrop-blur-[22px] border transition-all bg-[#060A10]/68 border-[#C7AD85]/22 hover:border-[#C7AD85]/42 shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_14px_38px_rgba(0,0,0,0.48)] ${
+                isScrolled ? 'pointer-events-none' : 'pointer-events-auto'
+              }`
+        }
       >
-        {/* Subtle Top Champagne Rim Highlight */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#C7AD85]/45 to-transparent"
-        />
+        {!isWorkspaceHeader && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#C7AD85]/45 to-transparent"
+          />
+        )}
 
         <nav
-          aria-label="Aveora Main Navigation"
-          className={`flex items-center justify-between gap-3 px-4 sm:px-6 transition-all duration-300 ${
-            isScrolled ? 'h-12 sm:h-[54px]' : 'h-14 sm:h-[60px]'
-          }`}
+          aria-label={isWorkspaceHeader ? 'Aveora Workspace Header' : 'Aveora Main Navigation'}
+          className={
+            isWorkspaceHeader
+              ? 'h-full flex items-center justify-between gap-3 px-4 sm:px-6'
+              : `flex items-center justify-between gap-3 px-4 sm:px-6 transition-all duration-300 ${
+                  isScrolled ? 'h-12 sm:h-[54px]' : 'h-14 sm:h-[60px]'
+                }`
+          }
         >
-          {/* Left: Existing Aveora Emblem & Wordmark */}
+          {/* Left: Clickable Aveora Emblem & Wordmark */}
           <Link
-            to="/"
+            to={brandTarget}
             className={`flex items-center gap-2.5 group rounded-full py-1 pr-2 shrink-0 ${focusRing}`}
           >
             <svg
@@ -273,8 +296,9 @@ export default function Navbar() {
             </span>
           </Link>
 
-          {/* Center: Desktop & Tablet Navigation Links */}
-          <div className="hidden md:flex items-center justify-center gap-3 lg:gap-5 xl:gap-6 min-w-0">
+          {/* Center: Horizontal Navigation Links (ONLY rendered on non-sidebar public views) */}
+          {!isWorkspaceHeader && (
+            <div className="hidden md:flex items-center justify-center gap-3 lg:gap-5 xl:gap-6 min-w-0">
             {NAV_LINKS.map((link) => {
               const active = isActive(link);
               const LinkIcon = link.icon;
@@ -408,10 +432,15 @@ export default function Navbar() {
                 </Link>
               );
             })}
-          </div>
+            </div>
+          )}
 
-          {/* Right: Wallet, Profile / Auth & SOS Button */}
-          <div className="hidden md:flex items-center gap-2 lg:gap-2.5 shrink-0">
+          {/* Right: Wallet, Profile / Auth & SOS Button (Always visible on SaaS workspace header, md+ on marketing bar) */}
+          <div
+            className={`${
+              isWorkspaceHeader ? 'flex' : 'hidden md:flex'
+            } items-center gap-2 lg:gap-2.5 shrink-0`}
+          >
             {/* Wallet Pill & Popover */}
             <div className="relative" ref={walletMenuRef}>
               <button
@@ -536,6 +565,16 @@ export default function Navbar() {
 
                     <Link
                       role="menuitem"
+                      to="/ai-studio"
+                      onClick={() => setUserMenuOpen(false)}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#B8BEC7] hover:text-white hover:bg-white/[0.06] transition-colors ${focusRing}`}
+                    >
+                      <AtelierEmblem className="w-3.5 h-3.5 text-[#C7AD85]" />
+                      <span>AI Studio</span>
+                    </Link>
+
+                    <Link
+                      role="menuitem"
                       to="/plan"
                       onClick={() => setUserMenuOpen(false)}
                       className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#B8BEC7] hover:text-white hover:bg-white/[0.06] transition-colors ${focusRing}`}
@@ -590,8 +629,9 @@ export default function Navbar() {
             </button>
           </div>
 
-          {/* Mobile: Wallet, SOS Shortcut & Animated Hamburger */}
-          <div className="flex md:hidden items-center gap-1.5" ref={mobileWalletRef}>
+          {/* Mobile: Wallet, SOS Shortcut & Animated Hamburger (only on non-sidebar pages) */}
+          {!isWorkspaceHeader && (
+            <div className="flex md:hidden items-center gap-1.5" ref={mobileWalletRef}>
             <button
               type="button"
               onClick={() => {
@@ -646,13 +686,14 @@ export default function Navbar() {
                 }`}
               />
             </button>
-          </div>
+            </div>
+          )}
         </nav>
       </div>
 
-      {/* Mobile Wallet Popover */}
+      {/* Mobile Wallet Popover (only when rendered by mobile non-workspace bar) */}
       <AnimatePresence>
-        {walletMenuOpen && (
+        {!isWorkspaceHeader && walletMenuOpen && (
           <motion.div
             ref={mobileWalletPopoverRef}
             initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -8 }}
