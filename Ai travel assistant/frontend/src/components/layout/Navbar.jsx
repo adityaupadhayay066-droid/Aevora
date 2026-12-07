@@ -471,7 +471,7 @@ export default function Navbar() {
               </button>
 
               {walletMenuOpen && (
-                <div className="absolute right-0 mt-3 z-50">
+                <div className="fixed inset-x-3 top-20 flex justify-center md:block md:inset-x-auto md:top-auto md:absolute md:right-0 md:mt-3 z-50">
                   <WalletPopover
                     isAuthenticated={isAuthenticated}
                     wallet={walletData}
