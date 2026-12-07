@@ -328,7 +328,7 @@ export default function AdminLayout() {
   );
 
   return (
-    <div className="min-h-screen bg-[#080B09] atelier-grain text-[#F1F3ED] pt-16 sm:pt-[68px] flex font-atelier-sans">
+    <div className="min-h-screen bg-[#080B09] atelier-grain text-[#F1F3ED] pt-16 flex font-atelier-sans">
       {/* Desktop Command Rail (240px -> 68px) */}
       <aside
         aria-label="Admin Command Rail"
@@ -336,7 +336,7 @@ export default function AdminLayout() {
           reducedMotion ? '' : 'transition-[width] duration-300 ease-out'
         } ${collapsed ? 'w-[68px]' : 'w-[240px]'}`}
       >
-        <div className="h-12 px-4 flex items-center justify-between border-b border-[#C4A77D]/16 sticky top-16 sm:top-[68px] bg-[#080B09] z-10">
+        <div className="h-12 px-4 flex items-center justify-between border-b border-[#C4A77D]/16 sticky top-16 bg-[#080B09] z-10">
           {!collapsed && (
             <span className="inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.24em] text-[#C4A77D]">
               <AtelierEmblem className="w-3.5 h-3.5 text-[#C4A77D]" />
@@ -357,7 +357,7 @@ export default function AdminLayout() {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto sticky top-[calc(4rem+3rem)] sm:top-[calc(68px+3rem)] max-h-[calc(100vh-4rem-3rem)]">
+        <nav className="flex-1 overflow-y-auto sticky top-[calc(4rem+3rem)] max-h-[calc(100vh-4rem-3rem)]">
           {renderRailItems(collapsed, true)}
         </nav>
       </aside>
@@ -397,7 +397,7 @@ export default function AdminLayout() {
       {/* Workspace Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Live System Status Ticker Bar */}
-        <header className="h-12 px-4 sm:px-8 bg-[#080B09]/95 backdrop-blur-md border-b border-[#C4A77D]/16 flex items-center justify-between gap-3 sticky top-16 sm:top-[68px] z-20">
+        <header className="h-12 px-4 sm:px-8 bg-[#080B09]/95 backdrop-blur-md border-b border-[#C4A77D]/16 flex items-center justify-between gap-3 sticky top-16 z-20">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"

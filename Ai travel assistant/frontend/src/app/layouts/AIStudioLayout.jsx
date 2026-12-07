@@ -188,7 +188,7 @@ export default function AIStudioLayout() {
   );
 
   return (
-    <div className="relative min-h-screen bg-[#05080D] text-[#F5F3EF] pt-24 sm:pt-[96px] flex font-sans overflow-x-clip">
+    <div className="relative min-h-screen bg-[#05080D] text-[#F5F3EF] pt-16 flex font-sans overflow-x-clip">
       {/* Subtle Celestial Horizon Backdrop matching Aveora Landing Page */}
       <div
         aria-hidden="true"
@@ -200,10 +200,10 @@ export default function AIStudioLayout() {
         className="pointer-events-none fixed inset-x-0 top-0 h-[440px] z-0 bg-gradient-to-b from-[#05080D]/40 via-[#05080D]/85 to-[#05080D]"
       />
 
-      {/* Desktop Atelier Rail (Sticky below top clearance, independent scroll) */}
+      {/* Desktop Atelier Rail (Sticky below 64px SaaS header, independent scroll) */}
       <aside
         aria-label="AI Studio Navigation"
-        className={`relative z-10 hidden lg:flex flex-col shrink-0 bg-[#0B111A]/90 border-r border-white/[0.10] lg:sticky lg:top-[96px] lg:h-[calc(100vh-96px)] ${
+        className={`relative z-10 hidden lg:flex flex-col shrink-0 bg-[#0B111A]/90 border-r border-white/[0.10] lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] ${
           reducedMotion ? '' : 'transition-[width] duration-300 ease-out'
         } ${sidebarCollapsed ? 'w-[68px]' : 'w-[252px]'}`}
       >
@@ -299,31 +299,6 @@ export default function AIStudioLayout() {
                   : 'API Offline'
               }
             />
-
-            <span className="h-3.5 w-px bg-white/[0.14] hidden sm:block" aria-hidden="true" />
-
-            {isAuthenticated ? (
-              <div className="flex items-center gap-2.5">
-                {isAdmin && (
-                  <Link
-                    to="/admin"
-                    className="px-2.5 py-0.5 rounded-full border border-[#C7AD85]/45 bg-[#060A10] text-[9.5px] font-mono uppercase tracking-[0.18em] text-[#C7AD85] hover:bg-[#C7AD85] hover:text-[#05080D] transition-colors"
-                  >
-                    Admin
-                  </Link>
-                )}
-                <span className="text-[10.5px] font-mono uppercase tracking-[0.16em] text-[#B8BEC7] max-w-[150px] truncate">
-                  {user?.name || 'Patron'}
-                </span>
-              </div>
-            ) : (
-              <Link
-                to="/login"
-                className="text-[10.5px] font-mono uppercase tracking-[0.2em] text-[#C7AD85] hover:underline py-1"
-              >
-                Sign In
-              </Link>
-            )}
           </div>
         </div>
 

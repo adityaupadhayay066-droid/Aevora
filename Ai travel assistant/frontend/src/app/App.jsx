@@ -72,18 +72,14 @@ export default function App() {
     '/session-expired',
   ]);
   const isHomeRoute = location.pathname === '/';
-  const isStandaloneShell =
-    AUTH_PATHS.has(location.pathname) ||
-    location.pathname.startsWith('/dashboard') ||
-    location.pathname.startsWith('/admin');
-  const showNavbar = !isStandaloneShell;
+  const showNavbar = !AUTH_PATHS.has(location.pathname);
 
   return (
     <AuthProvider>
       <SOSProvider>
         <SessionExpiryWatcher />
         <div className="min-h-screen flex flex-col bg-[#05080D] text-[#F1F3ED] font-sans selection:bg-[#C7AD85]/30 selection:text-white overflow-x-clip">
-          {/* Render Floating 3D Navbar on all primary pages (excluded on Auth / Dashboard / Admin shells) */}
+          {/* Render Navbar on all non-auth pages; automatically uses minimal SaaS header on Dashboard / AI Studio / Admin */}
           {showNavbar && <Navbar />}
 
           {/* Main Page Outlet */}
