@@ -124,7 +124,7 @@ export default function KnowledgeExplorerPage() {
         indexLabel="06 / Archive RAG"
         title={
           <>
-            Knowledge <span className="italic text-[#C4A77D]">Archive</span>
+            Knowledge <span className="italic text-[#C7AD85]">Archive</span>
           </>
         }
         subtitle="Semantic retrieval against indexed travel dossiers via POST /api/rag/query with verified chunk similarity scores."
@@ -138,7 +138,7 @@ export default function KnowledgeExplorerPage() {
           runRagQuery(query);
         }}
         data-atelier-row
-        className="flex flex-col sm:flex-row items-stretch border-b border-[#C4A77D]/30 focus-within:border-[#C4A77D] bg-[#111A14]/65"
+        className="flex flex-col sm:flex-row items-stretch border-b border-[#C7AD85]/30 focus-within:border-[#C7AD85] bg-[#0B111A]/65"
       >
         <input
           type="text"
@@ -146,7 +146,7 @@ export default function KnowledgeExplorerPage() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search indexed knowledge base (e.g. places to visit in Kolkata, rail guidelines)..."
           aria-label="Query RAG knowledge base"
-          className="flex-1 bg-transparent px-4 py-4 text-sm text-[#F1F3ED] placeholder-[#8E9B90] focus:outline-none"
+          className="flex-1 bg-transparent px-4 py-4 text-sm text-[#F5F3EF] placeholder-[#858D99] focus:outline-none"
         />
         <button
           type="submit"
@@ -164,10 +164,10 @@ export default function KnowledgeExplorerPage() {
 
       {result && !isQuerying && (
         <div className="space-y-6">
-          <div className="p-6 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/25 space-y-4">
+          <div className="p-6 rounded-lg bg-[#0B111A] border border-[#C7AD85]/25 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="atelier-kicker text-[#C4A77D]">Synthesized Excerpt</span>
-              <div className="flex items-center gap-4 text-[10.5px] font-mono tabular-nums text-[#91B39A]">
+              <span className="atelier-kicker text-[#C7AD85]">Synthesized Excerpt</span>
+              <div className="flex items-center gap-4 text-[10.5px] font-mono tabular-nums text-[#B8BEC7]">
                 <span>Vector DB: {result.vector_db_status || 'Unknown'}</span>
                 {result.confidence != null && <span>Confidence: {result.confidence}%</span>}
                 <button
@@ -179,13 +179,13 @@ export default function KnowledgeExplorerPage() {
                       content: result.response,
                     })
                   }
-                  className="text-[#C4A77D] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  className="text-[#C7AD85] hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Bookmark className="w-3 h-3" /> Archive
                 </button>
               </div>
             </div>
-            <p className="text-sm text-[#F1F3ED] whitespace-pre-wrap leading-relaxed">
+            <p className="text-sm text-[#F5F3EF] whitespace-pre-wrap leading-relaxed">
               {result.response}
             </p>
           </div>
@@ -198,14 +198,14 @@ export default function KnowledgeExplorerPage() {
               {result.chunks.map((chunk) => (
                 <div
                   key={chunk.chunk_id}
-                  className="p-4 rounded-[2px] bg-[#111A14]/70 border atelier-hairline space-y-2"
+                  className="p-4 rounded-lg bg-[#0B111A]/70 border atelier-hairline space-y-2"
                 >
                   <div className="flex items-center justify-between text-[10.5px] font-mono tabular-nums">
-                    <span className="text-[#C4A77D] flex items-center gap-1.5">
+                    <span className="text-[#C7AD85] flex items-center gap-1.5">
                       <FileText className="w-3.5 h-3.5" />
                       Chunk #{chunk.chunk_id}
                     </span>
-                    <span className="text-[#91B39A]">
+                    <span className="text-[#B8BEC7]">
                       Similarity: {(Number(chunk.score || 0) * 100).toFixed(1)}%
                     </span>
                   </div>
@@ -234,7 +234,7 @@ export default function KnowledgeExplorerPage() {
                   setQuery(h.query);
                   runRagQuery(h.query);
                 }}
-                className="atelier-underline text-xs text-[#8E9B90] hover:text-[#F1F3ED] py-0.5 cursor-pointer"
+                className="atelier-underline text-xs text-[#858D99] hover:text-[#F5F3EF] py-0.5 cursor-pointer"
               >
                 {h.query} ({h.chunksCount})
               </button>
@@ -244,15 +244,15 @@ export default function KnowledgeExplorerPage() {
       )}
 
       {isAdmin && (
-        <section className="p-6 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/25 space-y-4">
+        <section className="p-6 rounded-lg bg-[#0B111A] border border-[#C7AD85]/25 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="font-atelier text-xl font-normal text-[#F1F3ED] flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-[#C4A77D]" />
+              <h3 className="font-atelier text-xl font-normal text-[#F5F3EF] flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-[#C7AD85]" />
                 Admin Archive Index Manager
               </h3>
               {stats && (
-                <p className="text-[11px] font-mono tabular-nums text-[#91B39A] mt-1">
+                <p className="text-[11px] font-mono tabular-nums text-[#B8BEC7] mt-1">
                   {stats.documents_indexed} docs • {stats.chunks_indexed} chunks • {stats.kb_size_kb} KB • DB: {stats.vector_db_status}
                 </p>
               )}
@@ -294,18 +294,18 @@ export default function KnowledgeExplorerPage() {
             </div>
           </div>
 
-          {adminMessage && <p className="text-xs font-mono text-[#C4A77D]">{adminMessage}</p>}
+          {adminMessage && <p className="text-xs font-mono text-[#C7AD85]">{adminMessage}</p>}
 
           {documents.length > 0 && (
-            <div className="divide-y divide-[#C4A77D]/12 border-t atelier-hairline">
+            <div className="divide-y divide-[#C7AD85]/12 border-t atelier-hairline">
               {documents.map((doc) => (
                 <div
                   key={doc.id}
                   className="py-3 flex items-center justify-between gap-2 text-xs"
                 >
                   <div className="min-w-0">
-                    <p className="text-[#F1F3ED] font-medium truncate">{doc.filename}</p>
-                    <p className="text-[10.5px] font-mono text-[#8E9B90]">
+                    <p className="text-[#F5F3EF] font-medium truncate">{doc.filename}</p>
+                    <p className="text-[10.5px] font-mono text-[#858D99]">
                       {doc.category} • {doc.status}
                     </p>
                   </div>
@@ -322,7 +322,7 @@ export default function KnowledgeExplorerPage() {
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(null)}
-                        className="px-2.5 py-1 border atelier-hairline text-[#8E9B90] text-[10px] uppercase tracking-wider cursor-pointer"
+                        className="px-2.5 py-1 border atelier-hairline text-[#858D99] text-[10px] uppercase tracking-wider cursor-pointer"
                       >
                         Cancel
                       </button>
@@ -332,7 +332,7 @@ export default function KnowledgeExplorerPage() {
                       type="button"
                       onClick={() => setConfirmDeleteId(doc.id)}
                       aria-label={`Delete ${doc.filename}`}
-                      className="p-1.5 text-[#8E9B90] hover:text-[#C98B8B] cursor-pointer"
+                      className="p-1.5 text-[#858D99] hover:text-[#C98B8B] cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

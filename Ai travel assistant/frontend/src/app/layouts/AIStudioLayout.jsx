@@ -1,9 +1,24 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, Outlet, useLocation, Link } from 'react-router-dom';
 import {
-  LayoutDashboard, MessageSquare, CalendarRange, Route, LineChart,
-  BookOpen, Bot, Mic, Share2, Workflow, History, Bookmark, Sliders,
-  PanelLeftClose, PanelLeftOpen, Menu, X, Lock
+  LayoutDashboard,
+  MessageSquare,
+  CalendarRange,
+  Route,
+  LineChart,
+  BookOpen,
+  Bot,
+  Mic,
+  Share2,
+  Workflow,
+  History,
+  Bookmark,
+  Sliders,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Menu,
+  X,
+  Lock,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
@@ -45,7 +60,8 @@ const NAV_GROUPS = [
 ];
 
 /**
- * Bespoke Digital Atelier Layout for Aveora AI Studio (/ai-studio/*).
+ * Midnight Obsidian & Champagne Gold Atelier Layout for Aveora AI Studio (/ai-studio/*).
+ * Preserves all 13 disciplines while fixing navbar clearance & eliminating sticky subheader overlap.
  */
 export default function AIStudioLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -64,7 +80,6 @@ export default function AIStudioLayout() {
     setMobileDrawerOpen(false);
   }, [location.pathname]);
 
-  // Verified service health check via GET /api/health
   useEffect(() => {
     let cancelled = false;
     const check = async () => {
@@ -104,15 +119,15 @@ export default function AIStudioLayout() {
   };
 
   const renderNavContent = (compact = false) => (
-    <div className="flex flex-col gap-6 py-5">
+    <div className="flex flex-col gap-5 py-4">
       {NAV_GROUPS.map((group) => (
-        <div key={group.label} className="px-3.5">
+        <div key={group.label} className="px-3">
           {!compact && (
-            <div className="px-2 mb-2 text-[9.5px] font-atelier-sans uppercase tracking-[0.26em] text-[#8E9B90]">
+            <div className="px-2.5 mb-2 text-[9.5px] font-mono uppercase tracking-[0.26em] text-[#858D99]">
               {group.label}
             </div>
           )}
-          <div className="space-y-0.5">
+          <div className="space-y-1">
             {group.items.map((item) => {
               const Icon = item.icon;
               const locked = isGated(item.auth);
@@ -123,25 +138,22 @@ export default function AIStudioLayout() {
                   end={item.end}
                   title={compact ? item.name : undefined}
                   className={({ isActive }) =>
-                    `atelier-underline flex items-center ${
-                      compact ? 'justify-center px-2' : 'justify-between px-2'
-                    } py-2.5 text-[12px] font-atelier-sans transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C4A77D] ${
+                    `flex items-center ${
+                      compact ? 'justify-center px-2' : 'justify-between px-2.5'
+                    } py-2.5 rounded-lg text-[12px] font-sans transition-all duration-200 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C7AD85] ${
                       isActive
-                        ? 'bg-[#142219]/75 text-[#F1F3ED]'
-                        : 'text-[#8E9B90] hover:text-[#F1F3ED] hover:bg-[#142219]/40'
+                        ? 'bg-[#101927] text-white border border-[#C7AD85]/45 shadow-[inset_2px_0_0_#C7AD85]'
+                        : 'text-[#9BA3B2] hover:text-white hover:bg-white/[0.04] border border-transparent'
                     }`
                   }
                 >
                   {({ isActive }) => (
-                    <span
-                      data-active={isActive ? 'true' : 'false'}
-                      className="flex items-center justify-between w-full gap-2"
-                    >
+                    <span className="flex items-center justify-between w-full gap-2">
                       <span className="flex items-center gap-2.5 min-w-0">
                         {!compact && (
                           <span
-                            className={`text-[9px] font-mono tabular-nums w-4 shrink-0 ${
-                              isActive ? 'text-[#C4A77D]' : 'text-[#8E9B90]/60'
+                            className={`text-[9.5px] font-mono tabular-nums w-4 shrink-0 ${
+                              isActive ? 'text-[#C7AD85]' : 'text-[#858D99]/65'
                             }`}
                           >
                             {item.code}
@@ -149,14 +161,18 @@ export default function AIStudioLayout() {
                         )}
                         <Icon
                           className={`w-3.5 h-3.5 shrink-0 ${
-                            isActive ? 'text-[#C4A77D]' : 'text-[#8E9B90]'
+                            isActive ? 'text-[#C7AD85]' : 'text-[#858D99]'
                           }`}
                         />
-                        {!compact && <span className="truncate tracking-[0.01em]">{item.name}</span>}
+                        {!compact && (
+                          <span className={`truncate ${isActive ? 'font-medium' : ''}`}>
+                            {item.name}
+                          </span>
+                        )}
                       </span>
                       {!compact && locked && (
                         <Lock
-                          className="w-3 h-3 text-[#8E9B90] shrink-0"
+                          className="w-3 h-3 text-[#858D99] shrink-0"
                           aria-label="Requires sign-in or admin access"
                         />
                       )}
@@ -172,18 +188,29 @@ export default function AIStudioLayout() {
   );
 
   return (
-    <div className="min-h-screen bg-[#0B100D] atelier-grain text-[#F1F3ED] pt-16 sm:pt-[68px] flex font-atelier-sans">
-      {/* Desktop Gallery Sidebar (240px) */}
+    <div className="relative min-h-screen bg-[#05080D] text-[#F5F3EF] pt-24 sm:pt-[96px] flex font-sans overflow-x-clip">
+      {/* Subtle Celestial Horizon Backdrop matching Aveora Landing Page */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-0 h-[420px] z-0 bg-cover bg-center opacity-[0.14]"
+        style={{ backgroundImage: "url('/images/hero-starry-lake.jpg')" }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-0 h-[440px] z-0 bg-gradient-to-b from-[#05080D]/40 via-[#05080D]/85 to-[#05080D]"
+      />
+
+      {/* Desktop Atelier Rail (Sticky below top clearance, independent scroll) */}
       <aside
         aria-label="AI Studio Navigation"
-        className={`hidden lg:flex flex-col shrink-0 bg-[#0B100D] border-r atelier-hairline ${
+        className={`relative z-10 hidden lg:flex flex-col shrink-0 bg-[#0B111A]/90 border-r border-white/[0.10] lg:sticky lg:top-[96px] lg:h-[calc(100vh-96px)] ${
           reducedMotion ? '' : 'transition-[width] duration-300 ease-out'
-        } ${sidebarCollapsed ? 'w-[64px]' : 'w-[240px]'}`}
+        } ${sidebarCollapsed ? 'w-[68px]' : 'w-[252px]'}`}
       >
-        <div className="h-12 px-4 flex items-center justify-between border-b atelier-hairline">
+        <div className="h-12 px-4 flex items-center justify-between border-b border-white/[0.08] shrink-0">
           {!sidebarCollapsed && (
-            <span className="inline-flex items-center gap-2 text-[10px] uppercase tracking-[0.24em] text-[#C4A77D]">
-              <AtelierEmblem className="w-3.5 h-3.5 text-[#C4A77D]" />
+            <span className="inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.22em] text-[#C7AD85]">
+              <AtelierEmblem className="w-3.5 h-3.5 text-[#C7AD85]" />
               <span>Atelier Index</span>
             </span>
           )}
@@ -191,7 +218,7 @@ export default function AIStudioLayout() {
             type="button"
             onClick={() => setSidebarCollapsed((v) => !v)}
             aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="p-1.5 text-[#8E9B90] hover:text-[#C4A77D] transition-colors cursor-pointer ml-auto"
+            className="p-1.5 rounded-md text-[#858D99] hover:text-[#C7AD85] hover:bg-white/[0.04] transition-colors cursor-pointer ml-auto"
           >
             {sidebarCollapsed ? (
               <PanelLeftOpen className="w-4 h-4" />
@@ -211,19 +238,19 @@ export default function AIStudioLayout() {
             type="button"
             aria-label="Close Studio Menu"
             onClick={() => setMobileDrawerOpen(false)}
-            className="fixed inset-0 bg-black/70"
+            className="fixed inset-0 bg-black/75 backdrop-blur-sm"
           />
-          <aside className="relative z-10 w-72 max-w-[85vw] bg-[#0B100D] border-r atelier-hairline h-full flex flex-col">
-            <div className="h-14 px-4 flex items-center justify-between border-b atelier-hairline">
-              <span className="inline-flex items-center gap-2 text-[10px] uppercase tracking-[0.24em] text-[#C4A77D]">
-                <AtelierEmblem className="w-3.5 h-3.5 text-[#C4A77D]" />
+          <aside className="relative z-10 w-72 max-w-[85vw] bg-[#0B111A] border-r border-white/[0.12] h-full flex flex-col">
+            <div className="h-14 px-4 flex items-center justify-between border-b border-white/[0.08]">
+              <span className="inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.22em] text-[#C7AD85]">
+                <AtelierEmblem className="w-3.5 h-3.5 text-[#C7AD85]" />
                 <span>Aveora Atelier</span>
               </span>
               <button
                 type="button"
                 onClick={() => setMobileDrawerOpen(false)}
                 aria-label="Close navigation"
-                className="p-1.5 text-[#8E9B90] hover:text-[#F1F3ED]"
+                className="p-1.5 rounded-md text-[#858D99] hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -234,28 +261,28 @@ export default function AIStudioLayout() {
       )}
 
       {/* Main Atelier Workspace */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Compact Top Bar */}
-        <header className="h-12 px-4 sm:px-8 bg-[#0B100D]/90 backdrop-blur-md border-b atelier-hairline flex items-center justify-between gap-3 sticky top-16 sm:top-[68px] z-20">
+      <div className="relative z-10 flex-1 min-w-0 flex flex-col">
+        {/* Clean Non-Overlapping Workspace Context Bar */}
+        <div className="h-12 px-4 sm:px-8 lg:px-12 bg-[#0B111A]/65 border-b border-white/[0.08] flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label="Open Studio sidebar"
-              className="lg:hidden p-1.5 border atelier-hairline text-[#F1F3ED]"
+              className="lg:hidden p-1.5 rounded-md border border-white/[0.14] bg-[#060A10] text-white"
             >
               <Menu className="w-4 h-4" />
             </button>
 
-            <span className="text-[10px] font-mono tabular-nums tracking-[0.2em] text-[#C4A77D] hidden sm:inline">
+            <span className="text-[10px] font-mono tabular-nums tracking-[0.2em] text-[#C7AD85] hidden sm:inline">
               {currentItem.code} /
             </span>
-            <span className="text-[11px] uppercase tracking-[0.2em] text-[#F1F3ED] truncate">
+            <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#F5F3EF] truncate">
               {currentItem.name}
             </span>
           </div>
 
-          <div className="flex items-center gap-5 shrink-0">
+          <div className="flex items-center gap-4 shrink-0">
             <AtelierStatusDot
               tone={
                 backendStatus.state === 'online'
@@ -273,34 +300,34 @@ export default function AIStudioLayout() {
               }
             />
 
-            <span className="h-3.5 w-px bg-[#C4A77D]/20 hidden sm:block" aria-hidden="true" />
+            <span className="h-3.5 w-px bg-white/[0.14] hidden sm:block" aria-hidden="true" />
 
             {isAuthenticated ? (
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
                 {isAdmin && (
                   <Link
                     to="/admin"
-                    className="px-2 py-0.5 rounded-[2px] border border-[#C4A77D]/45 text-[9.5px] font-mono uppercase tracking-[0.18em] text-[#C4A77D] hover:bg-[#142219] transition-colors"
+                    className="px-2.5 py-0.5 rounded-full border border-[#C7AD85]/45 bg-[#060A10] text-[9.5px] font-mono uppercase tracking-[0.18em] text-[#C7AD85] hover:bg-[#C7AD85] hover:text-[#05080D] transition-colors"
                   >
                     Admin
                   </Link>
                 )}
-                <span className="text-[10px] uppercase tracking-[0.2em] text-[#91B39A] max-w-[140px] truncate">
+                <span className="text-[10.5px] font-mono uppercase tracking-[0.16em] text-[#B8BEC7] max-w-[150px] truncate">
                   {user?.name || 'Patron'}
                 </span>
               </div>
             ) : (
               <Link
                 to="/login"
-                className="atelier-underline text-[10px] uppercase tracking-[0.22em] text-[#C4A77D] py-1"
+                className="text-[10.5px] font-mono uppercase tracking-[0.2em] text-[#C7AD85] hover:underline py-1"
               >
                 Sign In
               </Link>
             )}
           </div>
-        </header>
+        </div>
 
-        {/* Active Atelier View */}
+        {/* Active Atelier View (Ample breathing room, never clipped) */}
         <main className="flex-1 px-4 sm:px-8 lg:px-12 py-8 lg:py-10 max-w-7xl w-full mx-auto">
           <Outlet />
         </main>

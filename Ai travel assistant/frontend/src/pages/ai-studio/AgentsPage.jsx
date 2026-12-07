@@ -84,7 +84,7 @@ export default function AgentsPage() {
           indexLabel="07 / Autonomous Agents"
           title={
             <>
-              Agent <span className="italic text-[#C4A77D]">Atelier</span>
+              Agent <span className="italic text-[#C7AD85]">Atelier</span>
             </>
           }
           subtitle="Execute the 8-agent simulation pipeline via POST /api/agents/simulate."
@@ -104,7 +104,7 @@ export default function AgentsPage() {
         indexLabel="07 / Autonomous Agents"
         title={
           <>
-            Agent <span className="italic text-[#C4A77D]">Atelier</span>
+            Agent <span className="italic text-[#C7AD85]">Atelier</span>
           </>
         }
         subtitle="Catalog and execution console for the eight backend simulation disciplines registered under POST /api/agents/simulate."
@@ -115,7 +115,7 @@ export default function AgentsPage() {
       <form
         onSubmit={handleRunSimulation}
         data-atelier-row
-        className="p-5 rounded-[2px] bg-[#111A14] border atelier-hairline grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end"
+        className="p-5 rounded-lg bg-[#0B111A] border atelier-hairline grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end"
       >
         <div>
           <label className="atelier-kicker block mb-1.5">Origin Code</label>
@@ -177,11 +177,11 @@ export default function AgentsPage() {
               className="atelier-card p-5 space-y-2.5"
             >
               <div className="flex items-center justify-between">
-                <span className="font-atelier italic text-sm text-[#C4A77D]">{ag.numeral}.</span>
-                <Bot className="w-3.5 h-3.5 text-[#91B39A]" />
+                <span className="font-atelier italic text-sm text-[#C7AD85]">{ag.numeral}.</span>
+                <Bot className="w-3.5 h-3.5 text-[#B8BEC7]" />
               </div>
-              <h3 className="font-atelier text-lg font-normal text-[#F1F3ED]">{ag.name}</h3>
-              <p className="text-[11px] text-[#8E9B90] leading-relaxed">{ag.role}</p>
+              <h3 className="font-atelier text-lg font-normal text-[#F5F3EF]">{ag.name}</h3>
+              <p className="text-[11px] text-[#858D99] leading-relaxed">{ag.role}</p>
             </div>
           ))}
         </div>
@@ -194,12 +194,12 @@ export default function AgentsPage() {
           {simData.agents.map((agent) => (
             <div
               key={agent.id}
-              className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/25 space-y-3"
+              className="p-5 rounded-lg bg-[#0B111A] border border-[#C7AD85]/25 space-y-3"
             >
               <div className="flex items-center justify-between gap-2 pb-2 border-b atelier-hairline">
                 <div className="flex items-center gap-2">
-                  <Bot className="w-4 h-4 text-[#C4A77D]" />
-                  <h3 className="font-atelier text-xl font-normal text-[#F1F3ED]">
+                  <Bot className="w-4 h-4 text-[#C7AD85]" />
+                  <h3 className="font-atelier text-xl font-normal text-[#F5F3EF]">
                     {agent.name}
                   </h3>
                 </div>
@@ -209,15 +209,15 @@ export default function AgentsPage() {
                 />
               </div>
 
-              <p className="text-xs text-[#F1F3ED] leading-relaxed">{agent.reasoning}</p>
+              <p className="text-xs text-[#F5F3EF] leading-relaxed">{agent.reasoning}</p>
 
               {Array.isArray(agent.logs) && agent.logs.length > 0 && (
-                <div className="p-3.5 rounded-[2px] bg-[#0B100D] border atelier-hairline space-y-1">
-                  <div className="atelier-kicker text-[#C4A77D] flex items-center gap-1.5 mb-1.5">
+                <div className="p-3.5 rounded-lg bg-[#060A10] border atelier-hairline space-y-1">
+                  <div className="atelier-kicker text-[#C7AD85] flex items-center gap-1.5 mb-1.5">
                     <Terminal className="w-3 h-3" /> Execution Trace
                   </div>
                   {agent.logs.map((line, i) => (
-                    <p key={i} className="text-[10.5px] font-mono text-[#8E9B90] leading-snug">
+                    <p key={i} className="text-[10.5px] font-mono text-[#858D99] leading-snug">
                       — {line}
                     </p>
                   ))}
@@ -225,7 +225,7 @@ export default function AgentsPage() {
               )}
 
               {agent.result && (
-                <div className="pt-2.5 border-t atelier-hairline text-[11px] font-mono tabular-nums text-[#91B39A] space-y-1">
+                <div className="pt-2.5 border-t atelier-hairline text-[11px] font-mono tabular-nums text-[#B8BEC7] space-y-1">
                   {agent.result.primaryRoute && <p>Route: {agent.result.primaryRoute}</p>}
                   {agent.result.totalEstCost != null && (
                     <p>
@@ -243,8 +243,8 @@ export default function AgentsPage() {
                     </p>
                   )}
                   {agent.result.seat_availability_status && (
-                    <p className="text-[#8E9B90] flex items-start gap-1.5">
-                      <AlertCircle className="w-3 h-3 text-[#C4A77D] shrink-0 mt-0.5" />
+                    <p className="text-[#858D99] flex items-start gap-1.5">
+                      <AlertCircle className="w-3 h-3 text-[#C7AD85] shrink-0 mt-0.5" />
                       <span>{agent.result.seat_availability_status}</span>
                     </p>
                   )}
@@ -258,7 +258,7 @@ export default function AgentsPage() {
       {history.length > 0 && (
         <div className="pt-4 border-t atelier-hairline space-y-2">
           <span className="atelier-kicker block">Simulation Archive</span>
-          <div className="flex flex-wrap gap-4 text-[11px] font-mono tabular-nums text-[#8E9B90]">
+          <div className="flex flex-wrap gap-4 text-[11px] font-mono tabular-nums text-[#858D99]">
             {history.map((h) => (
               <span key={h.id}>
                 {h.source} → {h.destination} (₹{h.budget}) · {h.count} agents

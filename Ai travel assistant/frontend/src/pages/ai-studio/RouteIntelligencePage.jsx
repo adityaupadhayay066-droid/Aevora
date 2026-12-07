@@ -176,7 +176,7 @@ export default function RouteIntelligencePage() {
         indexLabel="04 / Route Intelligence"
         title={
           <>
-            Corridor <span className="italic text-[#C4A77D]">Cartography</span>
+            Corridor <span className="italic text-[#C7AD85]">Cartography</span>
           </>
         }
         subtitle="Authoritative multimodal schedules grounded strictly in POST /api/travel/routes/search and POST /api/travel/optimize, paired with 3D spatial arcs."
@@ -188,7 +188,7 @@ export default function RouteIntelligencePage() {
       <form
         onSubmit={handleSearch}
         data-atelier-row
-        className="p-5 rounded-[2px] bg-[#111A14] border atelier-hairline grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.2fr_1.2fr_1fr_auto] gap-3 items-end"
+        className="p-5 rounded-lg bg-[#0B111A] border atelier-hairline grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.2fr_1.2fr_1fr_auto] gap-3 items-end"
       >
         <StationAutocompleteInput
           label="Origin Station / City"
@@ -202,7 +202,7 @@ export default function RouteIntelligencePage() {
           value={destination}
           onChange={setDestination}
           placeholder="e.g. Bhubaneswar (BBS)"
-          iconColor="#91B39A"
+          iconColor="#B8BEC7"
           required
         />
         <div>
@@ -228,7 +228,7 @@ export default function RouteIntelligencePage() {
 
       {/* 3D Route Canvas + Verified Results */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-5 h-[340px] lg:h-[460px] rounded-[2px] overflow-hidden border border-[#C4A77D]/25 bg-[#0B100D]">
+        <div className="lg:col-span-5 h-[340px] lg:h-[460px] rounded-lg overflow-hidden border border-[#C7AD85]/25 bg-[#060A10]">
           <GlobeCanvas
             activeRoute={selectedRoute}
             activeLegIndex={0}
@@ -254,7 +254,7 @@ export default function RouteIntelligencePage() {
                 onClick={() => setModeFilter(m.id)}
                 data-active={modeFilter === m.id ? 'true' : 'false'}
                 className={`atelier-underline pb-1.5 text-[10.5px] uppercase tracking-[0.2em] cursor-pointer transition-colors ${
-                  modeFilter === m.id ? 'text-[#F1F3ED]' : 'text-[#8E9B90] hover:text-[#F1F3ED]'
+                  modeFilter === m.id ? 'text-[#F5F3EF]' : 'text-[#858D99] hover:text-[#F5F3EF]'
                 }`}
               >
                 {m.label}
@@ -263,8 +263,8 @@ export default function RouteIntelligencePage() {
           </div>
 
           {optimizeSummary && (
-            <div className="px-4 py-3 rounded-[2px] bg-[#142219] border border-[#315B40]/60 text-xs text-[#F1F3ED] font-mono tabular-nums">
-              <span className="text-[#C4A77D] uppercase tracking-wider mr-2">[Optimizer]</span>
+            <div className="px-4 py-3 rounded-lg bg-[#0F1724] border border-[#C7AD85]/60 text-xs text-[#F5F3EF] font-mono tabular-nums">
+              <span className="text-[#C7AD85] uppercase tracking-wider mr-2">[Optimizer]</span>
               {Array.isArray(optimizeSummary.route) ? optimizeSummary.route.join(' → ') : 'Verified corridor'}{' '}
               ({optimizeSummary.total_time_hours}h • ₹{optimizeSummary.total_cost_inr})
             </div>
@@ -290,39 +290,39 @@ export default function RouteIntelligencePage() {
                   <div
                     key={item.id}
                     onClick={() => setSelectedRoute(item)}
-                    className={`p-4 rounded-[2px] border transition-colors cursor-pointer space-y-2.5 ${
+                    className={`p-4 rounded-lg border transition-colors cursor-pointer space-y-2.5 ${
                       active
-                        ? 'bg-[#16211A] border-[#C4A77D]/60'
-                        : 'bg-[#111A14] border-[#C4A77D]/16 hover:border-[#C4A77D]/40'
+                        ? 'bg-[#16211A] border-[#C7AD85]/60'
+                        : 'bg-[#0B111A] border-[#C7AD85]/16 hover:border-[#C7AD85]/40'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C4A77D]">
+                      <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C7AD85]">
                         {item.mode} • {item.routeType}
                       </span>
-                      <span className="text-xs font-mono tabular-nums text-[#91B39A]">
+                      <span className="text-xs font-mono tabular-nums text-[#B8BEC7]">
                         {item.price !== null ? `₹${item.price}` : 'Fare at source'}
                       </span>
                     </div>
 
-                    <h3 className="font-atelier text-xl font-normal text-[#F1F3ED]">
+                    <h3 className="font-atelier text-xl font-normal text-[#F5F3EF]">
                       {item.name}
                     </h3>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums text-[#8E9B90]">
-                      <span className="inline-flex items-center gap-2 text-[#F1F3ED]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums text-[#858D99]">
+                      <span className="inline-flex items-center gap-2 text-[#F5F3EF]">
                         <span>{item.depTime}</span>
-                        <ArrowRight className="w-3 h-3 text-[#C4A77D]" />
+                        <ArrowRight className="w-3 h-3 text-[#C7AD85]" />
                         <span>{item.arrTime}</span>
                       </span>
                       <span className="inline-flex items-center gap-1.5">
-                        <Clock className="w-3 h-3 text-[#91B39A]" />
+                        <Clock className="w-3 h-3 text-[#B8BEC7]" />
                         {item.durationText}
                       </span>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t atelier-hairline">
-                      <span className="text-[10.5px] font-mono text-[#8E9B90] truncate">
+                      <span className="text-[10.5px] font-mono text-[#858D99] truncate">
                         {item.classes?.length ? `Classes: ${item.classes.join(', ')}` : item.runningDays}
                       </span>
                       {item.mode === 'rail' && item.serviceNumber && (

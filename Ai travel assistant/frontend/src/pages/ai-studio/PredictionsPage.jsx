@@ -123,7 +123,7 @@ export default function PredictionsPage() {
           indexLabel="05 / Predictive Intelligence"
           title={
             <>
-              Forecast <span className="italic text-[#C4A77D]">Models</span>
+              Forecast <span className="italic text-[#C7AD85]">Models</span>
             </>
           }
           subtitle="Inference for delay, station crowd, coach occupancy, and 7-day fare forecasting via /api/ai/*."
@@ -142,35 +142,35 @@ export default function PredictionsPage() {
         results.delay && {
           name: 'Delay Prob',
           value: Number(results.delay.delay_probability ?? 0),
-          color: '#C4A77D',
+          color: '#C7AD85',
         },
         results.crowd && {
           name: 'Crowd %',
           value: Number(results.crowd.expected_crowd_percent ?? 0),
-          color: '#91B39A',
+          color: '#B8BEC7',
         },
         results.crowd && {
           name: 'Congestion %',
           value: Number(results.crowd.platform_congestion_percent ?? 0),
-          color: '#315B40',
+          color: '#C7AD85',
         },
         results.occupancy && {
           name: 'Occupancy %',
           value: Number(results.occupancy.coach_occupancy_percent ?? results.occupancy.predicted_occupancy ?? 0),
-          color: '#C4A77D',
+          color: '#C7AD85',
         },
         results.occupancy && {
           name: 'Confirm Prob',
           value: Number(results.occupancy.availability_probability ?? 0),
-          color: '#91B39A',
+          color: '#B8BEC7',
         },
       ].filter(Boolean)
     : [];
 
   const fareChartData = results?.fare
     ? [
-        { name: 'Current Fare (₹)', value: Number(results.fare.current_fare ?? currentFare), color: '#91B39A' },
-        { name: '7-Day Forecast (₹)', value: Number(results.fare.forecasted_fare_7d ?? currentFare), color: '#C4A77D' },
+        { name: 'Current Fare (₹)', value: Number(results.fare.current_fare ?? currentFare), color: '#B8BEC7' },
+        { name: '7-Day Forecast (₹)', value: Number(results.fare.forecasted_fare_7d ?? currentFare), color: '#C7AD85' },
       ]
     : [];
 
@@ -180,7 +180,7 @@ export default function PredictionsPage() {
         indexLabel="05 / Predictive Intelligence"
         title={
           <>
-            Forecast <span className="italic text-[#C4A77D]">Models</span>
+            Forecast <span className="italic text-[#C7AD85]">Models</span>
           </>
         }
         subtitle="Real-time inference against /api/ai/predict-delay, predict-crowd, predict-occupancy, and predict-fare."
@@ -202,7 +202,7 @@ export default function PredictionsPage() {
       <form
         onSubmit={handleRunPredictions}
         data-atelier-row
-        className="p-5 rounded-[2px] bg-[#111A14] border atelier-hairline grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end"
+        className="p-5 rounded-lg bg-[#0B111A] border atelier-hairline grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end"
       >
         <div>
           <label className="atelier-kicker block mb-1.5">Train Number</label>
@@ -294,7 +294,7 @@ export default function PredictionsPage() {
 
       {results && !isRunning && (
         <div className="space-y-8">
-          <div className="text-[10.5px] font-mono tabular-nums uppercase tracking-[0.18em] text-[#8E9B90] flex flex-wrap items-center justify-between gap-2 pb-2 border-b atelier-hairline">
+          <div className="text-[10.5px] font-mono tabular-nums uppercase tracking-[0.18em] text-[#858D99] flex flex-wrap items-center justify-between gap-2 pb-2 border-b atelier-hairline">
             <span>
               Train #{trainNumber} ({source.toUpperCase()} → {destination.toUpperCase()}) • Class {classCode}
             </span>
@@ -302,19 +302,19 @@ export default function PredictionsPage() {
           </div>
 
           {/* 4 KPI Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-y atelier-hairline divide-y sm:divide-y-0 sm:divide-x divide-[#C4A77D]/16">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-y atelier-hairline divide-y sm:divide-y-0 sm:divide-x divide-[#C7AD85]/16">
             {results.delay && (
               <div className="py-5 sm:px-5 first:sm:pl-0 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="atelier-kicker flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-[#C4A77D]" /> Delay Estimate
+                    <Clock className="w-3.5 h-3.5 text-[#C7AD85]" /> Delay Estimate
                   </span>
                   {results.delay.fallback && <AtelierStatusDot tone="standby" label="Fallback" />}
                 </div>
-                <p className="font-atelier text-3xl font-light text-[#F1F3ED] tabular-nums">
+                <p className="font-atelier text-3xl font-light text-[#F5F3EF] tabular-nums">
                   +{results.delay.expected_arrival_delay_mins} min
                 </p>
-                <p className="text-[11px] font-mono tabular-nums text-[#91B39A]">
+                <p className="text-[11px] font-mono tabular-nums text-[#B8BEC7]">
                   Prob: {results.delay.delay_probability}%
                   {results.delay.confidence != null ? ` • Conf: ${results.delay.confidence}%` : ''}
                 </p>
@@ -325,14 +325,14 @@ export default function PredictionsPage() {
               <div className="py-5 sm:px-5 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="atelier-kicker flex items-center gap-1.5">
-                    <Users className="w-3.5 h-3.5 text-[#91B39A]" /> Crowd Density
+                    <Users className="w-3.5 h-3.5 text-[#B8BEC7]" /> Crowd Density
                   </span>
                   {results.crowd.fallback && <AtelierStatusDot tone="standby" label="Fallback" />}
                 </div>
-                <p className="font-atelier text-3xl font-light text-[#F1F3ED] tabular-nums">
+                <p className="font-atelier text-3xl font-light text-[#F5F3EF] tabular-nums">
                   {results.crowd.crowd_level} · {results.crowd.expected_crowd_percent}%
                 </p>
-                <p className="text-[11px] font-mono tabular-nums text-[#8E9B90]">
+                <p className="text-[11px] font-mono tabular-nums text-[#858D99]">
                   Platform congestion: {results.crowd.platform_congestion_percent}%
                 </p>
               </div>
@@ -342,14 +342,14 @@ export default function PredictionsPage() {
               <div className="py-5 sm:px-5 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="atelier-kicker flex items-center gap-1.5">
-                    <Armchair className="w-3.5 h-3.5 text-[#C4A77D]" /> Occupancy
+                    <Armchair className="w-3.5 h-3.5 text-[#C7AD85]" /> Occupancy
                   </span>
                   {results.occupancy.fallback && <AtelierStatusDot tone="standby" label="Fallback" />}
                 </div>
-                <p className="font-atelier text-3xl font-light text-[#F1F3ED] tabular-nums">
+                <p className="font-atelier text-3xl font-light text-[#F5F3EF] tabular-nums">
                   {results.occupancy.coach_occupancy_percent ?? results.occupancy.predicted_occupancy}%
                 </p>
-                <p className="text-[11px] font-mono text-[#91B39A]">
+                <p className="text-[11px] font-mono text-[#B8BEC7]">
                   {results.occupancy.expected_waiting_list} • Demand: {results.occupancy.seat_demand}
                 </p>
               </div>
@@ -359,14 +359,14 @@ export default function PredictionsPage() {
               <div className="py-5 sm:px-5 last:sm:pr-0 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="atelier-kicker flex items-center gap-1.5">
-                    <TrendingUp className="w-3.5 h-3.5 text-[#C4A77D]" /> 7-Day Fare
+                    <TrendingUp className="w-3.5 h-3.5 text-[#C7AD85]" /> 7-Day Fare
                   </span>
                   {results.fare.fallback && <AtelierStatusDot tone="standby" label="Fallback" />}
                 </div>
-                <p className="font-atelier text-3xl font-light text-[#C4A77D] tabular-nums">
+                <p className="font-atelier text-3xl font-light text-[#C7AD85] tabular-nums">
                   ₹{results.fare.forecasted_fare_7d}
                 </p>
-                <p className="text-[11px] font-mono text-[#8E9B90]">
+                <p className="text-[11px] font-mono text-[#858D99]">
                   {results.fare.recommendation} • {results.fare.demand_level} Demand
                 </p>
               </div>
@@ -375,24 +375,24 @@ export default function PredictionsPage() {
 
           {/* Recharts Visualizations */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-6 rounded-[2px] bg-[#111A14] border atelier-hairline space-y-4">
-              <div className="flex items-center gap-2 atelier-kicker text-[#91B39A]">
-                <LineChartIcon className="w-3.5 h-3.5 text-[#C4A77D]" />
+            <div className="p-6 rounded-lg bg-[#0B111A] border atelier-hairline space-y-4">
+              <div className="flex items-center gap-2 atelier-kicker text-[#B8BEC7]">
+                <LineChartIcon className="w-3.5 h-3.5 text-[#C7AD85]" />
                 <span>Probability & Density Metrics (%)</span>
               </div>
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={percentChartData} margin={{ top: 10, right: 12, left: -12, bottom: 5 }}>
                     <CartesianGrid strokeDasharray="2 4" stroke="rgba(196,167,125,0.12)" />
-                    <XAxis dataKey="name" tick={{ fill: '#8E9B90', fontSize: 10 }} />
-                    <YAxis domain={[0, 100]} tick={{ fill: '#8E9B90', fontSize: 10 }} />
+                    <XAxis dataKey="name" tick={{ fill: '#858D99', fontSize: 10 }} />
+                    <YAxis domain={[0, 100]} tick={{ fill: '#858D99', fontSize: 10 }} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: '#0B100D',
+                        backgroundColor: '#060A10',
                         borderColor: 'rgba(196,167,125,0.45)',
                         borderRadius: '2px',
                         fontSize: '11px',
-                        color: '#F1F3ED',
+                        color: '#F5F3EF',
                       }}
                     />
                     <Bar dataKey="value" radius={[1, 1, 0, 0]}>
@@ -405,8 +405,8 @@ export default function PredictionsPage() {
               </div>
             </div>
 
-            <div className="p-6 rounded-[2px] bg-[#111A14] border atelier-hairline space-y-4">
-              <div className="flex items-center gap-2 atelier-kicker text-[#C4A77D]">
+            <div className="p-6 rounded-lg bg-[#0B111A] border atelier-hairline space-y-4">
+              <div className="flex items-center gap-2 atelier-kicker text-[#C7AD85]">
                 <TrendingUp className="w-3.5 h-3.5" />
                 <span>Current vs 7-Day Forecasted Fare (₹)</span>
               </div>
@@ -414,15 +414,15 @@ export default function PredictionsPage() {
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={fareChartData} margin={{ top: 10, right: 12, left: 0, bottom: 5 }}>
                     <CartesianGrid strokeDasharray="2 4" stroke="rgba(196,167,125,0.12)" />
-                    <XAxis dataKey="name" tick={{ fill: '#8E9B90', fontSize: 10 }} />
-                    <YAxis tick={{ fill: '#8E9B90', fontSize: 10 }} />
+                    <XAxis dataKey="name" tick={{ fill: '#858D99', fontSize: 10 }} />
+                    <YAxis tick={{ fill: '#858D99', fontSize: 10 }} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: '#0B100D',
+                        backgroundColor: '#060A10',
                         borderColor: 'rgba(196,167,125,0.45)',
                         borderRadius: '2px',
                         fontSize: '11px',
-                        color: '#F1F3ED',
+                        color: '#F5F3EF',
                       }}
                     />
                     <Bar dataKey="value" radius={[1, 1, 0, 0]} barSize={56}>
@@ -439,11 +439,11 @@ export default function PredictionsPage() {
       )}
 
       {modelMetrics && (
-        <div className="px-4 py-3 border-t atelier-hairline text-[11px] font-mono tabular-nums text-[#8E9B90] flex flex-wrap items-center justify-between gap-3">
+        <div className="px-4 py-3 border-t atelier-hairline text-[11px] font-mono tabular-nums text-[#858D99] flex flex-wrap items-center justify-between gap-3">
           <span>
-            Database Predictions Logged: <strong className="text-[#F1F3ED]">{modelMetrics.total_predictions ?? 0}</strong>
+            Database Predictions Logged: <strong className="text-[#F5F3EF]">{modelMetrics.total_predictions ?? 0}</strong>
           </span>
-          <span className="text-[#91B39A]">GET /api/ai/model-metrics</span>
+          <span className="text-[#B8BEC7]">GET /api/ai/model-metrics</span>
         </div>
       )}
     </div>

@@ -124,7 +124,7 @@ export default function TripPlannerPage() {
         indexLabel="03 / Itinerary Atelier"
         title={
           <>
-            Itinerary <span className="italic text-[#C4A77D]">Composition</span>
+            Itinerary <span className="italic text-[#C7AD85]">Composition</span>
           </>
         }
         subtitle="Bespoke journey composition utilizing POST /api/ai/copilot/query and POST /api/ai/recommend-food."
@@ -146,7 +146,7 @@ export default function TripPlannerPage() {
           <form
             onSubmit={(e) => handleGeneratePlan(e)}
             data-atelier-row
-            className="p-6 rounded-[2px] bg-[#111A14] border atelier-hairline space-y-5"
+            className="p-6 rounded-lg bg-[#0B111A] border atelier-hairline space-y-5"
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               <div>
@@ -212,10 +212,10 @@ export default function TripPlannerPage() {
                       key={tag}
                       type="button"
                       onClick={() => toggleInterest(tag)}
-                      className={`px-3 py-1 rounded-[2px] text-[10px] uppercase tracking-[0.16em] border cursor-pointer transition-colors ${
+                      className={`px-3 py-1 rounded-lg text-[10px] uppercase tracking-[0.16em] border cursor-pointer transition-colors ${
                         active
-                          ? 'bg-[#142219] border-[#C4A77D] text-[#F1F3ED]'
-                          : 'bg-transparent border-[#C4A77D]/18 text-[#8E9B90] hover:text-[#F1F3ED]'
+                          ? 'bg-[#0F1724] border-[#C7AD85] text-[#F5F3EF]'
+                          : 'bg-transparent border-[#C7AD85]/18 text-[#858D99] hover:text-[#F5F3EF]'
                       }`}
                     >
                       {tag}
@@ -240,11 +240,11 @@ export default function TripPlannerPage() {
           {planResult && !isGenerating && (
             <div className="space-y-6">
               {/* Reasoning Dossier */}
-              <div className="p-6 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/25 space-y-4">
+              <div className="p-6 rounded-lg bg-[#0B111A] border border-[#C7AD85]/25 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="space-y-2 max-w-2xl">
-                    <span className="atelier-kicker text-[#C4A77D]">Copilot Synthesis</span>
-                    <p className="font-atelier text-xl sm:text-2xl font-light text-[#F1F3ED] leading-relaxed">
+                    <span className="atelier-kicker text-[#C7AD85]">Copilot Synthesis</span>
+                    <p className="font-atelier text-xl sm:text-2xl font-light text-[#F5F3EF] leading-relaxed">
                       {planResult.reasoning}
                     </p>
                     {Array.isArray(planResult.sources) && planResult.sources.length > 0 && (
@@ -252,7 +252,7 @@ export default function TripPlannerPage() {
                         {planResult.sources.map((src) => (
                           <span
                             key={src}
-                            className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#91B39A]"
+                            className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#B8BEC7]"
                           >
                             Source: {src}
                           </span>
@@ -290,8 +290,8 @@ export default function TripPlannerPage() {
                 </div>
 
                 {confirmSaveOpen && (
-                  <div className="p-4 rounded-[2px] bg-[#0B100D] border border-[#C4A77D]/45 flex flex-wrap items-center justify-between gap-3 text-xs">
-                    <span className="text-[#F1F3ED]">
+                  <div className="p-4 rounded-lg bg-[#060A10] border border-[#C7AD85]/45 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <span className="text-[#F5F3EF]">
                       Confirm persisting this itinerary draft ({origin} → {destination}, ₹{budget}) to /api/travel/save-trip?
                     </span>
                     <div className="flex items-center gap-2">
@@ -314,7 +314,7 @@ export default function TripPlannerPage() {
                 )}
 
                 {saveTripMessage && (
-                  <div className="text-xs font-mono text-[#91B39A] flex items-center gap-2">
+                  <div className="text-xs font-mono text-[#B8BEC7] flex items-center gap-2">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>{saveTripMessage}</span>
                   </div>
@@ -322,45 +322,45 @@ export default function TripPlannerPage() {
               </div>
 
               {/* 3-Column Architectural Breakdown */}
-              <div className="grid grid-cols-1 md:grid-cols-3 border-y atelier-hairline divide-y md:divide-y-0 md:divide-x divide-[#C4A77D]/16">
+              <div className="grid grid-cols-1 md:grid-cols-3 border-y atelier-hairline divide-y md:divide-y-0 md:divide-x divide-[#C7AD85]/16">
                 {planResult.cost_breakdown && (
                   <div className="py-5 md:pr-6 space-y-2.5 text-xs">
-                    <span className="atelier-kicker text-[#C4A77D] block">Estimated Allocation</span>
+                    <span className="atelier-kicker text-[#C7AD85] block">Estimated Allocation</span>
                     <div className="flex justify-between">
-                      <span className="text-[#8E9B90]">Transit Estimate</span>
-                      <span className="font-mono tabular-nums text-[#F1F3ED]">₹{planResult.cost_breakdown.ticket_fare}</span>
+                      <span className="text-[#858D99]">Transit Estimate</span>
+                      <span className="font-mono tabular-nums text-[#F5F3EF]">₹{planResult.cost_breakdown.ticket_fare}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-[#8E9B90]">Dining Estimate</span>
-                      <span className="font-mono tabular-nums text-[#F1F3ED]">₹{planResult.cost_breakdown.catering_meals}</span>
+                      <span className="text-[#858D99]">Dining Estimate</span>
+                      <span className="font-mono tabular-nums text-[#F5F3EF]">₹{planResult.cost_breakdown.catering_meals}</span>
                     </div>
                     <div className="flex justify-between pt-2 border-t atelier-hairline font-medium">
-                      <span className="text-[#F1F3ED]">Projected Total</span>
-                      <span className="font-mono tabular-nums text-[#C4A77D]">₹{planResult.cost_breakdown.predicted_total}</span>
+                      <span className="text-[#F5F3EF]">Projected Total</span>
+                      <span className="font-mono tabular-nums text-[#C7AD85]">₹{planResult.cost_breakdown.predicted_total}</span>
                     </div>
                   </div>
                 )}
 
                 {planResult.risk_analysis && (
                   <div className="py-5 md:px-6 space-y-2 text-xs">
-                    <span className="atelier-kicker text-[#91B39A] flex items-center gap-1.5">
+                    <span className="atelier-kicker text-[#B8BEC7] flex items-center gap-1.5">
                       <ShieldCheck className="w-3.5 h-3.5" /> Advisory Signals
                     </span>
-                    <p className="text-[#F1F3ED]">Weather: {planResult.risk_analysis.weather_warning}</p>
-                    <p className="text-[#8E9B90]">Security: {planResult.risk_analysis.safety_profile}</p>
-                    <p className="text-[#8E9B90] font-mono">Crowd: {planResult.risk_analysis.crowd_density_rating}</p>
+                    <p className="text-[#F5F3EF]">Weather: {planResult.risk_analysis.weather_warning}</p>
+                    <p className="text-[#858D99]">Security: {planResult.risk_analysis.safety_profile}</p>
+                    <p className="text-[#858D99] font-mono">Crowd: {planResult.risk_analysis.crowd_density_rating}</p>
                   </div>
                 )}
 
                 {planResult.carbon_footprint && (
                   <div className="py-5 md:pl-6 space-y-2 text-xs">
-                    <span className="atelier-kicker text-[#91B39A] flex items-center gap-1.5">
+                    <span className="atelier-kicker text-[#B8BEC7] flex items-center gap-1.5">
                       <Leaf className="w-3.5 h-3.5" /> Carbon Footprint
                     </span>
-                    <p className="text-[#F1F3ED] font-mono tabular-nums">
+                    <p className="text-[#F5F3EF] font-mono tabular-nums">
                       Rail: {planResult.carbon_footprint.rail_emissions_co2} kg CO₂
                     </p>
-                    <p className="text-[#8E9B90] font-mono tabular-nums">
+                    <p className="text-[#858D99] font-mono tabular-nums">
                       Saved vs Flight: {planResult.carbon_footprint.net_co2_saved_kg} kg
                     </p>
                   </div>
@@ -369,18 +369,18 @@ export default function TripPlannerPage() {
 
               {/* Culinary Guidance */}
               {foodResult && (
-                <div className="p-5 rounded-[2px] bg-[#111A14] border atelier-hairline space-y-2.5">
-                  <div className="flex items-center gap-2 atelier-kicker text-[#C4A77D]">
+                <div className="p-5 rounded-lg bg-[#0B111A] border atelier-hairline space-y-2.5">
+                  <div className="flex items-center gap-2 atelier-kicker text-[#C7AD85]">
                     <Utensils className="w-3.5 h-3.5" />
                     <span>Culinary Notes — {foodResult.destination}</span>
                   </div>
-                  <p className="text-xs sm:text-sm text-[#F1F3ED] leading-relaxed">{foodResult.reasoning}</p>
+                  <p className="text-xs sm:text-sm text-[#F5F3EF] leading-relaxed">{foodResult.reasoning}</p>
                   {Array.isArray(foodResult.recommended_tags) && (
                     <div className="flex flex-wrap gap-3 pt-1">
                       {foodResult.recommended_tags.map((t) => (
                         <span
                           key={t}
-                          className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#91B39A]"
+                          className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#B8BEC7]"
                         >
                           — {t}
                         </span>

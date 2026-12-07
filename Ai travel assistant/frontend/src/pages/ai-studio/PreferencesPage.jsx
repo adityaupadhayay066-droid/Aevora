@@ -100,7 +100,7 @@ export default function PreferencesPage() {
           indexLabel="13 / Patron Preferences"
           title={
             <>
-              Memory <span className="italic text-[#C4A77D]">Profile</span>
+              Memory <span className="italic text-[#C7AD85]">Profile</span>
             </>
           }
           subtitle="Manage your AI Copilot personalization profile via /api/ai/memory/*."
@@ -120,7 +120,7 @@ export default function PreferencesPage() {
         indexLabel="13 / Patron Preferences"
         title={
           <>
-            Memory <span className="italic text-[#C4A77D]">Profile</span>
+            Memory <span className="italic text-[#C7AD85]">Profile</span>
           </>
         }
         subtitle="Configure default rail class, budget ceiling, culinary tastes, and preferred corridors stored in /api/ai/memory/*."
@@ -137,7 +137,7 @@ export default function PreferencesPage() {
             setConfirmSave(true);
           }}
           data-atelier-row
-          className="p-6 rounded-[2px] bg-[#111A14] border atelier-hairline space-y-5"
+          className="p-6 rounded-lg bg-[#0B111A] border atelier-hairline space-y-5"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -191,8 +191,8 @@ export default function PreferencesPage() {
           </div>
 
           {confirmSave && (
-            <div className="p-4 rounded-[2px] bg-[#0B100D] border border-[#C4A77D]/45 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <span className="text-[#F1F3ED]">
+            <div className="p-4 rounded-lg bg-[#060A10] border border-[#C7AD85]/45 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <span className="text-[#F5F3EF]">
                 Confirm updating your AI Copilot memory profile?
               </span>
               <div className="flex gap-2">
@@ -215,7 +215,7 @@ export default function PreferencesPage() {
           )}
 
           {statusMessage && (
-            <p className="text-xs font-mono text-[#91B39A] flex items-center gap-1.5">
+            <p className="text-xs font-mono text-[#B8BEC7] flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>{statusMessage}</span>
             </p>

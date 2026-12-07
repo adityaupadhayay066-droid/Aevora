@@ -72,7 +72,7 @@ export default function AutomationPage() {
           indexLabel="10 / Automation Studio"
           title={
             <>
-              Workflow <span className="italic text-[#C4A77D]">Diagnostics</span>
+              Workflow <span className="italic text-[#C7AD85]">Diagnostics</span>
             </>
           }
           subtitle="Authorized n8n workflow status and webhook diagnostics (/api/n8n/*)."
@@ -92,7 +92,7 @@ export default function AutomationPage() {
         indexLabel="10 / Automation Studio"
         title={
           <>
-            Workflow <span className="italic text-[#C4A77D]">Diagnostics</span>
+            Workflow <span className="italic text-[#C7AD85]">Diagnostics</span>
           </>
         }
         subtitle="Inspect n8n workflow telemetry and dispatch confirmation-gated connectivity checks."
@@ -115,22 +115,22 @@ export default function AutomationPage() {
       {isLoading ? (
         <StudioLoadingSkeleton rows={2} />
       ) : telemetry ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 border-y atelier-hairline divide-y md:divide-y-0 md:divide-x divide-[#C4A77D]/16">
+        <div className="grid grid-cols-1 md:grid-cols-3 border-y atelier-hairline divide-y md:divide-y-0 md:divide-x divide-[#C7AD85]/16">
           <div className="py-5 md:pr-6 space-y-1.5">
             <span className="atelier-kicker block">Engine Status</span>
-            <p className="font-atelier text-2xl font-light text-[#F1F3ED]">
+            <p className="font-atelier text-2xl font-light text-[#F5F3EF]">
               {telemetry.lastStatus || 'Unknown'}
             </p>
           </div>
           <div className="py-5 md:px-6 space-y-1.5">
             <span className="atelier-kicker block">Dispatched Events</span>
-            <p className="font-atelier text-2xl font-light text-[#C4A77D] tabular-nums">
+            <p className="font-atelier text-2xl font-light text-[#C7AD85] tabular-nums">
               {telemetry.totalDispatched ?? 0}
             </p>
           </div>
           <div className="py-5 md:pl-6 space-y-1.5">
             <span className="atelier-kicker block">Webhook Base</span>
-            <p className="text-xs font-mono text-[#91B39A] truncate">
+            <p className="text-xs font-mono text-[#B8BEC7] truncate">
               {telemetry.webhookUrls?.base || 'http://localhost:5678/webhook'}
             </p>
           </div>
@@ -139,15 +139,15 @@ export default function AutomationPage() {
 
       <div
         data-atelier-row
-        className="p-6 rounded-[2px] bg-[#111A14] border atelier-hairline space-y-4"
+        className="p-6 rounded-lg bg-[#0B111A] border atelier-hairline space-y-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h3 className="font-atelier text-xl font-normal text-[#F1F3ED] flex items-center gap-2">
-              <Workflow className="w-4 h-4 text-[#C4A77D]" />
+            <h3 className="font-atelier text-xl font-normal text-[#F5F3EF] flex items-center gap-2">
+              <Workflow className="w-4 h-4 text-[#C7AD85]" />
               Webhook Connectivity Diagnostics
             </h3>
-            <p className="text-xs text-[#8E9B90] mt-0.5">
+            <p className="text-xs text-[#858D99] mt-0.5">
               Dispatch a synthetic test ping (event: test.ping) to configured n8n workflows.
             </p>
           </div>
@@ -176,9 +176,9 @@ export default function AutomationPage() {
         </div>
 
         {confirmOpen && (
-          <div className="p-4 rounded-[2px] bg-[#0B100D] border border-[#C4A77D]/45 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <span className="text-[#F1F3ED] flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#C4A77D]" />
+          <div className="p-4 rounded-lg bg-[#060A10] border border-[#C7AD85]/45 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <span className="text-[#F5F3EF] flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#C7AD85]" />
               Confirm sending diagnostic ping to <strong>{testType}</strong> n8n webhook(s)?
             </span>
             <div className="flex gap-2">
@@ -205,11 +205,11 @@ export default function AutomationPage() {
             {Object.entries(testResults).map(([key, val]) => (
               <div
                 key={key}
-                className="p-4 rounded-[2px] bg-[#0B100D] border atelier-hairline space-y-1 text-xs"
+                className="p-4 rounded-lg bg-[#060A10] border atelier-hairline space-y-1 text-xs"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-mono uppercase text-[#C4A77D]">{key}</span>
-                  <span className="font-mono text-[#91B39A]">{val.status}</span>
+                  <span className="font-mono uppercase text-[#C7AD85]">{key}</span>
+                  <span className="font-mono text-[#B8BEC7]">{val.status}</span>
                 </div>
                 {val.error && <p className="text-[11px] text-[#C98B8B] truncate">{val.error}</p>}
               </div>

@@ -5,7 +5,7 @@ import { Lock, ShieldAlert, AlertCircle, Inbox, Info, ArrowRight } from 'lucide-
 /**
  * Bespoke architectural diamond monogram emblem in brushed champagne gold.
  */
-export function AtelierEmblem({ className = 'w-3.5 h-3.5 text-[#C4A77D]' }) {
+export function AtelierEmblem({ className = 'w-3.5 h-3.5 text-[#C7AD85]' }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -23,25 +23,27 @@ export function AtelierEmblem({ className = 'w-3.5 h-3.5 text-[#C4A77D]' }) {
 }
 
 /**
- * Minimalist luxury 5px status dot + tracked uppercase label (replaces rounded SaaS pills).
+ * Minimalist telemetry status dot + tracked uppercase label.
  */
 export function AtelierStatusDot({ tone = 'standby', label }) {
   const dotColor =
     tone === 'live'
-      ? '#4E8B63'
+      ? '#34D399'
       : tone === 'offline'
-      ? '#9E5A5A'
-      : '#C4A77D';
+      ? '#EF4444'
+      : '#C7AD85';
 
   const textColor =
     tone === 'live'
-      ? 'text-[#91B39A]'
+      ? 'text-[#6EE7B7]'
       : tone === 'offline'
-      ? 'text-[#C98B8B]'
-      : 'text-[#C4A77D]';
+      ? 'text-[#FCA5A5]'
+      : 'text-[#C7AD85]';
 
   return (
-    <span className={`inline-flex items-center gap-2 text-[10px] font-atelier-sans uppercase tracking-[0.22em] ${textColor}`}>
+    <span
+      className={`inline-flex items-center gap-2 text-[10px] font-sans uppercase tracking-[0.2em] ${textColor}`}
+    >
       <span
         className="w-[5px] h-[5px] rounded-full shrink-0"
         style={{ backgroundColor: dotColor }}
@@ -53,8 +55,8 @@ export function AtelierStatusDot({ tone = 'standby', label }) {
 }
 
 /**
- * Editorial lookbook page header with index marker, Cormorant Garamond title,
- * muted sage-stone subtitle, and expanding 1px champagne-gold hairline rule.
+ * Editorial lookbook page header with index marker, serif title,
+ * slate-silver subtitle, and subtle champagne-gold hairline divider.
  */
 export function StudioSectionHeader({ indexLabel, badge, title, subtitle, actions }) {
   const kicker = indexLabel || badge;
@@ -64,15 +66,15 @@ export function StudioSectionHeader({ indexLabel, badge, title, subtitle, action
         <div className="space-y-2.5" data-atelier-heading>
           {kicker && (
             <div className="flex items-center gap-2.5">
-              <AtelierEmblem className="w-3.5 h-3.5 text-[#C4A77D]" />
-              <span className="atelier-kicker text-[#C4A77D]">{kicker}</span>
+              <AtelierEmblem className="w-3.5 h-3.5 text-[#C7AD85]" />
+              <span className="atelier-kicker text-[#C7AD85]">{kicker}</span>
             </div>
           )}
-          <h1 className="font-atelier font-light text-3xl sm:text-4xl lg:text-[42px] leading-[1.08] tracking-[-0.02em] text-[#F1F3ED]">
+          <h1 className="font-atelier font-normal text-3xl sm:text-4xl lg:text-[42px] leading-[1.1] tracking-[-0.015em] text-white">
             {title}
           </h1>
           {subtitle && (
-            <p className="font-atelier-sans text-xs sm:text-[13.5px] text-[#8E9B90] max-w-2xl leading-relaxed">
+            <p className="font-sans text-xs sm:text-sm text-[#B8BEC7] max-w-2xl leading-relaxed font-light">
               {subtitle}
             </p>
           )}
@@ -85,17 +87,17 @@ export function StudioSectionHeader({ indexLabel, badge, title, subtitle, action
       </div>
       <div
         data-atelier-rule
-        className="h-px w-full bg-gradient-to-r from-[#C4A77D]/45 via-[#C4A77D]/18 to-transparent"
+        className="h-px w-full bg-gradient-to-r from-[#C7AD85]/45 via-white/[0.12] to-transparent"
       />
     </header>
   );
 }
 
 /**
- * Explicit capability / auth / role gate — crisp architectural frame.
+ * Explicit capability / auth / role gate — crisp obsidian card frame.
  */
 export function CapabilityGate({
-  mode = 'auth', // 'auth' | 'admin' | 'unavailable'
+  mode = 'auth',
   title,
   description,
   endpoint,
@@ -106,9 +108,9 @@ export function CapabilityGate({
   return (
     <div
       data-atelier-row
-      className="p-8 sm:p-10 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/25 max-w-xl mx-auto my-8 text-center space-y-5"
+      className="p-8 sm:p-10 rounded-xl bg-[#0B111A] border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_20px_50px_rgba(0,0,0,0.55)] max-w-xl mx-auto my-8 text-center space-y-5"
     >
-      <div className="w-10 h-10 mx-auto border border-[#C4A77D]/30 bg-[#142219] flex items-center justify-center text-[#C4A77D]">
+      <div className="w-11 h-11 mx-auto rounded-full border border-[#C7AD85]/35 bg-[#060A10] flex items-center justify-center text-[#C7AD85]">
         {isAdmin || isUnavailable ? (
           <ShieldAlert className="w-4 h-4" />
         ) : (
@@ -117,10 +119,10 @@ export function CapabilityGate({
       </div>
 
       <div className="space-y-2">
-        <span className="atelier-kicker block text-[#C4A77D]">
+        <span className="atelier-kicker block text-[#C7AD85]">
           {isAdmin ? 'Restricted Protocol' : isUnavailable ? 'Service Notice' : 'Private Access'}
         </span>
-        <h2 className="font-atelier font-light text-2xl text-[#F1F3ED] tracking-[-0.015em]">
+        <h2 className="font-atelier font-normal text-2xl text-white tracking-[-0.015em]">
           {title ||
             (isAdmin
               ? 'Administrator Authorization Required'
@@ -128,7 +130,7 @@ export function CapabilityGate({
               ? 'Module Not Configured / Unavailable'
               : 'Member Sign-In Required')}
         </h2>
-        <p className="text-xs sm:text-sm text-[#8E9B90] leading-relaxed max-w-md mx-auto">
+        <p className="text-xs sm:text-sm text-[#B8BEC7] leading-relaxed max-w-md mx-auto">
           {description ||
             (isAdmin
               ? 'This capability is governed by backend administrator role verification (adminProtect).'
@@ -137,7 +139,7 @@ export function CapabilityGate({
               : 'Authenticate with your Aveora account to invoke this protected backend endpoint.')}
         </p>
         {endpoint && (
-          <p className="text-[11px] font-mono tabular-nums text-[#91B39A] pt-1">
+          <p className="text-[11px] font-mono tabular-nums text-[#C7AD85] pt-1">
             {endpoint}
           </p>
         )}
@@ -165,7 +167,7 @@ export function CapabilityGate({
 }
 
 /**
- * Architectural loading skeleton block.
+ * Obsidian loading skeleton block.
  */
 export function StudioLoadingSkeleton({ rows = 3 }) {
   return (
@@ -173,7 +175,7 @@ export function StudioLoadingSkeleton({ rows = 3 }) {
       {Array.from({ length: rows }).map((_, i) => (
         <div
           key={i}
-          className="h-20 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/12 animate-pulse"
+          className="h-20 rounded-lg bg-[#0B111A] border border-white/[0.08] animate-pulse"
         />
       ))}
     </div>
@@ -181,17 +183,17 @@ export function StudioLoadingSkeleton({ rows = 3 }) {
 }
 
 /**
- * Editorial empty state with hairline framing.
+ * Editorial empty state with clean border framing.
  */
 export function StudioEmptyState({ title, description, action }) {
   return (
-    <div className="p-10 rounded-[2px] bg-[#111A14]/60 border border-[#C4A77D]/16 text-center space-y-3">
-      <div className="w-9 h-9 mx-auto border border-[#C4A77D]/25 bg-[#142219] flex items-center justify-center text-[#91B39A]">
+    <div className="p-10 rounded-xl bg-[#0B111A]/80 border border-white/[0.10] text-center space-y-3">
+      <div className="w-10 h-10 mx-auto rounded-full border border-[#C7AD85]/30 bg-[#060A10] flex items-center justify-center text-[#C7AD85]">
         <Inbox className="w-4 h-4" />
       </div>
-      <h3 className="font-atelier text-xl font-normal text-[#F1F3ED]">{title}</h3>
+      <h3 className="font-atelier text-xl font-normal text-white">{title}</h3>
       {description && (
-        <p className="text-xs text-[#8E9B90] max-w-md mx-auto leading-relaxed">
+        <p className="text-xs text-[#858D99] max-w-md mx-auto leading-relaxed">
           {description}
         </p>
       )}
@@ -201,24 +203,24 @@ export function StudioEmptyState({ title, description, action }) {
 }
 
 /**
- * Inline error banner with understated luxury styling.
+ * Inline error banner.
  */
 export function StudioErrorBanner({ message, onRetry }) {
   if (!message) return null;
   return (
     <div
       role="alert"
-      className="px-4 py-3 rounded-[2px] bg-[#1B1212] border border-[#9E5A5A]/45 text-xs text-[#E4B8B8] flex items-center justify-between gap-3"
+      className="px-4 py-3 rounded-lg bg-[#1D0B0E] border border-red-500/40 text-xs text-red-200 flex items-center justify-between gap-3"
     >
       <div className="flex items-center gap-2.5 min-w-0">
-        <AlertCircle className="w-4 h-4 text-[#C98B8B] shrink-0" />
+        <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
         <span className="truncate">{message}</span>
       </div>
       {onRetry && (
         <button
           type="button"
           onClick={onRetry}
-          className="px-3 py-1 border border-[#9E5A5A]/50 hover:bg-[#9E5A5A]/20 text-[10px] font-atelier-sans uppercase tracking-[0.18em] shrink-0 cursor-pointer"
+          className="px-3 py-1 rounded-full border border-red-400/50 hover:bg-red-500/20 text-[10px] font-sans uppercase tracking-[0.18em] shrink-0 cursor-pointer"
         >
           Retry
         </button>
@@ -232,11 +234,11 @@ export function StudioErrorBanner({ message, onRetry }) {
  */
 export function EstimateDisclaimer({ text, isFallback = false }) {
   return (
-    <div className="px-4 py-2.5 rounded-[2px] bg-[#111A14]/70 border-l-2 border-l-[#C4A77D] border-y border-r border-y-[#C4A77D]/12 border-r-[#C4A77D]/12 text-[11px] text-[#8E9B90] flex items-start gap-2.5">
-      <Info className="w-3.5 h-3.5 text-[#C4A77D] shrink-0 mt-0.5" />
+    <div className="px-4 py-3 rounded-lg bg-[#0B111A] border-l-2 border-l-[#C7AD85] border-y border-r border-y-white/[0.08] border-r-white/[0.08] text-[11px] text-[#B8BEC7] flex items-start gap-2.5">
+      <Info className="w-3.5 h-3.5 text-[#C7AD85] shrink-0 mt-0.5" />
       <span className="leading-relaxed">
         {isFallback && (
-          <strong className="text-[#C4A77D] font-mono uppercase tracking-wider mr-2">
+          <strong className="text-[#C7AD85] font-mono uppercase tracking-wider mr-2">
             [Heuristic Fallback]
           </strong>
         )}

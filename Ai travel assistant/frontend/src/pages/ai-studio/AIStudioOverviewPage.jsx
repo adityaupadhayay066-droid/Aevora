@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { ArrowRight, Lock } from 'lucide-react';
+import { ArrowRight, Lock, Sparkles } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
 import { useStudioStorage } from '../../features/ai-studio/hooks/useStudioStorage';
@@ -85,6 +85,7 @@ const LAUNCHER_MODES = [
 
 /**
  * Aveora Atelier Overview (/ai-studio)
+ * Midnight Obsidian & Champagne Gold UI/UX with all options preserved intact.
  */
 export default function AIStudioOverviewPage() {
   const [promptInput, setPromptInput] = useState('');
@@ -165,68 +166,73 @@ export default function AIStudioOverviewPage() {
   };
 
   const activeModeObj = LAUNCHER_MODES.find((m) => m.id === targetTool) || LAUNCHER_MODES[0];
-  const activeModeIndex = LAUNCHER_MODES.findIndex((m) => m.id === targetTool);
 
   return (
-    <div ref={pageRef} className="space-y-12">
+    <div ref={pageRef} className="space-y-10">
       <StudioSectionHeader
         indexLabel="01 / Overview"
         title={
           <>
-            Aveora <span className="italic text-[#C4A77D]">Atelier</span>
+            Aveora <span className="italic text-[#C7AD85]">Atelier</span>
           </>
         }
         subtitle={`Private travel intelligence${user?.name ? ` prepared for ${user.name}` : ''}. Grounded exclusively in verified Express 5, FastAPI, and MySQL telemetry.`}
         actions={
-          <div className="flex flex-wrap items-center gap-4 text-[10px] font-mono tabular-nums uppercase tracking-[0.2em] text-[#8E9B90]">
+          <div className="flex flex-wrap items-center gap-3 px-3.5 py-2 rounded-full bg-[#0B111A] border border-white/[0.10] text-[10px] font-mono tabular-nums uppercase tracking-[0.18em] text-[#B8BEC7]">
             <AtelierStatusDot
               tone={healthData?.status === 'ok' ? 'live' : 'offline'}
               label={healthData?.status === 'ok' ? 'Express Online' : 'Express Offline'}
             />
-            <span className="text-[#C4A77D]/40">|</span>
-            <span>
+            <span className="text-white/[0.18]">|</span>
+            <span className="text-[#C7AD85]">
               {isAdmin ? 'Admin Tier' : isAuthenticated ? 'Patron Session' : 'Guest Session'}
             </span>
           </div>
         }
       />
 
-      {/* Bespoke Concierge Desk Prompt Strip */}
-      <section data-atelier-row className="space-y-4">
+      {/* Bespoke Concierge Desk Command Card */}
+      <section
+        data-atelier-row
+        className="p-5 sm:p-6 rounded-xl bg-[#0B111A] border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_20px_50px_rgba(0,0,0,0.5)] space-y-5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <span className="atelier-kicker text-[#C4A77D]">Concierge Desk</span>
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-3.5 h-3.5 text-[#C7AD85]" />
+            <span className="atelier-kicker text-[#C7AD85]">Concierge Desk</span>
+          </div>
 
-          {/* Sliding Brass Mode Selector */}
-          <div className="relative inline-grid grid-cols-3 border-b atelier-hairline">
+          {/* Pill Mode Switcher */}
+          <div
+            role="tablist"
+            aria-label="Concierge Desk Mode"
+            className="inline-flex items-center p-1 rounded-full bg-[#060A10] border border-white/[0.10]"
+          >
             {LAUNCHER_MODES.map((mode) => {
               const active = targetTool === mode.id;
               return (
                 <button
                   key={mode.id}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => setTargetTool(mode.id)}
-                  className={`px-4 py-2 text-[10px] uppercase tracking-[0.22em] transition-colors cursor-pointer ${
-                    active ? 'text-[#F1F3ED]' : 'text-[#8E9B90] hover:text-[#F1F3ED]'
+                  className={`px-4 py-1.5 rounded-full text-[10px] font-sans uppercase tracking-[0.18em] transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[#C7AD85] text-[#05080D] font-semibold'
+                      : 'text-[#858D99] hover:text-white'
                   }`}
                 >
                   {mode.label}
                 </button>
               );
             })}
-            <span
-              className="absolute bottom-0 left-0 h-[1px] bg-[#C4A77D] transition-transform duration-300 ease-out"
-              style={{
-                width: '33.3333%',
-                transform: `translateX(${activeModeIndex * 100}%)`,
-              }}
-              aria-hidden="true"
-            />
           </div>
         </div>
 
         <form
           onSubmit={handleLaunchPrompt}
-          className="flex flex-col sm:flex-row items-stretch border-b border-[#C4A77D]/30 focus-within:border-[#C4A77D] transition-colors bg-[#111A14]/65"
+          className="flex flex-col sm:flex-row items-stretch gap-2.5 p-2 rounded-xl bg-[#060A10] border border-white/[0.12] focus-within:border-[#C7AD85] transition-colors"
         >
           <input
             type="text"
@@ -234,46 +240,48 @@ export default function AIStudioOverviewPage() {
             onChange={(e) => setPromptInput(e.target.value)}
             placeholder={activeModeObj.placeholder}
             aria-label="Atelier concierge inquiry"
-            className="flex-1 bg-transparent px-4 py-4 text-sm text-[#F1F3ED] placeholder-[#8E9B90] focus:outline-none"
+            className="flex-1 bg-transparent px-3.5 py-2.5 text-sm text-white placeholder-[#858D99] focus:outline-none"
           />
           <button
             type="submit"
-            className="atelier-btn-ivory px-7 py-3.5 sm:my-1.5 sm:mr-1.5 inline-flex items-center justify-center gap-2 cursor-pointer shrink-0"
+            className="atelier-btn-ivory px-6 py-3 inline-flex items-center justify-center gap-2 cursor-pointer shrink-0"
           >
             <span>Inquire</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </form>
 
-        {/* Curated Editorial Prompt Suggestions */}
+        {/* Curated Inquiries */}
         {suggestedPrompts.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1">
-            <span className="atelier-kicker">Curated Inquiries</span>
-            {suggestedPrompts.map((q) => (
-              <button
-                key={q.id}
-                type="button"
-                onClick={() =>
-                  navigate(`/ai-studio/assistant?q=${encodeURIComponent(q.question)}`)
-                }
-                className="atelier-underline text-xs text-[#8E9B90] hover:text-[#F1F3ED] py-0.5 transition-colors cursor-pointer"
-              >
-                {q.question}
-              </button>
-            ))}
+          <div className="space-y-2 pt-1">
+            <span className="atelier-kicker block">Curated Inquiries</span>
+            <div className="flex flex-wrap items-center gap-2">
+              {suggestedPrompts.map((q) => (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() =>
+                    navigate(`/ai-studio/assistant?q=${encodeURIComponent(q.question)}`)
+                  }
+                  className="px-3 py-1.5 rounded-full bg-[#060A10] hover:border-[#C7AD85]/55 border border-white/[0.10] text-xs text-[#B8BEC7] hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  {q.question}
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </section>
 
-      {/* 3-Column Architectural Telemetry Strip */}
+      {/* 3-Column System Telemetry, Recent Inquiries & Saved Dossiers */}
       <section
         data-atelier-row
-        className="grid grid-cols-1 lg:grid-cols-3 border-y atelier-hairline divide-y lg:divide-y-0 lg:divide-x divide-[#C4A77D]/16"
+        className="grid grid-cols-1 lg:grid-cols-3 gap-4"
       >
         {/* Col 1: System Telemetry */}
-        <div className="py-6 lg:pr-8 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="atelier-kicker">System Telemetry</span>
+        <div className="p-5 rounded-xl bg-[#0B111A] border border-white/[0.10] space-y-4">
+          <div className="flex items-center justify-between pb-2.5 border-b border-white/[0.08]">
+            <span className="atelier-kicker text-[#F5F3EF]">System Telemetry</span>
             <AtelierStatusDot
               tone={healthData?.status === 'ok' ? 'live' : 'offline'}
               label={healthData?.status === 'ok' ? 'Nominal' : 'Offline'}
@@ -284,25 +292,25 @@ export default function AIStudioOverviewPage() {
             <StudioLoadingSkeleton rows={1} />
           ) : (
             <dl className="space-y-2.5 text-xs">
-              <div className="flex justify-between">
-                <dt className="text-[#8E9B90]">Express Engine</dt>
-                <dd className="font-mono tabular-nums text-[#F1F3ED]">
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#858D99]">Express Engine</dt>
+                <dd className="font-mono tabular-nums text-white">
                   {healthData?.status === 'ok'
                     ? `Active • ${Math.round(healthData.uptime || 0)}s`
                     : 'Unreachable'}
                 </dd>
               </div>
-              <div className="flex justify-between">
-                <dt className="text-[#8E9B90]">Timetable Registry</dt>
-                <dd className="font-mono tabular-nums text-[#F1F3ED]">
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#858D99]">Timetable Registry</dt>
+                <dd className="font-mono tabular-nums text-white">
                   {sourcesHealth?.counts
                     ? `${sourcesHealth.counts.stations} stns / ${sourcesHealth.counts.trains} trains`
                     : 'Unavailable'}
                 </dd>
               </div>
-              <div className="flex justify-between">
-                <dt className="text-[#8E9B90]">Authorization</dt>
-                <dd className="font-mono text-[#C4A77D]">
+              <div className="flex justify-between gap-2">
+                <dt className="text-[#858D99]">Authorization</dt>
+                <dd className="font-mono text-[#C7AD85]">
                   {isAdmin ? 'Administrator' : isAuthenticated ? 'Authenticated' : 'Guest'}
                 </dd>
               </div>
@@ -311,12 +319,12 @@ export default function AIStudioOverviewPage() {
         </div>
 
         {/* Col 2: Recent Inquiries */}
-        <div className="py-6 lg:px-8 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="atelier-kicker">Recent Inquiries</span>
+        <div className="p-5 rounded-xl bg-[#0B111A] border border-white/[0.10] space-y-4">
+          <div className="flex items-center justify-between pb-2.5 border-b border-white/[0.08]">
+            <span className="atelier-kicker text-[#F5F3EF]">Recent Inquiries</span>
             <Link
               to="/ai-studio/history"
-              className="atelier-underline text-[10px] uppercase tracking-[0.2em] text-[#C4A77D]"
+              className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C7AD85] hover:underline"
             >
               Archive
             </Link>
@@ -325,34 +333,40 @@ export default function AIStudioOverviewPage() {
           {recentTrips.length > 0 ? (
             <ul className="space-y-2 text-xs">
               {recentTrips.map((t) => (
-                <li key={t.id} className="flex justify-between gap-2 text-[#F1F3ED]">
-                  <span className="truncate">{t.source} → {t.destination}</span>
-                  <span className="font-mono text-[#8E9B90] shrink-0">{t.travel_mode || 'Rail'}</span>
+                <li
+                  key={t.id}
+                  className="flex justify-between gap-2 px-2.5 py-1.5 rounded-md bg-[#060A10] border border-white/[0.06] text-white"
+                >
+                  <span className="truncate">{t.source} &rarr; {t.destination}</span>
+                  <span className="font-mono text-[#C7AD85] shrink-0">{t.travel_mode || 'Rail'}</span>
                 </li>
               ))}
             </ul>
           ) : sessionHistory.length > 0 ? (
             <ul className="space-y-2 text-xs">
               {sessionHistory.slice(0, 3).map((h) => (
-                <li key={h.id} className="truncate text-[#8E9B90]">
-                  — {h.prompt}
+                <li
+                  key={h.id}
+                  className="truncate px-2.5 py-1.5 rounded-md bg-[#060A10] border border-white/[0.06] text-[#B8BEC7]"
+                >
+                  &mdash; {h.prompt}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-[#8E9B90] leading-relaxed">
+            <p className="text-xs text-[#858D99] leading-relaxed">
               No recent inquiries recorded during this session.
             </p>
           )}
         </div>
 
         {/* Col 3: Saved Dossiers */}
-        <div className="py-6 lg:pl-8 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="atelier-kicker">Saved Dossiers</span>
+        <div className="p-5 rounded-xl bg-[#0B111A] border border-white/[0.10] space-y-4">
+          <div className="flex items-center justify-between pb-2.5 border-b border-white/[0.08]">
+            <span className="atelier-kicker text-[#F5F3EF]">Saved Dossiers</span>
             <Link
               to="/ai-studio/saved"
-              className="atelier-underline text-[10px] uppercase tracking-[0.2em] text-[#C4A77D]"
+              className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C7AD85] hover:underline"
             >
               Index ({savedResults.length})
             </Link>
@@ -361,13 +375,16 @@ export default function AIStudioOverviewPage() {
           {savedResults.length > 0 ? (
             <ul className="space-y-2 text-xs">
               {savedResults.slice(0, 3).map((s) => (
-                <li key={s.id} className="truncate text-[#F1F3ED]">
-                  — {s.title || s.content?.slice(0, 48)}
+                <li
+                  key={s.id}
+                  className="truncate px-2.5 py-1.5 rounded-md bg-[#060A10] border border-white/[0.06] text-white"
+                >
+                  &mdash; {s.title || s.content?.slice(0, 48)}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-[#8E9B90] leading-relaxed">
+            <p className="text-xs text-[#858D99] leading-relaxed">
               Bookmark concierge notes, itineraries, or RAG findings to build your dossier.
             </p>
           )}
@@ -377,8 +394,8 @@ export default function AIStudioOverviewPage() {
       {/* Curated Atelier Modules Grid */}
       <section className="space-y-5">
         <div className="flex items-baseline justify-between" data-atelier-heading>
-          <span className="atelier-kicker text-[#C4A77D]">Atelier Modules</span>
-          <span className="text-[10px] font-mono tabular-nums text-[#8E9B90]">
+          <span className="atelier-kicker text-[#C7AD85]">Atelier Modules</span>
+          <span className="text-[10px] font-mono tabular-nums text-[#858D99]">
             09 Disciplines
           </span>
         </div>
@@ -391,32 +408,32 @@ export default function AIStudioOverviewPage() {
                 key={mod.to}
                 to={mod.to}
                 data-atelier-row
-                className="atelier-card p-6 flex flex-col justify-between gap-6 group"
+                className="atelier-card p-6 flex flex-col justify-between gap-6 group hover:-translate-y-0.5"
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="font-atelier italic text-sm text-[#C4A77D]">
-                      {mod.numeral}.
+                    <span className="w-7 h-7 rounded-full bg-[#060A10] border border-[#C7AD85]/30 flex items-center justify-center font-atelier italic text-xs text-[#C7AD85]">
+                      {mod.numeral}
                     </span>
                     {enabled ? (
                       <AtelierStatusDot tone="live" label="Available" />
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] text-[#8E9B90]">
+                      <span className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] text-[#858D99]">
                         <Lock className="w-3 h-3" />
                         <span>{mod.auth === 'admin' ? 'Admin' : 'Sign In'}</span>
                       </span>
                     )}
                   </div>
 
-                  <h3 className="font-atelier text-2xl font-light text-[#F1F3ED] tracking-[-0.01em]">
+                  <h3 className="font-atelier text-2xl font-normal text-white tracking-[-0.01em]">
                     {mod.name}
                   </h3>
-                  <p className="text-xs text-[#8E9B90] leading-relaxed">
+                  <p className="text-xs text-[#9BA3B2] leading-relaxed font-light">
                     {mod.desc}
                   </p>
                 </div>
 
-                <div className="pt-3 border-t atelier-hairline flex items-center justify-between text-[10px] uppercase tracking-[0.22em] text-[#C4A77D]">
+                <div className="pt-3 border-t border-white/[0.08] flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.2em] text-[#C7AD85]">
                   <span>Enter Discipline</span>
                   <ArrowRight className="w-3.5 h-3.5 atelier-arrow" />
                 </div>

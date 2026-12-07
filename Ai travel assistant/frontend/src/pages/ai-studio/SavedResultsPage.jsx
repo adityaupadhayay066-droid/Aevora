@@ -59,7 +59,7 @@ export default function SavedResultsPage() {
         indexLabel="12 / Saved Dossiers"
         title={
           <>
-            Curated <span className="italic text-[#C4A77D]">Dossiers</span>
+            Curated <span className="italic text-[#C7AD85]">Dossiers</span>
           </>
         }
         subtitle="Manage archived AI Studio insights and account-persisted favorite corridors (/api/users/favorites)."
@@ -69,13 +69,13 @@ export default function SavedResultsPage() {
 
       {/* Backend Favorite Corridors */}
       <section className="space-y-3.5">
-        <h2 className="atelier-kicker text-[#C4A77D] flex items-center gap-2">
+        <h2 className="atelier-kicker text-[#C7AD85] flex items-center gap-2">
           <Star className="w-3.5 h-3.5" />
           Account Favorite Corridors (/api/users/favorites)
         </h2>
 
         {!isAuthenticated ? (
-          <p className="text-xs text-[#8E9B90]">
+          <p className="text-xs text-[#858D99]">
             Sign in to view and manage your account favorite routes.
           </p>
         ) : loadingFavs ? (
@@ -90,13 +90,13 @@ export default function SavedResultsPage() {
             {favorites.map((fav) => (
               <div
                 key={fav.id}
-                className="p-4 rounded-[2px] bg-[#111A14] border atelier-hairline flex items-center justify-between gap-3 text-xs"
+                className="p-4 rounded-lg bg-[#0B111A] border atelier-hairline flex items-center justify-between gap-3 text-xs"
               >
                 <div>
-                  <span className="font-mono text-[#C4A77D] font-bold">
+                  <span className="font-mono text-[#C7AD85] font-bold">
                     {fav.source_code} → {fav.dest_code}
                   </span>
-                  <p className="text-[#F1F3ED] mt-0.5">
+                  <p className="text-[#F5F3EF] mt-0.5">
                     {fav.source_name} to {fav.dest_name}
                   </p>
                 </div>
@@ -113,7 +113,7 @@ export default function SavedResultsPage() {
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteFavId(null)}
-                      className="px-2.5 py-1 border atelier-hairline text-[#8E9B90] text-[10px] uppercase tracking-wider cursor-pointer"
+                      className="px-2.5 py-1 border atelier-hairline text-[#858D99] text-[10px] uppercase tracking-wider cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -123,7 +123,7 @@ export default function SavedResultsPage() {
                     type="button"
                     onClick={() => setConfirmDeleteFavId(fav.id)}
                     aria-label="Delete favorite route"
-                    className="p-1.5 text-[#8E9B90] hover:text-[#C98B8B] cursor-pointer"
+                    className="p-1.5 text-[#858D99] hover:text-[#C98B8B] cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -136,7 +136,7 @@ export default function SavedResultsPage() {
 
       {/* Bookmarked AI Outputs */}
       <section className="space-y-3.5">
-        <h2 className="atelier-kicker text-[#91B39A] flex items-center gap-2">
+        <h2 className="atelier-kicker text-[#B8BEC7] flex items-center gap-2">
           <Bookmark className="w-3.5 h-3.5" />
           Archived AI Outputs ({savedResults.length})
         </h2>
@@ -147,26 +147,26 @@ export default function SavedResultsPage() {
             description="Use the Archive button inside Concierge Assistant, Itinerary Atelier, or Archive RAG to preserve notes."
           />
         ) : (
-          <div className="divide-y divide-[#C4A77D]/14 border-y atelier-hairline">
+          <div className="divide-y divide-[#C7AD85]/14 border-y atelier-hairline">
             {savedResults.map((item) => (
               <div
                 key={item.id}
                 className="py-5 flex items-start justify-between gap-4 text-xs"
               >
                 <div className="space-y-1.5 min-w-0">
-                  <div className="flex items-center gap-2.5 font-mono text-[10px] uppercase tracking-[0.16em] text-[#C4A77D]">
+                  <div className="flex items-center gap-2.5 font-mono text-[10px] uppercase tracking-[0.16em] text-[#C7AD85]">
                     <span>{item.module}</span>
                     <span>•</span>
-                    <span className="text-[#8E9B90]">
+                    <span className="text-[#858D99]">
                       {new Date(item.createdAt).toLocaleString()}
                     </span>
                   </div>
                   {item.title && (
-                    <h3 className="font-atelier text-xl font-normal text-[#F1F3ED]">
+                    <h3 className="font-atelier text-xl font-normal text-[#F5F3EF]">
                       {item.title}
                     </h3>
                   )}
-                  <p className="text-[#8E9B90] whitespace-pre-wrap leading-relaxed">
+                  <p className="text-[#858D99] whitespace-pre-wrap leading-relaxed">
                     {item.content}
                   </p>
                 </div>
@@ -175,7 +175,7 @@ export default function SavedResultsPage() {
                   type="button"
                   onClick={() => removeSavedResult(item.id)}
                   aria-label="Remove saved result"
-                  className="p-1.5 text-[#8E9B90] hover:text-[#C98B8B] shrink-0 cursor-pointer"
+                  className="p-1.5 text-[#858D99] hover:text-[#C98B8B] shrink-0 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>

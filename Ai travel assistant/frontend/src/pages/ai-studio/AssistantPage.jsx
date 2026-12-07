@@ -136,7 +136,7 @@ export default function AssistantPage() {
         indexLabel="02 / Concierge Assistant"
         title={
           <>
-            Concierge <span className="italic text-[#C4A77D]">Dialogue</span>
+            Concierge <span className="italic text-[#C7AD85]">Dialogue</span>
           </>
         }
         subtitle="Direct transit dialogue connected to POST /api/chatbot/message (zero-hallucination deterministic rail lookup with Gemini and PyTorch intent fallback)."
@@ -158,7 +158,7 @@ export default function AssistantPage() {
       {/* Architectural Transcript Surface */}
       <div
         data-atelier-row
-        className="rounded-[2px] bg-[#111A14]/70 border atelier-hairline flex flex-col h-[58vh] min-h-[420px]"
+        className="rounded-lg bg-[#0B111A]/70 border atelier-hairline flex flex-col h-[58vh] min-h-[420px]"
       >
         <div className="flex-1 overflow-y-auto p-5 sm:p-8 space-y-6">
           {messages.map((msg) => {
@@ -169,23 +169,23 @@ export default function AssistantPage() {
                 className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
               >
                 <div className="flex items-center gap-2 mb-1.5">
-                  {!isUser && <AtelierEmblem className="w-3 h-3 text-[#C4A77D]" />}
-                  <span className="atelier-kicker text-[#C4A77D]">
+                  {!isUser && <AtelierEmblem className="w-3 h-3 text-[#C7AD85]" />}
+                  <span className="atelier-kicker text-[#C7AD85]">
                     {isUser ? 'Patron Inquiry' : 'Aveora Concierge'}
                   </span>
                 </div>
 
                 <div
-                  className={`max-w-[88%] sm:max-w-[74%] rounded-[2px] px-5 py-4 text-xs sm:text-[13.5px] leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[88%] sm:max-w-[74%] rounded-lg px-5 py-4 text-xs sm:text-[13.5px] leading-relaxed whitespace-pre-wrap ${
                     isUser
-                      ? 'bg-[#142219] text-[#F1F3ED] border border-[#315B40]/60'
-                      : 'bg-[#0B100D]/90 text-[#F1F3ED] border atelier-hairline'
+                      ? 'bg-[#0F1724] text-[#F5F3EF] border border-[#C7AD85]/60'
+                      : 'bg-[#060A10]/90 text-[#F5F3EF] border atelier-hairline'
                   }`}
                 >
                   <div>{msg.content}</div>
 
                   {!isUser && msg.id !== 'welcome' && (
-                    <div className="mt-3 pt-2.5 border-t atelier-hairline flex flex-wrap items-center justify-between gap-3 text-[10px] font-mono tabular-nums uppercase tracking-[0.18em] text-[#8E9B90]">
+                    <div className="mt-3 pt-2.5 border-t atelier-hairline flex flex-wrap items-center justify-between gap-3 text-[10px] font-mono tabular-nums uppercase tracking-[0.18em] text-[#858D99]">
                       <span>
                         {msg.confidence !== null
                           ? `Confidence: ${Math.round(msg.confidence * 100)}%`
@@ -196,11 +196,11 @@ export default function AssistantPage() {
                         <button
                           type="button"
                           onClick={() => handleCopy(msg.id, msg.content)}
-                          className="inline-flex items-center gap-1.5 hover:text-[#F1F3ED] cursor-pointer"
+                          className="inline-flex items-center gap-1.5 hover:text-[#F5F3EF] cursor-pointer"
                         >
                           {copiedId === msg.id ? (
                             <>
-                              <Check className="w-3 h-3 text-[#91B39A]" />
+                              <Check className="w-3 h-3 text-[#B8BEC7]" />
                               <span>Copied</span>
                             </>
                           ) : (
@@ -213,7 +213,7 @@ export default function AssistantPage() {
                         <button
                           type="button"
                           onClick={() => handleSave(msg)}
-                          className="inline-flex items-center gap-1.5 hover:text-[#C4A77D] cursor-pointer"
+                          className="inline-flex items-center gap-1.5 hover:text-[#C7AD85] cursor-pointer"
                         >
                           <Bookmark className="w-3 h-3" />
                           <span>{savedIds[msg.id] ? 'Saved' : 'Archive'}</span>
@@ -227,8 +227,8 @@ export default function AssistantPage() {
           })}
 
           {isSending && (
-            <div className="flex items-center gap-2.5 text-[10.5px] font-mono uppercase tracking-[0.2em] text-[#C4A77D]">
-              <AtelierEmblem className="w-3.5 h-3.5 text-[#C4A77D] animate-pulse" />
+            <div className="flex items-center gap-2.5 text-[10.5px] font-mono uppercase tracking-[0.2em] text-[#C7AD85]">
+              <AtelierEmblem className="w-3.5 h-3.5 text-[#C7AD85] animate-pulse" />
               <span>Consulting /api/chatbot/message...</span>
             </div>
           )}
@@ -237,14 +237,14 @@ export default function AssistantPage() {
 
         {/* Suggested Inquiries */}
         {quickQuestions.length > 0 && (
-          <div className="px-5 py-3 border-t atelier-hairline bg-[#0B100D]/60 flex items-center gap-4 overflow-x-auto">
+          <div className="px-5 py-3 border-t atelier-hairline bg-[#060A10]/60 flex items-center gap-4 overflow-x-auto">
             <span className="atelier-kicker shrink-0">Suggested</span>
             {quickQuestions.map((q) => (
               <button
                 key={q.id}
                 type="button"
                 onClick={() => sendMessageText(q.question)}
-                className="atelier-underline text-[11px] text-[#8E9B90] hover:text-[#F1F3ED] shrink-0 py-0.5 cursor-pointer"
+                className="atelier-underline text-[11px] text-[#858D99] hover:text-[#F5F3EF] shrink-0 py-0.5 cursor-pointer"
               >
                 {q.question}
               </button>
@@ -258,7 +258,7 @@ export default function AssistantPage() {
             e.preventDefault();
             sendMessageText(input);
           }}
-          className="p-3 sm:p-4 border-t atelier-hairline bg-[#0B100D]/80 flex items-stretch gap-3"
+          className="p-3 sm:p-4 border-t atelier-hairline bg-[#060A10]/80 flex items-stretch gap-3"
         >
           <input
             type="text"

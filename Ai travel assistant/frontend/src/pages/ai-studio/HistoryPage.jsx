@@ -63,7 +63,7 @@ export default function HistoryPage() {
         indexLabel="11 / Archive History"
         title={
           <>
-            Inquiry <span className="italic text-[#C4A77D]">Ledger</span>
+            Inquiry <span className="italic text-[#C7AD85]">Ledger</span>
           </>
         }
         subtitle="Searchable browser-session inquiries and account-saved trips from GET /api/travel/history."
@@ -72,7 +72,7 @@ export default function HistoryPage() {
       <EstimateDisclaimer text="Notice: Backend /api/chatbot does not expose a per-user server chat history retrieval or deletion API. Assistant and Itinerary transcripts below reside locally in your browser; saved trips originate from /api/travel/history." />
 
       <div className="relative" data-atelier-row>
-        <Search className="w-4 h-4 text-[#C4A77D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <Search className="w-4 h-4 text-[#C7AD85] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
           type="text"
           value={searchTerm}
@@ -84,13 +84,13 @@ export default function HistoryPage() {
 
       {/* Account Saved Trips */}
       <section className="space-y-3.5">
-        <h2 className="atelier-kicker text-[#91B39A] flex items-center gap-2">
+        <h2 className="atelier-kicker text-[#B8BEC7] flex items-center gap-2">
           <MapPin className="w-3.5 h-3.5" />
           Account Saved Trips (/api/travel/history)
         </h2>
 
         {!isAuthenticated ? (
-          <p className="text-xs text-[#8E9B90]">
+          <p className="text-xs text-[#858D99]">
             Sign in to view account-persisted trips from MySQL.
           </p>
         ) : isLoadingTrips ? (
@@ -105,17 +105,17 @@ export default function HistoryPage() {
             {filteredTrips.map((trip) => (
               <div
                 key={trip.id}
-                className="p-4 rounded-[2px] bg-[#111A14] border atelier-hairline space-y-1.5 text-xs"
+                className="p-4 rounded-lg bg-[#0B111A] border atelier-hairline space-y-1.5 text-xs"
               >
                 <div className="flex justify-between">
-                  <span className="font-atelier text-lg text-[#F1F3ED]">
+                  <span className="font-atelier text-lg text-[#F5F3EF]">
                     {trip.source} → {trip.destination}
                   </span>
-                  <span className="font-mono text-[10.5px] uppercase text-[#C4A77D]">
+                  <span className="font-mono text-[10.5px] uppercase text-[#C7AD85]">
                     {trip.travel_mode || 'Multi-Modal'}
                   </span>
                 </div>
-                <p className="font-mono tabular-nums text-[11px] text-[#8E9B90]">
+                <p className="font-mono tabular-nums text-[11px] text-[#858D99]">
                   Date: {String(trip.departure_date || '').slice(0, 10) || '—'} • Budget: ₹{trip.budget || '—'}
                 </p>
               </div>
@@ -127,7 +127,7 @@ export default function HistoryPage() {
       {/* Browser Session Prompt History */}
       <section className="space-y-3.5">
         <div className="flex items-center justify-between">
-          <h2 className="atelier-kicker text-[#C4A77D] flex items-center gap-2">
+          <h2 className="atelier-kicker text-[#C7AD85] flex items-center gap-2">
             <History className="w-3.5 h-3.5" />
             Session Inquiries ({filteredLocal.length})
           </h2>
@@ -148,28 +148,28 @@ export default function HistoryPage() {
             description="Interactions in Concierge Assistant and Itinerary Atelier appear here for reference."
           />
         ) : (
-          <div className="divide-y divide-[#C4A77D]/14 border-y atelier-hairline">
+          <div className="divide-y divide-[#C7AD85]/14 border-y atelier-hairline">
             {filteredLocal.map((item) => (
               <div
                 key={item.id}
                 className="py-4 flex items-start justify-between gap-4 text-xs"
               >
                 <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2.5 font-mono text-[10px] uppercase tracking-[0.16em] text-[#C4A77D]">
+                  <div className="flex items-center gap-2.5 font-mono text-[10px] uppercase tracking-[0.16em] text-[#C7AD85]">
                     <span>{item.module}</span>
                     <span>•</span>
-                    <span className="text-[#8E9B90]">
+                    <span className="text-[#858D99]">
                       {new Date(item.createdAt).toLocaleString()}
                     </span>
                   </div>
-                  <p className="font-medium text-[#F1F3ED]">{item.prompt}</p>
-                  <p className="text-[#8E9B90] line-clamp-2 leading-relaxed">{item.response}</p>
+                  <p className="font-medium text-[#F5F3EF]">{item.prompt}</p>
+                  <p className="text-[#858D99] line-clamp-2 leading-relaxed">{item.response}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => removeHistoryEntry(item.id)}
                   aria-label="Remove local history item"
-                  className="p-1.5 text-[#8E9B90] hover:text-[#C98B8B] shrink-0 cursor-pointer"
+                  className="p-1.5 text-[#858D99] hover:text-[#C98B8B] shrink-0 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
