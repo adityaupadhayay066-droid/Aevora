@@ -419,7 +419,7 @@ export default function DashboardLayout() {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto sticky top-[calc(4rem+3rem)] max-h-[calc(100vh-4rem-3rem)]">
+        <nav className="flex-1 overflow-y-auto aveora-scroll sticky top-[calc(4rem+3rem)] max-h-[calc(100vh-4rem-3rem)]">
           {renderSidebarNav(sidebarCollapsed)}
         </nav>
       </aside>
@@ -452,7 +452,7 @@ export default function DashboardLayout() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="overflow-y-auto pb-8">{renderSidebarNav(false)}</div>
+            <div className="overflow-y-auto aveora-scroll pb-8">{renderSidebarNav(false)}</div>
           </nav>
         </div>
       </dialog>

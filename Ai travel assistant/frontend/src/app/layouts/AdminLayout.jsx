@@ -357,7 +357,7 @@ export default function AdminLayout() {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto sticky top-[calc(4rem+3rem)] max-h-[calc(100vh-4rem-3rem)]">
+        <nav className="flex-1 overflow-y-auto aveora-scroll sticky top-[calc(4rem+3rem)] max-h-[calc(100vh-4rem-3rem)]">
           {renderRailItems(collapsed, true)}
         </nav>
       </aside>
@@ -389,7 +389,7 @@ export default function AdminLayout() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="overflow-y-auto pb-8">{renderRailItems(false, false)}</div>
+            <div className="overflow-y-auto aveora-scroll pb-8">{renderRailItems(false, false)}</div>
           </nav>
         </div>
       </dialog>

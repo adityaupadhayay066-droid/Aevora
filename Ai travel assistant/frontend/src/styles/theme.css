@@ -499,3 +499,27 @@
     100% { --drawer-backdrop: 0; }
   }
 }
+
+/* ─── Sleek Workspace Scrollbars ─── */
+.aveora-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(199, 173, 133, 0.22) transparent;
+}
+
+.aveora-scroll::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.aveora-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.aveora-scroll::-webkit-scrollbar-thumb {
+  background: rgba(199, 173, 133, 0.22);
+  border-radius: 9999px;
+}
+
+.aveora-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(199, 173, 133, 0.4);
+}

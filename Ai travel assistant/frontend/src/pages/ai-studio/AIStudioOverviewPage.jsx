@@ -168,7 +168,7 @@ export default function AIStudioOverviewPage() {
   const activeModeObj = LAUNCHER_MODES.find((m) => m.id === targetTool) || LAUNCHER_MODES[0];
 
   return (
-    <div ref={pageRef} className="space-y-10">
+    <div ref={pageRef} className="space-y-6">
       <StudioSectionHeader
         indexLabel="01 / Overview"
         title={
@@ -194,7 +194,7 @@ export default function AIStudioOverviewPage() {
       {/* Bespoke Concierge Desk Command Card */}
       <section
         data-atelier-row
-        className="p-5 sm:p-6 rounded-xl bg-[#0B111A] border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_20px_50px_rgba(0,0,0,0.5)] space-y-5"
+        className="p-4 sm:p-5 rounded-xl bg-[#0B111A] border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_20px_50px_rgba(0,0,0,0.5)] space-y-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-2">
@@ -232,7 +232,7 @@ export default function AIStudioOverviewPage() {
 
         <form
           onSubmit={handleLaunchPrompt}
-          className="flex flex-col sm:flex-row items-stretch gap-2.5 p-2 rounded-xl bg-[#060A10] border border-white/[0.12] focus-within:border-[#C7AD85] transition-colors"
+          className="flex flex-col sm:flex-row items-stretch gap-2 p-1.5 rounded-xl bg-[#060A10] border border-white/[0.12] focus-within:border-[#C7AD85] transition-colors"
         >
           <input
             type="text"
@@ -240,11 +240,11 @@ export default function AIStudioOverviewPage() {
             onChange={(e) => setPromptInput(e.target.value)}
             placeholder={activeModeObj.placeholder}
             aria-label="Atelier concierge inquiry"
-            className="flex-1 bg-transparent px-3.5 py-2.5 text-sm text-white placeholder-[#858D99] focus:outline-none"
+            className="flex-1 bg-transparent px-3.5 py-2 text-sm text-white placeholder-[#858D99] focus:outline-none"
           />
           <button
             type="submit"
-            className="atelier-btn-ivory px-6 py-3 inline-flex items-center justify-center gap-2 cursor-pointer shrink-0"
+            className="atelier-btn-ivory px-5 py-2.5 inline-flex items-center justify-center gap-2 cursor-pointer shrink-0"
           >
             <span>Inquire</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -253,7 +253,7 @@ export default function AIStudioOverviewPage() {
 
         {/* Curated Inquiries */}
         {suggestedPrompts.length > 0 && (
-          <div className="space-y-2 pt-1">
+          <div className="space-y-2">
             <span className="atelier-kicker block">Curated Inquiries</span>
             <div className="flex flex-wrap items-center gap-2">
               {suggestedPrompts.map((q) => (
@@ -263,7 +263,7 @@ export default function AIStudioOverviewPage() {
                   onClick={() =>
                     navigate(`/ai-studio/assistant?q=${encodeURIComponent(q.question)}`)
                   }
-                  className="px-3 py-1.5 rounded-full bg-[#060A10] hover:border-[#C7AD85]/55 border border-white/[0.10] text-xs text-[#B8BEC7] hover:text-white transition-colors cursor-pointer text-left"
+                  className="px-3 py-1 rounded-full bg-[#060A10] hover:border-[#C7AD85]/55 border border-white/[0.10] text-[11.5px] text-[#B8BEC7] hover:text-white transition-colors cursor-pointer text-left"
                 >
                   {q.question}
                 </button>
@@ -279,8 +279,8 @@ export default function AIStudioOverviewPage() {
         className="grid grid-cols-1 lg:grid-cols-3 gap-4"
       >
         {/* Col 1: System Telemetry */}
-        <div className="p-5 rounded-xl bg-[#0B111A] border border-white/[0.10] space-y-4">
-          <div className="flex items-center justify-between pb-2.5 border-b border-white/[0.08]">
+        <div className="p-4 sm:p-5 rounded-xl bg-[#0B111A] border border-white/[0.10] flex flex-col gap-3.5 h-full">
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
             <span className="atelier-kicker text-[#F5F3EF]">System Telemetry</span>
             <AtelierStatusDot
               tone={healthData?.status === 'ok' ? 'live' : 'offline'}
@@ -319,8 +319,8 @@ export default function AIStudioOverviewPage() {
         </div>
 
         {/* Col 2: Recent Inquiries */}
-        <div className="p-5 rounded-xl bg-[#0B111A] border border-white/[0.10] space-y-4">
-          <div className="flex items-center justify-between pb-2.5 border-b border-white/[0.08]">
+        <div className="p-4 sm:p-5 rounded-xl bg-[#0B111A] border border-white/[0.10] flex flex-col gap-3.5 h-full">
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
             <span className="atelier-kicker text-[#F5F3EF]">Recent Inquiries</span>
             <Link
               to="/ai-studio/history"
@@ -361,8 +361,8 @@ export default function AIStudioOverviewPage() {
         </div>
 
         {/* Col 3: Saved Dossiers */}
-        <div className="p-5 rounded-xl bg-[#0B111A] border border-white/[0.10] space-y-4">
-          <div className="flex items-center justify-between pb-2.5 border-b border-white/[0.08]">
+        <div className="p-4 sm:p-5 rounded-xl bg-[#0B111A] border border-white/[0.10] flex flex-col gap-3.5 h-full">
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
             <span className="atelier-kicker text-[#F5F3EF]">Saved Dossiers</span>
             <Link
               to="/ai-studio/saved"

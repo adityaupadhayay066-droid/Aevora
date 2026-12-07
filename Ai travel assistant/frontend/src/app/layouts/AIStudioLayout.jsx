@@ -119,15 +119,15 @@ export default function AIStudioLayout() {
   };
 
   const renderNavContent = (compact = false) => (
-    <div className="flex flex-col gap-5 py-4">
+    <div className="flex flex-col gap-3 py-2.5">
       {NAV_GROUPS.map((group) => (
         <div key={group.label} className="px-3">
           {!compact && (
-            <div className="px-2.5 mb-2 text-[9.5px] font-mono uppercase tracking-[0.26em] text-[#858D99]">
+            <div className="px-2.5 mb-1 text-[9.5px] font-mono uppercase tracking-[0.26em] text-[#858D99]">
               {group.label}
             </div>
           )}
-          <div className="space-y-1">
+          <div className="space-y-0.5">
             {group.items.map((item) => {
               const Icon = item.icon;
               const locked = isGated(item.auth);
@@ -140,7 +140,7 @@ export default function AIStudioLayout() {
                   className={({ isActive }) =>
                     `flex items-center ${
                       compact ? 'justify-center px-2' : 'justify-between px-2.5'
-                    } py-2.5 rounded-lg text-[12px] font-sans transition-all duration-200 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C7AD85] ${
+                    } py-[6px] rounded-lg text-[12px] font-sans transition-all duration-200 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C7AD85] ${
                       isActive
                         ? 'bg-[#101927] text-white border border-[#C7AD85]/45 shadow-[inset_2px_0_0_#C7AD85]'
                         : 'text-[#9BA3B2] hover:text-white hover:bg-white/[0.04] border border-transparent'
@@ -228,7 +228,7 @@ export default function AIStudioLayout() {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto">{renderNavContent(sidebarCollapsed)}</nav>
+        <nav className="flex-1 overflow-y-auto aveora-scroll">{renderNavContent(sidebarCollapsed)}</nav>
       </aside>
 
       {/* Mobile Slide-Over Atelier Drawer */}
@@ -255,55 +255,57 @@ export default function AIStudioLayout() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <nav className="flex-1 overflow-y-auto">{renderNavContent(false)}</nav>
+            <nav className="flex-1 overflow-y-auto aveora-scroll">{renderNavContent(false)}</nav>
           </aside>
         </div>
       )}
 
       {/* Main Atelier Workspace */}
       <div className="relative z-10 flex-1 min-w-0 flex flex-col">
-        {/* Clean Non-Overlapping Workspace Context Bar */}
-        <div className="h-12 px-4 sm:px-8 lg:px-12 bg-[#0B111A]/65 border-b border-white/[0.08] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileDrawerOpen(true)}
-              aria-label="Open Studio sidebar"
-              className="lg:hidden p-1.5 rounded-md border border-white/[0.14] bg-[#060A10] text-white"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
+        {/* Sticky Workspace Context Bar (pinned flush at top-16 alongside Atelier Index) */}
+        <div className="sticky top-16 z-20 h-12 bg-[#0B111A]/90 backdrop-blur-md border-b border-white/[0.08] shrink-0">
+          <div className="h-full max-w-7xl w-full mx-auto px-4 sm:px-8 lg:px-10 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileDrawerOpen(true)}
+                aria-label="Open Studio sidebar"
+                className="lg:hidden p-1.5 rounded-md border border-white/[0.14] bg-[#060A10] text-white"
+              >
+                <Menu className="w-4 h-4" />
+              </button>
 
-            <span className="text-[10px] font-mono tabular-nums tracking-[0.2em] text-[#C7AD85] hidden sm:inline">
-              {currentItem.code} /
-            </span>
-            <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#F5F3EF] truncate">
-              {currentItem.name}
-            </span>
-          </div>
+              <span className="text-[10px] font-mono tabular-nums tracking-[0.2em] text-[#C7AD85] hidden sm:inline">
+                {currentItem.code} /
+              </span>
+              <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#F5F3EF] truncate">
+                {currentItem.name}
+              </span>
+            </div>
 
-          <div className="flex items-center gap-4 shrink-0">
-            <AtelierStatusDot
-              tone={
-                backendStatus.state === 'online'
-                  ? 'live'
-                  : backendStatus.state === 'checking'
-                  ? 'standby'
-                  : 'offline'
-              }
-              label={
-                backendStatus.state === 'online'
-                  ? 'API Live'
-                  : backendStatus.state === 'checking'
-                  ? 'Verifying'
-                  : 'API Offline'
-              }
-            />
+            <div className="flex items-center gap-4 shrink-0">
+              <AtelierStatusDot
+                tone={
+                  backendStatus.state === 'online'
+                    ? 'live'
+                    : backendStatus.state === 'checking'
+                    ? 'standby'
+                    : 'offline'
+                }
+                label={
+                  backendStatus.state === 'online'
+                    ? 'API Live'
+                    : backendStatus.state === 'checking'
+                    ? 'Verifying'
+                    : 'API Offline'
+                }
+              />
+            </div>
           </div>
         </div>
 
         {/* Active Atelier View (Ample breathing room, never clipped) */}
-        <main className="flex-1 px-4 sm:px-8 lg:px-12 py-8 lg:py-10 max-w-7xl w-full mx-auto">
+        <main className="flex-1 px-4 sm:px-8 lg:px-10 py-6 lg:py-7 max-w-7xl w-full mx-auto">
           <Outlet />
         </main>
       </div>
