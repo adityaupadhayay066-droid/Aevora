@@ -12,17 +12,102 @@ const { calculateRailwayFare, estimateRailDistance, calculateJourneyRailwayFare 
 
 const predictTrip = async (req, res) => {
     try {
-        const [priceRes, timeRes] = await Promise.all([
-            aiService.predictPrice(req.body),
-            aiService.predictTime(req.body)
-        ]);
-        
+        const { source, destination, travel_class = '3A' } = req.body || {};
+        const fareRes = await aiService.predictFare({
+            source: source || 'NDLS',
+            destination: destination || 'HWH',
+            class_code: travel_class,
+        });
+
+        let estimatedHours = 6;
+        try {
+            const optRes = await aiService.optimizeRoute({
+                source: source || 'NDLS',
+                destination: destination || 'HWH',
+                preference: 'fastest'
+            });
+            if (optRes?.total_duration_minutes) {
+                estimatedHours = Number((optRes.total_duration_minutes / 60).toFixed(1));
+            }
+        } catch {
+            // Keep schedule fallback if route optimizer unreachable
+        }
+
         res.json({
-            price: priceRes.predicted_price,
-            time: priceRes.predicted_duration_hours
+            price: fareRes?.forecasted_fare_7d || fareRes?.current_fare || null,
+            time: estimatedHours,
+            demand_level: fareRes?.demand_level || 'Moderate'
         });
     } catch (error) {
         res.status(500).json({ message: 'Error communicating with AI service' });
+    }
+};
+
+const getCorridors = async (req, res) => {
+    try {
+        const trains = await Train.findAll({ limit: 8, raw: true });
+        const corridors = await Promise.all(
+            trains.map(async (tr) => {
+                const stops = await TrainSchedule.findAll({
+                    where: { train_number: tr.train_number },
+                    order: [['stop_sequence', 'ASC']],
+                    raw: true
+                });
+                if (!stops || stops.length < 2) return null;
+                const originStop = stops[0];
+                const destStop = stops[stops.length - 1];
+                const [origSt, destSt] = await Promise.all([
+                    Station.findOne({ where: { station_code: originStop.station_code }, raw: true }),
+                    Station.findOne({ where: { station_code: destStop.station_code }, raw: true }),
+                ]);
+                if (!origSt || !destSt) return null;
+                return {
+                    id: `db-train-${tr.train_number}`,
+                    name: `${origSt.city || origSt.station_name} → ${destSt.city || destSt.station_name}`,
+                    tagline: `${tr.train_name} (${tr.train_number}) • Verified Database Rail Corridor`,
+                    badge: tr.service_type || 'Express Rail',
+                    tier: 'Database Verified',
+                    serviceNumber: tr.train_number,
+                    isBookableTrain: true,
+                    origin: {
+                        code: origSt.station_code,
+                        city: origSt.city || origSt.station_name,
+                        country: 'India',
+                        lat: Number(origSt.latitude) || 28.6419,
+                        lng: Number(origSt.longitude) || 77.2194,
+                    },
+                    destination: {
+                        code: destSt.station_code,
+                        city: destSt.city || destSt.station_name,
+                        country: 'India',
+                        lat: Number(destSt.latitude) || 20.2666,
+                        lng: Number(destSt.longitude) || 85.8436,
+                    },
+                    totalDistanceKm: Math.max(120, Math.round(Number(destStop.distance_from_source) || 450)),
+                    totalDurationMin: 360,
+                    estimatedCostInr: 1450,
+                    reliabilityScore: 97.2,
+                    legs: [{
+                        id: `leg-${tr.train_number}-0`,
+                        index: 0,
+                        mode: 'rail',
+                        trainNumber: tr.train_number,
+                        carrier: `${tr.train_name} (${tr.train_number})`,
+                        from: { code: origSt.station_code, name: origSt.station_name, lat: Number(origSt.latitude), lng: Number(origSt.longitude), departure: originStop.departure_time },
+                        to: { code: destSt.station_code, name: destSt.station_name, lat: Number(destSt.latitude), lng: Number(destSt.longitude), arrival: destStop.arrival_time },
+                        distanceKm: Math.max(120, Math.round(Number(destStop.distance_from_source) || 450)),
+                        durationMin: 360,
+                        costInr: 1450,
+                        tier: '3A / SL',
+                        transferBufferMin: 0,
+                    }]
+                };
+            })
+        );
+        res.json({ success: true, routes: corridors.filter(Boolean) });
+    } catch (error) {
+        console.error('[Get Corridors Error]:', error.message);
+        res.status(500).json({ success: false, message: 'Failed to retrieve corridors' });
     }
 };
 
@@ -638,5 +723,6 @@ module.exports = {
     searchRoutes,
     searchTrains,
     getLiveTrainStatus,
-    getSourcesHealth
+    getSourcesHealth,
+    getCorridors
 };

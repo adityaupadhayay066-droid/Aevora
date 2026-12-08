@@ -248,7 +248,7 @@ async function getTrainTrackingDetails(params) {
             }
         }
 
-        const authenticPlatform = (liveRecord && liveRecord.station_code === stop.station_code) ? liveRecord.platform : null;
+        const authenticPlatform = (liveRecord && (liveRecord.current_station_code === stop.station_code || liveRecord.station_code === stop.station_code)) ? (liveRecord.platform || null) : null;
         const distKm = Math.round((idx / Math.max(1, totalStopsCount - 1)) * totalDistanceEst);
 
         return {

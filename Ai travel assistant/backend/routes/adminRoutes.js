@@ -185,6 +185,7 @@ router.get('/export/:type', requireAdminRole(['admin']), exportReport);
 router.get('/announcements', requireAdminRole(['admin', 'support_admin']), getAnnouncements);
 router.post('/announcements', requireAdminRole(['admin']), createAnnouncement);
 router.put('/announcements/:id/toggle', requireAdminRole(['admin']), toggleAnnouncement);
+router.delete('/announcements/:id', requireAdminRole(['admin']), deleteAnnouncement);
 router.get('/chatbot/knowledge', requireAdminRole(['admin', 'data_manager']), getKnowledgeBase);
 router.post('/chatbot/knowledge', requireAdminRole(['admin', 'data_manager']), addKnowledge);
 router.put('/chatbot/knowledge/:id', requireAdminRole(['admin', 'data_manager']), updateKnowledge);

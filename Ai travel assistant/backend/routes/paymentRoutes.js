@@ -8,13 +8,15 @@ const {
   handlePaymentWebhook, 
   processRefund, 
   getPaymentStatus, 
-  getReceiptPDF 
+  getReceiptPDF,
+  getUserTransactions
 } = require('../controllers/paymentController');
 
 // Webhook endpoint: Called by Payment Gateway servers (authenticated via HMAC signature)
 router.post('/webhook', handlePaymentWebhook);
 
 // User-facing checkout and ticket operations (Authenticated & rate-limited)
+router.get('/transactions', protect, paymentLimiter, getUserTransactions);
 router.post('/order', protect, paymentLimiter, createOrder);
 router.post('/transaction', protect, paymentLimiter, createTransaction);
 router.post('/refund', protect, paymentLimiter, processRefund);

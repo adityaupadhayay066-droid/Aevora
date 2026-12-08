@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Mic, MicOff, Volume2, Send } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Mic, MicOff, Volume2, Send, ArrowRight } from 'lucide-react';
 import { aiStudioApi, AI_STUDIO_CAPABILITIES } from '../../services/api/aiStudioApi';
 import { useAtelierReveal } from '../../features/ai-studio/hooks/useAtelierReveal';
 import {
@@ -265,6 +266,28 @@ export default function VoiceStudioPage() {
                   <span className="text-[#858D99]">Action: </span>
                   <span className="text-[#B8BEC7]">{JSON.stringify(voiceResult.action || {})}</span>
                 </div>
+                {(() => {
+                  const intent = String(voiceResult.intent || '').toLowerCase();
+                  const actionTarget =
+                    intent.includes('track')
+                      ? '/dashboard/tracking'
+                      : intent.includes('book')
+                      ? '/explore'
+                      : intent.includes('hotel') || intent.includes('stay')
+                      ? '/dashboard/hotels'
+                      : '/plan';
+                  return (
+                    <div className="pt-2">
+                      <Link
+                        to={actionTarget}
+                        className="inline-flex items-center gap-1.5 text-[#C7AD85] hover:text-[#F5F3EF] underline"
+                      >
+                        <span>Open Recommended Route ({actionTarget})</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </Link>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           )}

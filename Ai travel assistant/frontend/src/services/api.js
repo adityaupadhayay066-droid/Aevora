@@ -53,6 +53,9 @@ const AUTH_EXEMPT_PATHS = [
   '/auth/admin/verify-2fa',
   '/auth/passkey/login-challenge',
   '/auth/passkey/login-verify',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+  '/auth/resend-otp',
 ];
 
 api.interceptors.response.use(
@@ -121,6 +124,15 @@ export const authApi = {
   passkeyLoginVerify: async ({ challengeToken, response, credentialId, deviceId }) =>
     api.post('/auth/passkey/login-verify', { challengeToken, response, credentialId, deviceId }),
 
+  // Password reset & OTP resend flows
+  forgotPassword: async (email) => api.post('/auth/forgot-password', { email }),
+
+  resetPassword: async ({ token, email, password }) =>
+    api.post('/auth/reset-password', { token, email, password }),
+
+  resendOtp: async ({ userId, challengeToken, purpose }) =>
+    api.post('/auth/resend-otp', { userId, challengeToken, purpose }),
+
   // End active session
   logout: async () => api.post('/auth/logout'),
 };
@@ -176,8 +188,27 @@ export const bookingApi = {
   createPaymentOrder: async (bookingId) =>
     api.post('/payment/order', { booking_id: bookingId }),
 
+  createTransaction: async (payload) =>
+    api.post('/payment/transaction', payload),
+
+  getTransactions: async () =>
+    api.get('/payment/transactions'),
+
   getPaymentStatus: async (bookingId) =>
     api.get(`/payment/status/${encodeURIComponent(bookingId)}`),
+
+  processRefund: async (payload) =>
+    api.post('/payment/refund', payload),
+
+  getTicketPdf: async (bookingId) =>
+    api.get(`/payment/ticket/${encodeURIComponent(bookingId)}/pdf`, { responseType: 'blob' }),
+
+  getTicketHtml: async (bookingId) =>
+    api.get(`/payment/ticket/${encodeURIComponent(bookingId)}/html`),
+};
+
+export const destinationsApi = {
+  getAll: async () => api.get('/destinations'),
 };
 
 export const walletApi = {

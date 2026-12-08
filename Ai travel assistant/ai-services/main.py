@@ -363,11 +363,11 @@ class BehaviorRequest(BaseModel):
 
 class FoodRecommendRequest(BaseModel):
     destination: str
-    budget: str
-    travel_mode: str
-    duration: float
-    travelers: int
-    is_student: bool
+    budget: str = "Medium"
+    travel_mode: str = "Train"
+    duration: float = 4.0
+    travelers: int = 1
+    is_student: bool = False
 
 class RAGUploadRequest(BaseModel):
     file_path: str
@@ -1367,11 +1367,11 @@ def rag_upload(request: RAGUploadRequest):
         # Validate actual file extension of candidate path and request filename
         actual_ext = os.path.splitext(candidate_path)[1].lower()
         req_ext = os.path.splitext(filename)[1].lower()
-        ALLOWED_EXTENSIONS = {'.txt', '.csv', '.json', '.pdf'}
+        ALLOWED_EXTENSIONS = {'.txt', '.csv', '.json', '.pdf', '.md'}
         if actual_ext not in ALLOWED_EXTENSIONS or req_ext not in ALLOWED_EXTENSIONS:
             raise HTTPException(
                 status_code=400,
-                detail=f"Prohibited file type '{actual_ext}'. Only .txt, .csv, .json, and .pdf documents are supported."
+                detail=f"Prohibited file type '{actual_ext}'. Only .txt, .md, .csv, .json, and .pdf documents are supported."
             )
 
         # Disallow indexing sensitive configuration or source code files

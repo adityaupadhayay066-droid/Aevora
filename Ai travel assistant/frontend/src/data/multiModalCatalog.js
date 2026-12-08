@@ -46,7 +46,7 @@ export const EXTENDED_MULTIMODAL_ROUTES = [
       categoryTag: r.legs.length > 1 ? 'Multi-Modal' : 'Direct',
       classes: modeClasses,
       availableClasses: modeClasses,
-      isBookableTrain: r.legs.some((l) => l.mode === 'rail'),
+      isBookableTrain: r.legs.length === 1 && r.legs[0].mode === 'rail',
     };
   }),
   {

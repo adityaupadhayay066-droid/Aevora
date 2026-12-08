@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { ArrowRight, Bookmark, Calendar, Check, MapPin } from 'lucide-react';
 import { useInViewport } from '../../hooks/useInViewport';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+import { useSavedDestinations } from '../../hooks/useSavedDestinations';
 
 function ValleyAtmosphereParticles({ count = 110, reducedMotion = false }) {
   const pointsRef = useRef();
@@ -81,13 +82,14 @@ function ParallaxCamera({ mouse, reducedMotion }) {
   return null;
 }
 
-export default function FeaturedDestination3D({ destination, onExplore }) {
+export default function FeaturedDestination3D({ destination, onExplore, onSelect }) {
   const cardRef = useRef(null);
   const inViewport = useInViewport(cardRef, '250px');
   const reducedMotion = usePrefersReducedMotion();
   const mouse = useRef({ x: 0, y: 0 });
   const bgRef = useRef(null);
-  const [isSaved, setIsSaved] = useState(false);
+  const { isSaved: checkSaved, toggleSave } = useSavedDestinations();
+  const isSaved = checkSaved(destination);
   const [webGlSupported, setWebGlSupported] = useState(true);
 
   useEffect(() => {
@@ -178,9 +180,13 @@ export default function FeaturedDestination3D({ destination, onExplore }) {
 
         <button
           type="button"
-          onClick={(e) => {
+          onClick={async (e) => {
             e.stopPropagation();
-            setIsSaved((v) => !v);
+            try {
+              await toggleSave(destination);
+            } catch {
+              // Ignore bookmark failure
+            }
           }}
           aria-label={isSaved ? 'Saved destination' : 'Bookmark featured destination'}
           className={`px-3 py-1.5 rounded-[4px] backdrop-blur-md border text-xs flex items-center gap-1.5 transition-colors cursor-pointer ${
@@ -211,7 +217,10 @@ export default function FeaturedDestination3D({ destination, onExplore }) {
         <div className="mt-7 flex flex-wrap items-center gap-4">
           <Link
             to={destination.slug}
-            onClick={() => onExplore?.(destination)}
+            onClick={() => {
+              onExplore?.(destination);
+              onSelect?.(destination);
+            }}
             className="px-6 py-3 rounded-[4px] bg-[#C8AD80] hover:bg-[#d6be96] text-[#080E0B] text-xs font-semibold uppercase tracking-[0.2em] inline-flex items-center gap-2 transition-colors cursor-pointer group/btn"
           >
             <span>Explore Destination</span>

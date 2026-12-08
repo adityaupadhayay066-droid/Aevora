@@ -375,14 +375,28 @@ const deleteKnowledge = async (req, res) => {
 
 const getChatHistory = async (req, res) => {
     try {
+        const where = req.user ? { user_id: req.user.id } : { id: -1 };
         const history = await ChatHistory.findAll({
+            where,
             order: [['created_at', 'DESC']],
-            limit: 100,
-            include: [{ model: User, attributes: ['name', 'email'] }]
+            limit: 100
         });
-        res.json(history);
+        res.json({ success: true, history });
     } catch (error) {
         res.status(500).json({ message: 'Failed to fetch chat history.' });
+    }
+};
+
+const deleteChatHistoryItem = async (req, res) => {
+    try {
+        const entry = await ChatHistory.findOne({
+            where: { id: req.params.id, user_id: req.user.id }
+        });
+        if (!entry) return res.status(404).json({ message: 'Chat record not found.' });
+        await entry.destroy();
+        res.json({ success: true, message: 'Chat entry deleted.' });
+    } catch {
+        res.status(500).json({ message: 'Failed to delete chat history item.' });
     }
 };
 
@@ -393,5 +407,6 @@ module.exports = {
     addKnowledge,
     updateKnowledge,
     deleteKnowledge,
-    getChatHistory
+    getChatHistory,
+    deleteChatHistoryItem
 };

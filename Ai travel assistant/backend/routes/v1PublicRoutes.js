@@ -270,7 +270,11 @@ router.post('/recommend-food', async (req, res) => {
     const foodRecs = await aiService.recommendFood({
       destination,
       dietary_pref: dietaryPref,
-      budget
+      budget: String(budget || 'Medium'),
+      travel_mode: String(req.body.travel_mode || 'Train'),
+      duration: Number(req.body.duration) || 4,
+      travelers: Number(req.body.travelers) || 1,
+      is_student: Boolean(req.body.is_student)
     });
     return res.status(200).json({
       success: true,

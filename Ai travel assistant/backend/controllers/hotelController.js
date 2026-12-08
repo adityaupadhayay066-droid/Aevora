@@ -131,6 +131,9 @@ exports.reserveStay = async (req, res) => {
             reservation
         });
     } catch (err) {
+        if (err.statusCode === 404) {
+            return res.status(404).json({ success: false, message: err.message });
+        }
         if (err.message && (err.message.includes('date') || err.message.includes('duration') || err.message.includes('Stay duration') || err.message.includes('past') || err.message.includes('available'))) {
             return res.status(400).json({ success: false, message: err.message });
         }
@@ -157,8 +160,9 @@ exports.getReservations = async (req, res) => {
         const offset = (page - 1) * limit;
 
         const isAdmin = req.user.role === 'admin' || req.user.admin_role === 'super_admin';
+        const personalOnly = req.query.scope === 'mine';
         const result = await hotelService.getReservationsPaged({
-            userId: isAdmin ? null : req.user.id,
+            userId: isAdmin && !personalOnly ? null : req.user.id,
             page,
             limit,
             offset
@@ -191,7 +195,7 @@ exports.getReservationById = async (req, res) => {
             });
         }
 
-        const reservation = hotelService.getReservationById(req.params.id);
+        const reservation = await hotelService.getReservationByIdAsync(req.params.id);
         if (!reservation) {
             return res.status(404).json({
                 success: false,

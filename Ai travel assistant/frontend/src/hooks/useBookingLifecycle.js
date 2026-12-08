@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { bookingApi } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 
 const LOCAL_BOOKINGS_KEY = 'aveora_local_bookings';
 
@@ -26,14 +27,14 @@ function writeLocalBookings(list) {
  * and local itinerary fallback.
  */
 export function useBookingLifecycle() {
+  const { isAuthenticated } = useAuth();
   const [bookings, setBookings] = useState(() => readLocalBookings());
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   const fetchBookings = useCallback(async () => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('traveliq_token') : null;
-    if (!token) {
+    if (!isAuthenticated) {
       setBookings(readLocalBookings());
       return;
     }
@@ -44,13 +45,14 @@ export function useBookingLifecycle() {
       const res = await bookingApi.getBookings({ page: 1, limit: 20 });
       const serverRows = res?.data?.bookings || [];
       const localOnly = readLocalBookings().filter((b) => b.isLocalPreview);
-      setBookings([...localOnly, ...serverRows]);
-    } catch {
+      setBookings([...serverRows, ...localOnly]);
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Unable to sync bookings from server.');
       setBookings(readLocalBookings());
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [isAuthenticated]);
 
   useEffect(() => {
     fetchBookings();
@@ -63,6 +65,8 @@ export function useBookingLifecycle() {
       journeyDate,
       passengers = [],
       fareSummary,
+      quota,
+      concession,
     }) => {
       setIsSubmitting(true);
       setError('');
@@ -71,12 +75,12 @@ export function useBookingLifecycle() {
         name: String(p.name || 'Traveller').trim(),
         age: Math.max(1, Math.min(120, Number(p.age) || 28)),
         gender: p.gender || 'Other',
-        berth_preference: p.berth_preference || 'No Preference',
+        seat_preference: p.seat_preference || p.berth_preference || 'No Preference',
+        berth_preference: p.berth_preference || p.seat_preference || 'No Preference',
       }));
 
-      const token = typeof window !== 'undefined' ? localStorage.getItem('traveliq_token') : null;
       const canUseDirectRailApi =
-        Boolean(token) &&
+        Boolean(isAuthenticated) &&
         Boolean(route?.isBookableTrain) &&
         Boolean(route?.serviceNumber) &&
         !String(route.serviceNumber).includes('/');
@@ -84,6 +88,7 @@ export function useBookingLifecycle() {
       if (canUseDirectRailApi) {
         try {
           const idempotencyKey = `bk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+          const primaryPref = cleanPassengers[0]?.berth_preference || 'No Preference';
           const payload = {
             transport_type: 'Train',
             source_station_code: route.origin.code,
@@ -92,6 +97,10 @@ export function useBookingLifecycle() {
             travel_class: travelClass,
             journey_date: journeyDate,
             passengers: cleanPassengers,
+            seat_preference: primaryPref,
+            berth_preference: primaryPref,
+            quota: quota || 'GN',
+            concession: concession || 'None',
             ticket_fare: fareSummary?.grandTotal,
           };
 
@@ -102,14 +111,14 @@ export function useBookingLifecycle() {
             setIsSubmitting(false);
             return { success: true, mode: 'live', booking: created };
           }
+          setError('Unexpected response while creating booking.');
+          setIsSubmitting(false);
+          return { success: false, error: 'Unexpected response while creating booking.' };
         } catch (err) {
-          // Fall through cleanly if validation or offline fallback is needed
-          const msg = err?.response?.data?.message;
-          if (msg && err?.response?.status === 400) {
-            setError(msg);
-            setIsSubmitting(false);
-            return { success: false, error: msg };
-          }
+          const msg = err?.response?.data?.message || 'Unable to complete rail booking with server.';
+          setError(msg);
+          setIsSubmitting(false);
+          return { success: false, error: msg };
         }
       }
 
@@ -130,6 +139,8 @@ export function useBookingLifecycle() {
         booking_status: 'Confirmed',
         payment_status: 'Paid',
         ticket_fare: fareSummary?.grandTotal || route.estimatedCostInr,
+        quota: quota || 'GN',
+        concession: concession || 'None',
         passengers: cleanPassengers,
         legs: route.legs || [],
         isLocalPreview: true,
@@ -141,7 +152,7 @@ export function useBookingLifecycle() {
       setIsSubmitting(false);
       return { success: true, mode: 'local', booking: localBooking };
     },
-    []
+    [isAuthenticated]
   );
 
   const cancelBooking = useCallback(async (bookingId) => {

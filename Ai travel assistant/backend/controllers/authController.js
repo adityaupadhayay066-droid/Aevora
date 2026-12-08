@@ -6,7 +6,41 @@ const sequelize = require('../config/db');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const geoip = require('geoip-lite');
-const { sendEmail } = require('../services/emailService');
+const { sendEmail, sendPasswordResetEmail } = require('../services/emailService');
+const fs = require('fs');
+const path = require('path');
+
+async function validatePasswordAgainstPolicy(password) {
+    if (!password || typeof password !== 'string') {
+        return { valid: false, message: 'Password is required.' };
+    }
+    const isPwned = await checkPwnedPassword(password);
+    if (isPwned) {
+        return { valid: false, message: 'This password was found in a data breach. Please choose a different one.' };
+    }
+    let settings = { enforce_strong_password: false, min_password_length: 8 };
+    try {
+        const settingsPath = path.join(__dirname, '../config/security_settings.json');
+        if (fs.existsSync(settingsPath)) {
+            settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsPath, 'utf8')) };
+        }
+    } catch (err) {
+        console.error('Failed to read security settings:', err);
+    }
+
+    const minLen = Number(settings.min_password_length) || 8;
+    if (settings.enforce_strong_password) {
+        if (password.length < minLen || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[@$!%*?&#^()_\-+=.,:;~]/.test(password)) {
+            return {
+                valid: false,
+                message: `Strong password required: minimum ${minLen} characters, at least one uppercase letter, one lowercase letter, one number, and one special character.`
+            };
+        }
+    } else if (password.length < 6) {
+        return { valid: false, message: 'Password must be at least 6 characters long.' };
+    }
+    return { valid: true };
+}
 const axios = require('axios');
 const { parseUserAgent } = require('../utils/uaParser');
 
@@ -286,35 +320,9 @@ const registerUser = async (req, res) => {
         }
     }
 
-    const isPwned = await checkPwnedPassword(password);
-    if (isPwned) {
-        return res.status(400).json({ message: 'This password was found in a data breach. Please choose a different one.' });
-    }
-
-    // Check if strong password policy is enforced
-    const fs = require('fs');
-    const path = require('path');
-    let enforceStrong = false;
-    try {
-        const settingsPath = path.join(__dirname, '../config/security_settings.json');
-        if (fs.existsSync(settingsPath)) {
-            const raw = fs.readFileSync(settingsPath);
-            const settings = JSON.parse(raw);
-            enforceStrong = settings.enforce_strong_password;
-        }
-    } catch (err) {
-        console.error("Failed to read security settings:", err);
-    }
-
-    if (enforceStrong) {
-        const strongRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
-        if (!strongRegex.test(password)) {
-            return res.status(400).json({ message: 'Strong password required: minimum 8 characters, at least one uppercase letter, one lowercase letter, one number, and one special character.' });
-        }
-    } else {
-        if (password.length < 6) {
-            return res.status(400).json({ message: 'Password must be at least 6 characters long.' });
-        }
+    const policyCheck = await validatePasswordAgainstPolicy(password);
+    if (!policyCheck.valid) {
+        return res.status(400).json({ message: policyCheck.message });
     }
 
     try {
@@ -1306,7 +1314,185 @@ const refreshSession = async (req, res) => {
     } catch (error) {
         res.clearCookie('accessToken');
         res.clearCookie('refreshToken', { path: '/api/auth' });
-        return res.status(401).json({ message: 'Invalid or expired refresh token.' });
+        res.status(401).json({ message: 'Invalid or expired refresh token.' });
+    }
+};
+
+// ═════════════════════════════════════════════════
+// FORGOT PASSWORD & SINGLE-USE PASSWORD RESET
+// ═════════════════════════════════════════════════
+const forgotPassword = async (req, res) => {
+    const { email } = req.body;
+    if (!email || !String(email).trim()) {
+        return res.status(400).json({ message: 'Email address is required.' });
+    }
+
+    const normalizedEmail = String(email).toLowerCase().trim();
+    const genericResponse = {
+        success: true,
+        message: 'If an account exists for that email, a password reset link has been sent.'
+    };
+
+    try {
+        const user = await User.findOne({ where: { email: normalizedEmail } });
+        if (!user || user.account_status === 'deleted' || user.account_status === 'suspended') {
+            return res.json(genericResponse);
+        }
+
+        const pwdFP = crypto.createHash('sha256').update(String(user.password)).digest('hex').slice(0, 16);
+        const resetToken = jwt.sign(
+            { userId: user.id, purpose: 'password_reset', pwdFP },
+            process.env.JWT_SECRET,
+            { algorithm: 'HS256', expiresIn: '15m' }
+        );
+
+        await sendPasswordResetEmail({ user, resetToken }).catch(err => {
+            console.warn('[Forgot Password Email Warning]:', err.message);
+        });
+
+        await UserActivityLog.create({
+            user_id: user.id,
+            event_type: 'PASSWORD_RESET_REQUESTED',
+            ip_address: req.ip || '127.0.0.1'
+        }).catch(() => {});
+
+        return res.json(genericResponse);
+    } catch (error) {
+        console.error('[Forgot Password Error]:', error);
+        return res.status(500).json({ message: 'Unable to initiate password reset right now.' });
+    }
+};
+
+const resetPassword = async (req, res) => {
+    const { token, password, newPassword, email } = req.body;
+    const candidatePassword = newPassword || password;
+
+    if (!token || !candidatePassword) {
+        return res.status(400).json({ message: 'Reset token and new password are required.' });
+    }
+
+    try {
+        let decoded;
+        try {
+            decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+        } catch (err) {
+            return res.status(400).json({ message: 'Password reset link is invalid or has expired.' });
+        }
+
+        if (!decoded || decoded.purpose !== 'password_reset' || !decoded.userId) {
+            return res.status(400).json({ message: 'Invalid password reset token.' });
+        }
+
+        const user = await User.findByPk(decoded.userId);
+        if (!user) {
+            return res.status(404).json({ message: 'Account not found.' });
+        }
+        if (email && user.email.toLowerCase() !== String(email).toLowerCase().trim()) {
+            return res.status(400).json({ message: 'Reset token does not match the provided email.' });
+        }
+
+        const currentFP = crypto.createHash('sha256').update(String(user.password)).digest('hex').slice(0, 16);
+        if (currentFP !== decoded.pwdFP) {
+            return res.status(400).json({ message: 'This password reset link has already been used.' });
+        }
+
+        const policyCheck = await validatePasswordAgainstPolicy(candidatePassword);
+        if (!policyCheck.valid) {
+            return res.status(400).json({ message: policyCheck.message });
+        }
+
+        user.password = candidatePassword;
+        if (user.account_status === 'deactivated' || user.account_status === 'pending_verification') {
+            user.account_status = 'active';
+        }
+        await user.save();
+
+        // Revoke all active sessions and refresh tokens cleanly
+        await Promise.all([
+            Session.destroy({ where: { user_id: user.id } }),
+            RefreshToken.update({ revoked: true }, { where: { user_id: user.id } }),
+            SecurityAlert.create({
+                user_id: user.id,
+                alert_type: 'security_settings_changed',
+                ip_address: req.ip || '127.0.0.1',
+                location: 'Password Reset',
+                details: { message: 'Password reset completed via verified reset link.' }
+            }).catch(() => {}),
+            UserActivityLog.create({
+                user_id: user.id,
+                event_type: 'PASSWORD_CHANGED',
+                ip_address: req.ip || '127.0.0.1'
+            }).catch(() => {})
+        ]);
+
+        return res.json({ success: true, message: 'Password has been reset successfully. You can now log in.' });
+    } catch (error) {
+        console.error('[Reset Password Error]:', error);
+        return res.status(500).json({ message: 'Failed to reset password.' });
+    }
+};
+
+// ═════════════════════════════════════════════════
+// RESEND OTP (Scoped by signed challengeToken)
+// ═════════════════════════════════════════════════
+const resendOtp = async (req, res) => {
+    const { userId, challengeToken, purpose } = req.body;
+    if (!userId || !challengeToken) {
+        return res.status(400).json({ message: 'userId and challengeToken are required.' });
+    }
+
+    try {
+        let challengePayload;
+        try {
+            challengePayload = jwt.verify(challengeToken, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+        } catch (err) {
+            return res.status(401).json({ message: 'Challenge session expired. Please sign in again.' });
+        }
+
+        const expectedOtpPurpose = challengePayload.purpose === 'admin_2fa_challenge' ? 'admin_2fa' : 'login_2fa';
+        const resolvedPurpose = purpose === 'admin_2fa' ? 'admin_2fa' : expectedOtpPurpose;
+
+        if (Number(challengePayload.userId) !== Number(userId) || !['2fa_challenge', 'admin_2fa_challenge'].includes(challengePayload.purpose)) {
+            return res.status(401).json({ message: 'Invalid verification challenge token.' });
+        }
+
+        const user = await User.findByPk(userId);
+        if (!user) {
+            return res.status(404).json({ message: 'User not found.' });
+        }
+
+        // Invalidate previous unused OTPs for this purpose
+        await OtpVerification.update(
+            { verified: true },
+            { where: { user_id: user.id, type: 'email', purpose: resolvedPurpose, verified: false } }
+        );
+
+        const otpCode = crypto.randomInt(100000, 999999).toString();
+        const hashedOtp = crypto.createHash('sha256').update(otpCode).digest('hex');
+        const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+
+        await OtpVerification.create({
+            user_id: user.id,
+            otp_code: hashedOtp,
+            type: 'email',
+            purpose: resolvedPurpose,
+            expires_at: expiresAt,
+            verified: false,
+            attempts: 0
+        });
+
+        await sendEmail({
+            to: user.email,
+            subject: 'AEVORA One-Time Verification Code',
+            otpCode,
+            purpose: resolvedPurpose,
+            html: `<div style="font-family:sans-serif;padding:20px;"><h2>Verification Code</h2><p>Your new 6-digit verification code is: <strong>${otpCode}</strong></p><p>Expires in 5 minutes.</p></div>`
+        }).catch(err => console.warn('[Resend OTP Email Warning]:', err.message));
+
+        return res.json({ success: true, message: 'A fresh verification code has been sent to your email.' });
+    } catch (error) {
+        console.error('[Resend OTP Error]:', error);
+        return res.status(500).json({ message: 'Failed to resend verification code.' });
     }
 };
 
@@ -1321,5 +1507,8 @@ module.exports = {
     refreshSession,
     verify2FA,
     passkeyLoginChallenge,
-    passkeyLoginVerify
+    passkeyLoginVerify,
+    forgotPassword,
+    resetPassword,
+    resendOtp
 };

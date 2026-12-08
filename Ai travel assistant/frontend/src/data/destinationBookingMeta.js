@@ -138,6 +138,19 @@ export const DESTINATION_BOOKING_META = {
     lastMileNote: 'Keep a minimum 3-hour layover between Veer Savarkar Airport landing and jetty boarding.',
     ecoNote: 'Consolidated catamaran schedules lower fuel draw across fragile coral straits.',
   },
+  'andaman-islands': {
+    stationQuery: 'Havelock Island (HVL)',
+    defaultOrigin: 'Port Blair (IXZ)',
+    stayHub: 'Chennai',
+    stayHubLabel: 'Chennai Maritime Hub / Island Stays',
+    recommendedMode: 'transit',
+    recommendedLabel: 'Flight to Port Blair + Catamaran Ferry',
+    estimatedRange: '2h 15m Air + 95m Makruzz Ferry',
+    summary:
+      'Fly into Port Blair (IXZ) from Chennai or Kolkata before connecting on a high-speed Makruzz or Nautika catamaran to Swaraj Dweep.',
+    lastMileNote: 'Keep a minimum 3-hour layover between Veer Savarkar Airport landing and jetty boarding.',
+    ecoNote: 'Consolidated catamaran schedules lower fuel draw across fragile coral straits.',
+  },
   tawang: {
     stationQuery: 'Guwahati (GHY)',
     defaultOrigin: 'Kolkata (HWH)',

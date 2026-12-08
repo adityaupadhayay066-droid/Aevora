@@ -34,7 +34,7 @@ export default function TripPlannerPage() {
   );
   const [days, setDays] = useState(3);
   const [budget, setBudget] = useState(12000);
-  const [travelers] = useState(2);
+  const [travelers, setTravelers] = useState(2);
   const [interests, setInterests] = useState(['Heritage', 'Alpine & Scenic']);
   const [refinement, setRefinement] = useState('');
 
@@ -71,7 +71,9 @@ export default function TripPlannerPage() {
         aiStudioApi.recommendFood({
           destination,
           budget: budget < 6000 ? 'Low' : budget > 18000 ? 'High' : 'Moderate',
-          travelers,
+          travelers: Number(travelers) || 1,
+          travel_mode: 'Train',
+          duration: Number(days) * 8,
           is_student: budget < 6000,
         }),
       ]);
@@ -110,7 +112,7 @@ export default function TripPlannerPage() {
         budget: Number(budget),
         travel_mode: 'Multi-Modal',
         predicted_price: planResult?.cost_breakdown?.predicted_total || Number(budget),
-        predicted_time: `${days} days`,
+        predicted_time: Number(days) || 3,
       });
       setSaveTripMessage(res?.message || 'Trip dossier persisted to your account.');
     } catch (err) {
@@ -148,7 +150,7 @@ export default function TripPlannerPage() {
             data-atelier-row
             className="p-6 rounded-lg bg-[#0B111A] border atelier-hairline space-y-5"
           >
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
               <div>
                 <label className="atelier-kicker block mb-1.5">Origin City</label>
                 <input
@@ -197,6 +199,17 @@ export default function TripPlannerPage() {
                   step={500}
                   value={budget}
                   onChange={(e) => setBudget(Number(e.target.value) || 1000)}
+                  className="atelier-input w-full h-10 px-3 text-xs font-mono tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="atelier-kicker block mb-1.5">Travelers</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={travelers}
+                  onChange={(e) => setTravelers(Math.max(1, Number(e.target.value) || 1))}
                   className="atelier-input w-full h-10 px-3 text-xs font-mono tabular-nums"
                 />
               </div>

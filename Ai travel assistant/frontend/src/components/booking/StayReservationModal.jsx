@@ -277,10 +277,19 @@ export default function StayReservationModal({
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <div>
-                <h2 className="font-atelier text-3xl text-white">Stay Confirmed</h2>
+                <h2 className="font-atelier text-3xl text-white">
+                  {confirmedReservation.status === 'PENDING'
+                    ? 'Stay Reserved — Payment Pending'
+                    : 'Stay Confirmed'}
+                </h2>
                 <p className="text-xs font-mono text-[#C8AD80] mt-1">
                   Reference: {confirmedReservation.bookingReference || confirmedReservation.id}
                 </p>
+                {confirmedReservation.status === 'PENDING' && (
+                  <p className="text-[11px] text-amber-300/90 mt-1.5">
+                    Complete online settlement from Dashboard &rarr; Hotels &amp; Reservations to lock instant check-in.
+                  </p>
+                )}
                 <p className="text-xs text-[#B8BEC7] mt-2">
                   {confirmedReservation.roomType} &bull; {confirmedReservation.nights} night(s) &bull; Total{' '}
                   <span className="text-white font-mono">

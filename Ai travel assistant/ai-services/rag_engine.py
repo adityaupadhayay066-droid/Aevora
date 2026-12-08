@@ -25,7 +25,7 @@ def extract_text_from_file(file_path):
     
     ext = os.path.splitext(file_path)[1].lower()
     
-    if ext == '.txt':
+    if ext in ('.txt', '.md'):
         with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
             return f.read()
             

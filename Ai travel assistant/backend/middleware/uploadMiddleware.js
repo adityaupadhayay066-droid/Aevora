@@ -1,6 +1,7 @@
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 
 // Ensure uploads directory exists
 const uploadDir = path.join(__dirname, '..', 'uploads', 'avatars');
@@ -46,4 +47,35 @@ const upload = multer({
   }
 });
 
-module.exports = { upload };
+const ALLOWED_ATTACHMENT_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.pdf']);
+const ALLOWED_ATTACHMENT_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+
+const attachmentStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const attachDir = path.join(__dirname, '..', 'uploads', 'attachments');
+    if (!fs.existsSync(attachDir)) {
+      fs.mkdirSync(attachDir, { recursive: true });
+    }
+    cb(null, attachDir);
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const safeExt = ALLOWED_ATTACHMENT_EXT.has(ext) ? ext : '.bin';
+    cb(null, `${crypto.randomUUID()}${safeExt}`);
+  }
+});
+
+const attachmentUpload = multer({
+  storage: attachmentStorage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const mime = (file.mimetype || '').toLowerCase();
+    if (!ALLOWED_ATTACHMENT_EXT.has(ext) || !ALLOWED_ATTACHMENT_MIME.has(mime)) {
+      return cb(new Error('Invalid file type. Only JPEG, PNG, WebP, and PDF documents are allowed.'), false);
+    }
+    cb(null, true);
+  }
+});
+
+module.exports = { upload, attachmentUpload };

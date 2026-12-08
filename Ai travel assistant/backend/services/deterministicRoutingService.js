@@ -46,16 +46,15 @@ async function getVerifiedDirectTrains(originInput, destInput, travelDate = null
     return [];
   }
 
-  // Updated SQL query pattern matching specification
   const query = `
     SELECT 
-        t.train_no,
+        t.train_number AS train_no,
         t.train_name,
         s1.station_code AS origin_station,
         s1.departure_time,
         s2.station_code AS dest_station,
         s2.arrival_time,
-        t.runs_on_days,
+        t.runs_on AS runs_on_days,
         t.frequency,
         t.service_type,
         s1.day_count AS source_day,
@@ -63,8 +62,8 @@ async function getVerifiedDirectTrains(originInput, destInput, travelDate = null
         s1.stop_sequence AS dep_seq,
         s2.stop_sequence AS arr_seq
     FROM train_stops s1
-    JOIN train_stops s2 ON s1.train_no = s2.train_no
-    JOIN trains t ON t.train_no = s1.train_no
+    JOIN train_stops s2 ON s1.train_number = s2.train_number
+    JOIN trains t ON t.train_number = s1.train_number
     WHERE s1.station_code IN (:origin_station_codes)
       AND s2.station_code IN (:dest_station_codes)
       AND s1.stop_sequence < s2.stop_sequence

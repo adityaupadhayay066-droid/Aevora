@@ -1,16 +1,22 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Bookmark, Check, MapPin } from 'lucide-react';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+import { useSavedDestinations } from '../../hooks/useSavedDestinations';
 
 export default function DestinationCard({ destination, onSelect, className = '', heightClass = '' }) {
-  const [isSaved, setIsSaved] = useState(false);
+  const { isSaved: checkSaved, toggleSave: toggleSavedDest } = useSavedDestinations();
+  const isSaved = checkSaved(destination);
   const reducedMotion = usePrefersReducedMotion();
 
-  const toggleSave = (e) => {
+  const toggleSave = async (e) => {
     e.preventDefault();
     e.stopPropagation();
-    setIsSaved((prev) => !prev);
+    try {
+      await toggleSavedDest(destination);
+    } catch {
+      // Fail gracefully without breaking card navigation
+    }
   };
 
   const primaryCategory =

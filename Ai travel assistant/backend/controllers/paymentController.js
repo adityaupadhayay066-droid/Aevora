@@ -1681,6 +1681,24 @@ const getReceiptPDF = async (req, res) => {
   }
 };
 
+const getUserTransactions = async (req, res) => {
+  try {
+    const transactions = await Transaction.findAll({
+      where: { user_id: req.user.id },
+      include: [{
+        model: Booking,
+        attributes: ['id', 'booking_reference', 'train_number', 'source_station_code', 'destination_station_code', 'journey_date', 'booking_status', 'payment_status', 'ticket_fare']
+      }],
+      order: [['created_at', 'DESC']],
+      limit: 50
+    });
+    res.json({ success: true, transactions });
+  } catch (error) {
+    console.error('[Get User Transactions Error]:', error.message);
+    res.status(500).json({ message: 'Failed to retrieve payment history.' });
+  }
+};
+
 module.exports = {
   createOrder,
   createTransaction,
@@ -1690,6 +1708,7 @@ module.exports = {
   computeCancellationRefund,
   getPaymentStatus,
   getReceiptPDF,
+  getUserTransactions,
   PAYMENT_STATUSES
 };
 

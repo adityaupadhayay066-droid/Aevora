@@ -280,8 +280,19 @@ const getTrips = async (req, res) => {
     const page = Math.max(1, parseInt(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 10));
     const offset = (page - 1) * limit;
-    const allowedSortFields = ['id', 'trip_name', 'source', 'destination', 'travel_date', 'status', 'created_at'];
-    const sort = allowedSortFields.includes(req.query.sort) ? req.query.sort : 'created_at';
+    const allowedSortMap = {
+      id: 'id',
+      source: 'source',
+      destination: 'destination',
+      departure_date: 'departure_date',
+      return_date: 'return_date',
+      travel_date: 'departure_date',
+      budget: 'budget',
+      travel_mode: 'travel_mode',
+      predicted_price: 'predicted_price',
+      created_at: 'created_at'
+    };
+    const sort = allowedSortMap[req.query.sort] || 'created_at';
     const order = String(req.query.order || '').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
 
     const { count, rows } = await Trip.findAndCountAll({

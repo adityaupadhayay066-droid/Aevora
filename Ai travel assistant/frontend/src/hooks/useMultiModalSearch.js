@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { travelApi, aiApi } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { CAMERA_PRESETS } from '../data/routeExplorerData';
 import { computeCorridorCamera } from '../components/explorer/geoUtils';
 import {
@@ -41,13 +42,13 @@ function normalizeBackendTransport(item, idx, sourceMeta, destMeta) {
   const normalizedLegs =
     Array.isArray(item.legs) && item.legs.length > 0
       ? item.legs.map((l, lIdx) => {
-          const lModeRaw = String(l.mode || mode).toLowerCase();
+          const lModeRaw = String(l.mode || l.type || mode).toLowerCase();
           const lMode =
             lModeRaw.includes('flight') || lModeRaw === 'air'
               ? 'air'
-              : lModeRaw.includes('bus') || lModeRaw === 'road'
+              : lModeRaw.includes('bus') || lModeRaw.includes('cab') || lModeRaw.includes('taxi') || lModeRaw === 'road'
               ? 'road'
-              : lModeRaw.includes('ferry') || lModeRaw === 'transit'
+              : lModeRaw.includes('ferry') || lModeRaw.includes('metro') || lModeRaw === 'transit'
               ? 'transit'
               : 'rail';
           return {
@@ -62,7 +63,7 @@ function normalizeBackendTransport(item, idx, sourceMeta, destMeta) {
               lat: Number(l.from_lat ?? sLat),
               lng: Number(l.from_lng ?? sLng),
               elevation: '—',
-              departure: l.departure_time || l.depTime || '—',
+              departure: l.departure_time || l.departure_time_clock || l.depTime || '—',
             },
             to: {
               code: l.to_station || l.to || dstCode,
@@ -70,7 +71,7 @@ function normalizeBackendTransport(item, idx, sourceMeta, destMeta) {
               lat: Number(l.to_lat ?? dLat),
               lng: Number(l.to_lng ?? dLng),
               elevation: '—',
-              arrival: l.arrival_time || l.arrTime || '—',
+              arrival: l.arrival_time || l.arrival_time_clock || l.arrTime || '—',
             },
             distanceKm: Math.round(Number(l.distance_km || item.distanceKm || 350) / item.legs.length),
             durationMin: Number(l.duration_minutes || Math.round(durationMin / item.legs.length)),
@@ -200,6 +201,7 @@ function matchesLocationEndpoint(endpoint, routeName, queryRaw) {
  * Live Train Tracking, and Phase 3 3D Route Explorer.
  */
 export function useMultiModalSearch(initialParams = {}) {
+  const { isAuthenticated } = useAuth();
   const initialModeParam = initialParams.mode || 'all';
   const [routes, setRoutes] = useState(EXTENDED_MULTIMODAL_ROUTES);
   const [selectedRouteId, setSelectedRouteId] = useState(
@@ -300,8 +302,7 @@ export function useMultiModalSearch(initialParams = {}) {
       setIsForecastLoading(true);
       const heuristic = buildHeuristicForecasts(activeRoute, { travelDate: departureDate });
 
-      const token = typeof window !== 'undefined' ? localStorage.getItem('traveliq_token') : null;
-      if (!token) {
+      if (!isAuthenticated) {
         if (!cancelled) {
           setForecasts(heuristic);
           setIsForecastLoading(false);
@@ -350,7 +351,9 @@ export function useMultiModalSearch(initialParams = {}) {
                 probability: Math.round(dData.delay_probability ?? heuristic.delay.probability),
                 expectedArrivalDelayMins: Math.round(dData.expected_arrival_delay_mins ?? heuristic.delay.expectedArrivalDelayMins),
                 expectedDepartureDelayMins: Math.round(dData.expected_departure_delay_mins ?? heuristic.delay.expectedDepartureDelayMins),
-                confidence: dData.confidence ? Math.round(dData.confidence * 100) : heuristic.delay.confidence,
+                confidence: dData.confidence != null
+                  ? (Number(dData.confidence) <= 1 ? Math.round(Number(dData.confidence) * 100) : Math.round(Number(dData.confidence)))
+                  : heuristic.delay.confidence,
                 explanation: primaryLeg?.notes || heuristic.delay.explanation,
               }
             : heuristic.delay,
@@ -395,7 +398,7 @@ export function useMultiModalSearch(initialParams = {}) {
     return () => {
       cancelled = true;
     };
-  }, [activeRoute?.id, departureDate]);
+  }, [activeRoute?.id, departureDate, isAuthenticated]);
 
   // Auto-advance journey scrubber when playing
   useEffect(() => {
@@ -523,7 +526,24 @@ export function useMultiModalSearch(initialParams = {}) {
           journeyDate: departureDate,
         });
         if (res?.data && Array.isArray(res.data.timeline)) {
-          setLiveTrainStatus({ ...res.data, source: 'live' });
+          const d = res.data;
+          const ls = d.live_status || {};
+          const adaptedTimeline = d.timeline.map((s) => ({
+            ...s,
+            status: s.status || (s.is_current ? 'At Station' : s.is_completed ? 'Departed' : 'Scheduled'),
+            expected_arrival: s.expected_arrival || s.actual_arr || s.scheduled_arr || s.arrival_time || s.departure_time,
+          }));
+          const activeDays = Array.isArray(d.weekly_running_days)
+            ? d.weekly_running_days.filter((wd) => wd.runs).map((wd) => wd.day)
+            : d.runs_on;
+          setLiveTrainStatus({
+            ...d,
+            current_station: d.current_station || ls.current_station_name || ls.current_station_code,
+            running_status: d.running_status || ls.delay_text || ls.status,
+            runs_on: activeDays,
+            timeline: adaptedTimeline,
+            source: 'live',
+          });
         } else {
           setLiveTrainStatus(buildFallbackTrainStatus(targetNum, activeRoute));
         }

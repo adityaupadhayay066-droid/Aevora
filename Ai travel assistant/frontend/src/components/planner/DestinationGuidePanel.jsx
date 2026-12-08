@@ -33,6 +33,7 @@ const ACTIVITY_CATEGORIES = [
   'All',
   'Nature',
   'Adventure',
+  'Cultural Experiences',
   'Heritage & Culture',
   'Local Markets',
   'Food',
@@ -301,9 +302,9 @@ export default function DestinationGuidePanel({
           source: cleanOrigin,
           destination: guide?.name || cleanDest,
           travel_date: departureDate || new Date().toISOString().slice(0, 10),
-          budget: 15000,
+          budget: Math.max(4500, (Number(tripDays) || 3) * 4500),
           travel_mode: 'Multi-Modal',
-          predicted_time: `${tripDays} days`,
+          predicted_time: Number(tripDays) || 3,
         });
         setSaveFeedback({
           type: 'cloud',

@@ -7,9 +7,18 @@ const {
   deleteFavorite,
   getRewards,
   getNotifications,
+  markNotificationRead,
+  getActiveCoupons,
   getWeather
 } = require('../controllers/userController');
-const { createTicket, getUserTickets } = require('../controllers/supportController');
+const { attachmentUpload } = require('../middleware/uploadMiddleware');
+const {
+  createTicket,
+  getUserTickets,
+  getTicketDetails,
+  replyToTicket,
+  getAttachment
+} = require('../controllers/supportController');
 
 // All endpoints protected under user token verification
 router.use(protect);
@@ -20,10 +29,15 @@ router.delete('/favorites/:id', deleteFavorite);
 
 router.get('/rewards', getRewards);
 router.get('/notifications', getNotifications);
+router.put('/notifications/:id/read', markNotificationRead);
+router.get('/coupons', getActiveCoupons);
 router.get('/weather', getWeather);
 
 // Customer Support Tickets
-router.post('/tickets', createTicket);
+router.post('/tickets', attachmentUpload.array('attachments', 3), createTicket);
 router.get('/tickets', getUserTickets);
+router.get('/tickets/attachment/:identifier', getAttachment);
+router.get('/tickets/:id', getTicketDetails);
+router.post('/tickets/:id/reply', replyToTicket);
 
 module.exports = router;

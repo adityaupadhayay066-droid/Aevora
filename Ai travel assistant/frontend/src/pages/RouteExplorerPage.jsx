@@ -228,10 +228,7 @@ export default function RouteExplorerPage() {
       {/* Booking Creation Modal */}
       <BookingModal
         isOpen={bookingModalOpen}
-        onClose={() => {
-          setBookingModalOpen(false);
-          setTrackerOpen(true);
-        }}
+        onClose={() => setBookingModalOpen(false)}
         route={activeRoute}
         journeyDate={departureDate}
         defaultClass={bookingClass}

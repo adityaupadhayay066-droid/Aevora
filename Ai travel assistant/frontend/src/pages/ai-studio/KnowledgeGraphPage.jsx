@@ -18,6 +18,7 @@ import {
 const GROUP_COLORS = {
   user: '#C7AD85',
   booking: '#B8BEC7',
+  trip: '#91B39A',
   city: '#C7AD85',
   station: '#F5F3EF',
   route: '#C7AD85',
@@ -226,7 +227,7 @@ export default function KnowledgeGraphPage() {
         </div>
 
         <div className="flex flex-wrap gap-3">
-          {['all', 'city', 'station', 'route', 'booking', 'user'].map((g) => (
+          {['all', 'city', 'station', 'route', 'booking', 'trip', 'user'].map((g) => (
             <button
               key={g}
               type="button"

@@ -1,4 +1,5 @@
-const { FavoriteRoute, UserLoyalty, Station } = require('../models');
+const { FavoriteRoute, UserLoyalty, SecurityAlert, Announcement, Booking, Coupon } = require('../models');
+const { Op } = require('sequelize');
 const crypto = require('crypto');
 
 /**
@@ -97,40 +98,108 @@ const getRewards = async (req, res) => {
 };
 
 /**
- * Fetch simulated live notifications (delay, weather, fare alerts)
+ * Fetch authentic DB-driven notifications derived from the user's SecurityAlerts,
+ * active Announcements, and pending Booking payment holds.
  */
 const getNotifications = async (req, res) => {
   try {
-    const alerts = [
-      {
-        id: 1,
-        type: 'delay',
-        title: 'Train Delay Alert',
-        message: 'Rajdhani Express (12301) is running 15 minutes late from New Delhi.',
-        timestamp: new Date(Date.now() - 1000 * 60 * 15),
-        unread: true
-      },
-      {
-        id: 2,
-        type: 'fare',
-        title: 'Price Increase Warning',
-        message: 'Fares on TCR to TCR routes expected to jump 12% tomorrow due to high demand.',
-        timestamp: new Date(Date.now() - 1000 * 60 * 45),
-        unread: true
-      },
-      {
-        id: 3,
-        type: 'weather',
-        title: 'Destination Weather Warning',
-        message: 'Thunderstorms and heavy rain reported at SBC destination. Pack an umbrella!',
-        timestamp: new Date(Date.now() - 1000 * 60 * 120),
-        unread: false
-      }
-    ];
+    const userId = req.user.id;
+    const [secAlerts, announcements, pendingBookings] = await Promise.all([
+      SecurityAlert.findAll({
+        where: { user_id: userId },
+        order: [['created_at', 'DESC']],
+        limit: 12
+      }).catch(() => []),
+      Announcement.findAll({
+        where: { active: true },
+        order: [['created_at', 'DESC']],
+        limit: 5
+      }).catch(() => []),
+      Booking.findAll({
+        where: { user_id: userId, booking_status: 'Pending', payment_status: 'Unpaid' },
+        order: [['booking_date', 'DESC']],
+        limit: 5
+      }).catch(() => []),
+    ]);
 
-    res.json(alerts);
+    const notifications = [
+      ...pendingBookings.map((b) => ({
+        id: `bk-${b.id}`,
+        type: 'payment',
+        title: `Pending Payment Hold (${b.booking_reference || b.id})`,
+        message: `${b.source_station_code || 'Origin'} → ${b.destination_station_code || 'Dest'} (${b.train_number || b.transport_type}) awaits payment completion.`,
+        timestamp: b.booking_date || new Date(),
+        unread: true,
+        actionUrl: `/dashboard/bookings/${b.id}`
+      })),
+      ...secAlerts.map((a) => ({
+        id: `sec-${a.id}`,
+        alertId: a.id,
+        type: a.alert_type === 'SOS_DISPATCHED' ? 'sos' : 'security',
+        title: (a.alert_type || 'SECURITY_ALERT').replace(/_/g, ' '),
+        message: a.description,
+        timestamp: a.created_at,
+        unread: !a.resolved,
+        actionUrl: '/dashboard/security'
+      })),
+      ...announcements.map((ann) => ({
+        id: `ann-${ann.id}`,
+        type: ann.type || 'info',
+        title: ann.title,
+        message: ann.message,
+        timestamp: ann.created_at,
+        unread: false,
+        actionUrl: '/dashboard'
+      })),
+    ].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+    res.json(notifications);
   } catch (error) {
+    console.error('Get notifications error:', error);
     res.status(500).json({ message: 'Failed to fetch notifications' });
+  }
+};
+
+/**
+ * Resolve/mark user security-backed notification as read
+ */
+const markNotificationRead = async (req, res) => {
+  try {
+    const rawId = String(req.params.id || '');
+    const numericId = rawId.startsWith('sec-') ? rawId.slice(4) : rawId;
+    const alert = await SecurityAlert.findOne({
+      where: { id: numericId, user_id: req.user.id }
+    });
+    if (!alert) {
+      return res.json({ success: true, message: 'Notification acknowledged.' });
+    }
+    await alert.update({ resolved: true, resolved_at: new Date() });
+    return res.json({ success: true, message: 'Notification marked as resolved.' });
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to update notification.' });
+  }
+};
+
+/**
+ * Fetch active public promotions/coupons from MySQL Coupon table
+ */
+const getActiveCoupons = async (req, res) => {
+  try {
+    const now = new Date();
+    const coupons = await Coupon.findAll({
+      where: {
+        is_active: true,
+        [Op.or]: [
+          { expires_at: null },
+          { expires_at: { [Op.gt]: now } }
+        ]
+      },
+      order: [['discount_percentage', 'DESC']]
+    });
+    res.json({ success: true, coupons });
+  } catch (error) {
+    console.error('Get active coupons error:', error);
+    res.status(500).json({ message: 'Failed to load coupons.' });
   }
 };
 
@@ -170,5 +239,7 @@ module.exports = {
   deleteFavorite,
   getRewards,
   getNotifications,
+  markNotificationRead,
+  getActiveCoupons,
   getWeather
 };

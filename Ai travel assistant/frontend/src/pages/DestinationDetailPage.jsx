@@ -21,10 +21,11 @@ import Container from '../components/ui/Container';
 import DestinationBookingStudio from '../components/destination/DestinationBookingStudio';
 import { destinationsCollection } from '../data/destinationsData';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
+import { useSavedDestinations } from '../hooks/useSavedDestinations';
 
 export default function DestinationDetailPage() {
   const { id } = useParams();
-  const [isSaved, setIsSaved] = useState(false);
+  const { isSaved: checkSaved, toggleSave } = useSavedDestinations();
   const reducedMotion = usePrefersReducedMotion();
 
   const destination = destinationsCollection.find(
@@ -33,6 +34,7 @@ export default function DestinationDetailPage() {
       d.slug === `/destinations/${id}` ||
       (Array.isArray(d.aliases) && d.aliases.includes(id))
   );
+  const isSaved = checkSaved(destination);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -173,7 +175,13 @@ export default function DestinationDetailPage() {
 
               <button
                 type="button"
-                onClick={() => setIsSaved((v) => !v)}
+                onClick={async () => {
+                  try {
+                    await toggleSave(destination);
+                  } catch {
+                    // Ignore bookmark failure
+                  }
+                }}
                 className={`px-4 py-3 rounded-[4px] border text-xs flex items-center gap-2 transition-colors cursor-pointer ${
                   isSaved
                     ? 'bg-[#C8AD80] text-[#080E0B] border-[#C8AD80] font-medium'

@@ -11,13 +11,15 @@ const {
     searchRoutes,
     searchTrains,
     getLiveTrainStatus,
-    getSourcesHealth
+    getSourcesHealth,
+    getCorridors
 } = require('../controllers/travelController');
 
 const { searchStations } = require('../controllers/stationController');
 
 // Rate limited travel search & compute endpoints
 router.get('/sources/health', getSourcesHealth);
+router.get('/corridors', travelLimiter, getCorridors);
 router.get('/stations/search', travelLimiter, searchStations);
 router.post('/routes/search', travelLimiter, searchRoutes);
 router.get('/trains/search', travelLimiter, searchTrains);

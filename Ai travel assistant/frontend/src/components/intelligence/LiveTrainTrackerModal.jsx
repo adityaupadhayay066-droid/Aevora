@@ -43,6 +43,16 @@ export default function LiveTrainTrackerModal({
   if (!isOpen) return null;
 
   const timeline = liveStatus?.timeline || [];
+  const ls = liveStatus?.live_status || {};
+  const currentStationDisplay =
+    liveStatus?.current_station || ls.current_station_name || ls.current_station_code || '';
+  const runningStatusDisplay =
+    liveStatus?.running_status || ls.delay_text || ls.status || 'On Time';
+  const runningDaysDisplay = Array.isArray(liveStatus?.runs_on)
+    ? liveStatus.runs_on
+    : Array.isArray(liveStatus?.weekly_running_days)
+    ? liveStatus.weekly_running_days.filter((wd) => wd.runs).map((wd) => wd.day)
+    : null;
 
   return (
     <div
@@ -138,10 +148,10 @@ export default function LiveTrainTrackerModal({
                   <h4 className="font-atelier text-xl font-normal text-[#F1F3ED] mt-0.5">
                     {liveStatus.train_name}
                   </h4>
-                  {liveStatus.current_station && (
+                  {currentStationDisplay && (
                     <p className="text-xs text-[#91B39A] mt-1 flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5" />
-                      <span>Current Position: {liveStatus.current_station}</span>
+                      <span>Current Position: {currentStationDisplay}</span>
                     </p>
                   )}
                 </div>
@@ -149,12 +159,12 @@ export default function LiveTrainTrackerModal({
                 <div className="text-right space-y-1.5">
                   <AtelierStatusDot
                     tone="live"
-                    label={liveStatus.running_status || 'On Time'}
+                    label={runningStatusDisplay}
                   />
-                  {Array.isArray(liveStatus.runs_on) && (
+                  {Array.isArray(runningDaysDisplay) && runningDaysDisplay.length > 0 && (
                     <div className="flex items-center justify-end gap-1 text-[10px] font-mono text-[#8E9B90]">
                       <Calendar className="w-3 h-3 text-[#C4A77D]" />
-                      <span>{liveStatus.runs_on.join(' • ')}</span>
+                      <span>{runningDaysDisplay.join(' • ')}</span>
                     </div>
                   )}
                 </div>
@@ -163,8 +173,19 @@ export default function LiveTrainTrackerModal({
               {/* Stop-by-Stop Timeline */}
               <div className="relative pl-6 space-y-3 before:content-[''] before:absolute before:left-[11px] before:top-2 before:bottom-2 before:w-px before:bg-[#C4A77D]/25">
                 {timeline.map((stop, idx) => {
-                  const isCurrent = stop.status === 'At Station' || idx === liveStatus.current_station_index;
-                  const isDeparted = stop.status === 'Departed';
+                  const isCurrent =
+                    Boolean(stop.is_current) ||
+                    stop.status === 'At Station' ||
+                    idx === liveStatus.current_station_index;
+                  const isDeparted = Boolean(stop.is_completed) || stop.status === 'Departed';
+                  const stopStatus = stop.status || (isCurrent ? 'At Station' : isDeparted ? 'Departed' : 'Scheduled');
+                  const stopArrival =
+                    stop.expected_arrival ||
+                    stop.actual_arr ||
+                    stop.scheduled_arr ||
+                    stop.arrival_time ||
+                    stop.departure_time ||
+                    '—';
                   return (
                     <div
                       key={`${stop.station_code}-${idx}`}
@@ -205,9 +226,9 @@ export default function LiveTrainTrackerModal({
                         <div className="text-right font-mono tabular-nums text-xs">
                           <span className="text-[#F1F3ED] flex items-center justify-end gap-1">
                             <Clock className="w-3 h-3 text-[#91B39A]" />
-                            {stop.expected_arrival || stop.arrival_time || stop.departure_time || '—'}
+                            {stopArrival}
                           </span>
-                          <span className="text-[10px] text-[#8E9B90]">{stop.status || 'Scheduled'}</span>
+                          <span className="text-[10px] text-[#8E9B90]">{stopStatus}</span>
                         </div>
                       </div>
                     </div>

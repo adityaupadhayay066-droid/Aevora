@@ -1,13 +1,13 @@
 const express = require('express');
 const router = express.Router();
-const { sendMessage, getCommonQuestions } = require('../controllers/chatbotController');
+const { sendMessage, getCommonQuestions, getChatHistory, deleteChatHistoryItem } = require('../controllers/chatbotController');
 const { aiLimiter } = require('../middleware/rateLimiter');
 
-// Using optional middleware if we want to attach user ID to the session, 
-// but we don't strictly require authentication to chat.
-const { optionalProtect } = require('../middleware/authMiddleware');
+const { optionalProtect, protect } = require('../middleware/authMiddleware');
 
 router.post('/message', aiLimiter, optionalProtect, sendMessage);
 router.get('/questions', getCommonQuestions);
+router.get('/history', protect, getChatHistory);
+router.delete('/history/:id', protect, deleteChatHistoryItem);
 
 module.exports = router;

@@ -6,14 +6,49 @@ import { SAMPLE_ROUTES, CAMERA_PRESETS } from '../data/routeExplorerData';
  * Normalizes backend Express/FastAPI route payloads into the Route Explorer schema.
  */
 function normalizeRoute(raw, index = 0) {
-  if (!raw || !Array.isArray(raw.legs) || raw.legs.length === 0) return null;
-  const firstLeg = raw.legs[0];
-  const lastLeg = raw.legs[raw.legs.length - 1];
+  if (!raw) return null;
+  // Normalize flat train / transport records from /travel/routes/search
+  const hasLegs = Array.isArray(raw.legs) && raw.legs.length > 0;
+  const fallbackLegs = !hasLegs
+    ? [{
+        id: `${raw.id || index}-leg-0`,
+        index: 0,
+        mode: String(raw.mode || raw.type || 'rail').toLowerCase().includes('flight')
+          ? 'air'
+          : String(raw.mode || raw.type || '').toLowerCase().includes('bus')
+          ? 'road'
+          : String(raw.mode || raw.type || '').toLowerCase().includes('ferry')
+          ? 'transit'
+          : 'rail',
+        trainNumber: raw.train_number || raw.number,
+        carrier: raw.train_name || raw.name || raw.operator || 'Express Service',
+        from: {
+          code: raw.from || raw.source_station || raw.depCode || 'ORG',
+          name: raw.depStation || raw.from || 'Origin',
+          lat: Number(raw.from_lat ?? 28.6139),
+          lng: Number(raw.from_lng ?? 77.209),
+          departure: raw.departure_time || raw.depTime || '—',
+        },
+        to: {
+          code: raw.to || raw.destination_station || raw.arrCode || 'DST',
+          name: raw.arrStation || raw.to || 'Destination',
+          lat: Number(raw.to_lat ?? 20.2666),
+          lng: Number(raw.to_lng ?? 85.8436),
+          arrival: raw.arrival_time || raw.arrTime || '—',
+        },
+        distanceKm: Number(raw.distance_km || raw.distance || 320),
+        durationMin: Number(raw.duration_minutes || raw.duration || 360),
+        costInr: Number(raw.price || raw.fare || 1200),
+      }]
+    : raw.legs;
+
+  const firstLeg = fallbackLegs[0];
+  const lastLeg = fallbackLegs[fallbackLegs.length - 1];
 
   return {
-    id: raw.id || `api-route-${index}`,
-    name: raw.name || `${firstLeg.from?.name || 'Origin'} → ${lastLeg.to?.name || 'Destination'}`,
-    tagline: raw.tagline || 'Live multi-modal transit itinerary',
+    id: raw.id || `api-route-${raw.train_number || index}`,
+    name: raw.name || raw.train_name || `${firstLeg.from?.name || 'Origin'} -> ${lastLeg.to?.name || 'Destination'}`,
+    tagline: raw.tagline || raw.service_type || 'Live multi-modal transit itinerary',
     badge: raw.badge || 'Live Telemetry',
     tier: raw.tier || 'Verified',
     origin: raw.origin || {
@@ -32,16 +67,16 @@ function normalizeRoute(raw, index = 0) {
       lng: lastLeg.to?.lng ?? 77.1734,
       elevation: lastLeg.to?.elevation || '—',
     },
-    totalDistanceKm: raw.totalDistanceKm ?? raw.legs.reduce((acc, l) => acc + (l.distanceKm || 0), 0),
-    totalDurationMin: raw.totalDurationMin ?? raw.legs.reduce((acc, l) => acc + (l.durationMin || 0), 0),
-    estimatedCostInr: raw.estimatedCostInr ?? raw.legs.reduce((acc, l) => acc + (l.costInr || 0), 0),
+    totalDistanceKm: raw.totalDistanceKm ?? fallbackLegs.reduce((acc, l) => acc + (l.distanceKm || 0), 0),
+    totalDurationMin: raw.totalDurationMin ?? fallbackLegs.reduce((acc, l) => acc + (l.durationMin || 0), 0),
+    estimatedCostInr: raw.estimatedCostInr ?? fallbackLegs.reduce((acc, l) => acc + (l.costInr || 0), 0),
     reliabilityScore: raw.reliabilityScore ?? 97.0,
     cameraFocus: raw.cameraFocus || {
       lat: ((firstLeg.from?.lat ?? 22) + (lastLeg.to?.lat ?? 22)) / 2,
       lng: ((firstLeg.from?.lng ?? 78) + (lastLeg.to?.lng ?? 78)) / 2,
       distance: 6.2,
     },
-    legs: raw.legs.map((leg, legIdx) => ({
+    legs: fallbackLegs.map((leg, legIdx) => ({
       ...leg,
       id: leg.id || `${raw.id || index}-leg-${legIdx}`,
       index: legIdx,
@@ -206,7 +241,13 @@ export function useRouteExplorer(initialRouteId = null) {
         destination: destinationQuery.trim() || 'Shimla',
         transportMode: activeModes.length === 4 ? 'all' : activeModes[0],
       });
-      const rawList = res?.data?.routes || res?.data?.data || [];
+      const rawList =
+        res?.data?.allTransports ||
+        res?.data?.directTrains ||
+        res?.data?.trains ||
+        res?.data?.routes ||
+        res?.data?.data ||
+        [];
       const normalized = Array.isArray(rawList) ? rawList.map(normalizeRoute).filter(Boolean) : [];
       if (normalized.length > 0) {
         setRoutes(normalized);

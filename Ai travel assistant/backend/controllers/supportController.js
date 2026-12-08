@@ -32,7 +32,7 @@ exports.createTicket = async (req, res) => {
             for (let file of req.files) {
                 await SupportAttachment.create({
                     ticket_id: ticket.id,
-                    file_url: `/uploads/${file.filename}`,
+                    file_url: `/uploads/attachments/${file.filename}`,
                     file_name: file.originalname,
                     file_type: file.mimetype
                 });

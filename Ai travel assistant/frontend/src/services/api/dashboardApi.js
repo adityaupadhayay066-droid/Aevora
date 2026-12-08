@@ -46,20 +46,20 @@ export const DASHBOARD_CAPABILITIES = {
   notifications: {
     configured: true,
     endpoint: '/api/users/notifications',
-    markReadEndpointConfigured: false,
-    reason: 'Notifications feed is read-only from GET /api/users/notifications; security alerts resolve via POST /api/security/alerts/:alertId/resolve.',
+    markReadEndpointConfigured: true,
+    reason: 'Backed by MySQL SecurityAlert, Announcement, and Pending Booking feeds with read acknowledgment.',
   },
   payments: {
     configured: true,
-    endpoint: '/api/payment/status/:bookingId',
-    ledgerListConfigured: false,
-    reason: 'No standalone GET /api/payment/transactions route exists; ledger is assembled from user bookings + /api/payment/status/:bookingId.',
+    endpoint: '/api/payment/transactions',
+    ledgerListConfigured: true,
+    reason: 'Backed by GET /api/payment/transactions & /api/payment/status/:bookingId.',
   },
   couponsAndRewards: {
     configured: true,
     rewardsEndpoint: '/api/users/rewards',
-    couponsFeedConfigured: false,
-    reason: 'Loyalty/referral profile uses GET /api/users/rewards. Coupon listing (/api/admin/coupons) is admin-only.',
+    couponsFeedConfigured: true,
+    reason: 'Backed by GET /api/users/rewards and active GET /api/users/coupons feed.',
   },
   security: { configured: true, endpoint: '/api/security/settings' },
   sessions: { configured: true, endpoint: '/api/security/active-sessions' },
@@ -102,6 +102,13 @@ export const dashboardApi = {
     (await api.get(`/payment/status/${encodeURIComponent(bookingId)}`)).data,
   createPaymentOrder: async (bookingId) =>
     (await api.post('/payment/order', { booking_id: bookingId })).data,
+  createPaymentTransaction: async (payload) =>
+    (await api.post('/payment/transaction', payload)).data,
+  getTransactions: async () => (await api.get('/payment/transactions')).data,
+  downloadTicketPdf: async (bookingId) =>
+    (await api.get(`/payment/ticket/${encodeURIComponent(bookingId)}/pdf`, { responseType: 'blob' })).data,
+  fetchTicketHtml: async (bookingId) =>
+    (await api.get(`/payment/ticket/${encodeURIComponent(bookingId)}/html`)).data,
   requestRefund: async (payload) => (await api.post('/payment/refund', payload)).data,
   getTicketReceiptUrl: (bookingId, format = 'pdf') =>
     `${BACKEND_ORIGIN}/api/payment/ticket/${encodeURIComponent(bookingId)}/${
@@ -163,7 +170,13 @@ export const dashboardApi = {
 
   // 11. Notifications & 13. Rewards
   getNotifications: async () => (await api.get('/users/notifications')).data,
+  markNotificationRead: async (id) =>
+    (await api.put(`/users/notifications/${encodeURIComponent(id)}/read`)).data,
+  getCoupons: async () => (await api.get('/users/coupons')).data,
   getRewards: async () => (await api.get('/users/rewards')).data,
+  getChatHistory: async () => (await api.get('/chatbot/history')).data,
+  deleteChatHistory: async (id) =>
+    (await api.delete(`/chatbot/history/${encodeURIComponent(id)}`)).data,
   getWeather: async (stationCode) =>
     (await api.get('/users/weather', { params: { stationCode } })).data,
 

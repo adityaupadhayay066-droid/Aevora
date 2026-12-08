@@ -150,8 +150,32 @@ const deleteDestination = async (req, res) => {
     }
 };
 
+const getPublicDestinations = async (req, res) => {
+    try {
+        const { search = '', limit = 50 } = req.query;
+        const where = { status: 'active' };
+        if (search && search.trim()) {
+            const q = `%${search.trim()}%`;
+            where[Op.or] = [
+                { name: { [Op.like]: q } },
+                { state: { [Op.like]: q } },
+                { description: { [Op.like]: q } }
+            ];
+        }
+        const destinations = await Destination.findAll({
+            where,
+            order: [['popularity', 'DESC']],
+            limit: Math.min(100, parseInt(limit) || 50)
+        });
+        return res.json({ success: true, destinations });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: 'Failed to retrieve public destinations.' });
+    }
+};
+
 module.exports = {
     getDestinations,
+    getPublicDestinations,
     getDestinationById,
     createDestination,
     updateDestination,

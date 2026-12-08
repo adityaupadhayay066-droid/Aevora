@@ -19,7 +19,7 @@ export const AI_STUDIO_CAPABILITIES = {
     auth: 'optionalAuth',
     streaming: false,
     returnsCitations: false,
-    notes: 'Returns single JSON response ({ response, confidence }). No streaming or per-user history fetch endpoint.',
+    notes: 'Returns single JSON response ({ response, confidence }) and supports authenticated /api/chatbot/history CRUD.',
   },
   copilot: {
     endpoint: '/api/ai/copilot/query',
@@ -34,7 +34,7 @@ export const AI_STUDIO_CAPABILITIES = {
     optimize: '/api/travel/optimize',
     history: '/api/travel/history',
     saveTrip: '/api/travel/save-trip',
-    auth: 'public',
+    auth: 'auth',
   },
   predictions: {
     delay: '/api/ai/predict-delay',
@@ -98,6 +98,9 @@ export const aiStudioApi = {
   // ─── Chatbot Assistant ───
   sendChatMessage: async (message) => (await api.post('/chatbot/message', { message })).data,
   getCommonQuestions: async () => (await api.get('/chatbot/questions')).data,
+  getChatHistory: async () => (await api.get('/chatbot/history')).data,
+  deleteChatHistory: async (id) =>
+    (await api.delete(`/chatbot/history/${encodeURIComponent(id)}`)).data,
 
   // ─── Copilot & Trip Planning ───
   queryCopilot: async (query) => (await api.post('/ai/copilot/query', { query })).data,

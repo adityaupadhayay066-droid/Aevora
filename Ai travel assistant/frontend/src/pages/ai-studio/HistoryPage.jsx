@@ -6,6 +6,7 @@ import { useStudioStorage } from '../../features/ai-studio/hooks/useStudioStorag
 import { useAtelierReveal } from '../../features/ai-studio/hooks/useAtelierReveal';
 import {
   StudioSectionHeader,
+  StudioErrorBanner,
   StudioEmptyState,
   StudioLoadingSkeleton,
   EstimateDisclaimer,
@@ -22,18 +23,28 @@ export default function HistoryPage() {
 
   const [searchTerm, setSearchTerm] = useState('');
   const [savedTrips, setSavedTrips] = useState([]);
+  const [chatHistory, setChatHistory] = useState([]);
   const [isLoadingTrips, setIsLoadingTrips] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
     if (!isAuthenticated) return;
     let cancelled = false;
     setIsLoadingTrips(true);
-    aiStudioApi
-      .getTravelHistory()
-      .then((res) => {
-        if (!cancelled && Array.isArray(res)) setSavedTrips(res);
+    setErrorMsg('');
+    Promise.allSettled([aiStudioApi.getTravelHistory(), aiStudioApi.getChatHistory()])
+      .then(([tripsRes, chatRes]) => {
+        if (cancelled) return;
+        if (tripsRes.status === 'fulfilled' && Array.isArray(tripsRes.value)) {
+          setSavedTrips(tripsRes.value);
+        } else if (tripsRes.status === 'rejected') {
+          setErrorMsg(tripsRes.reason?.response?.data?.message || 'Failed to load saved trips.');
+        }
+        if (chatRes.status === 'fulfilled') {
+          const items = chatRes.value?.history || chatRes.value || [];
+          if (Array.isArray(items)) setChatHistory(items);
+        }
       })
-      .catch(() => {})
       .finally(() => {
         if (!cancelled) setIsLoadingTrips(false);
       });
@@ -41,6 +52,15 @@ export default function HistoryPage() {
       cancelled = true;
     };
   }, [isAuthenticated]);
+
+  const handleDeleteChatEntry = async (id) => {
+    try {
+      await aiStudioApi.deleteChatHistory(id);
+      setChatHistory((prev) => prev.filter((c) => c.id !== id));
+    } catch (err) {
+      setErrorMsg(err?.response?.data?.message || 'Failed to delete conversation entry.');
+    }
+  };
 
   const lower = searchTerm.trim().toLowerCase();
   const filteredLocal = sessionHistory.filter(
@@ -69,7 +89,9 @@ export default function HistoryPage() {
         subtitle="Searchable browser-session inquiries and account-saved trips from GET /api/travel/history."
       />
 
-      <EstimateDisclaimer text="Notice: Backend /api/chatbot does not expose a per-user server chat history retrieval or deletion API. Assistant and Itinerary transcripts below reside locally in your browser; saved trips originate from /api/travel/history." />
+      <EstimateDisclaimer text="Account-saved trips from /api/travel/history and server chat transcripts from /api/chatbot/history sync with your Aveora profile; browser session prompts appear below as well." />
+
+      <StudioErrorBanner message={errorMsg} />
 
       <div className="relative" data-atelier-row>
         <Search className="w-4 h-4 text-[#C7AD85] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -123,6 +145,36 @@ export default function HistoryPage() {
           </div>
         )}
       </section>
+
+      {/* Account Server Chat Transcripts */}
+      {isAuthenticated && chatHistory.length > 0 && (
+        <section className="space-y-3.5">
+          <h2 className="atelier-kicker text-[#C7AD85] flex items-center gap-2">
+            <History className="w-3.5 h-3.5" />
+            Account Chat Archive (/api/chatbot/history)
+          </h2>
+          <div className="divide-y divide-[#C7AD85]/14 border-y atelier-hairline">
+            {chatHistory
+              .filter((c) => !lower || c.message?.toLowerCase().includes(lower) || c.reply?.toLowerCase().includes(lower))
+              .map((c) => (
+                <div key={c.id} className="py-3.5 flex items-start justify-between gap-4 text-xs">
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-medium text-[#F5F3EF]">{c.message || c.query}</p>
+                    <p className="text-[#858D99] line-clamp-2">{c.reply || c.response}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteChatEntry(c.id)}
+                    aria-label="Delete server chat item"
+                    className="p-1.5 text-[#858D99] hover:text-[#C98B8B] shrink-0 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+          </div>
+        </section>
+      )}
 
       {/* Browser Session Prompt History */}
       <section className="space-y-3.5">

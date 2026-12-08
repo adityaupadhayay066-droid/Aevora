@@ -7,7 +7,7 @@ import { AtelierEmblem } from '../../features/ai-studio/components/StudioPrimiti
  * Distinguishes live neural model output from heuristic corridor estimates and
  * shows confidence values only when backed by live model predictions.
  */
-export default function AIForecastPanel({ forecasts, isLoading }) {
+export default function AIForecastPanel({ forecasts, isLoading, compact = false }) {
   if (isLoading) {
     return (
       <div
@@ -43,7 +43,7 @@ export default function AIForecastPanel({ forecasts, isLoading }) {
   return (
     <section
       aria-label="AI Travel Intelligence"
-      className="p-5 rounded-lg bg-[#0B111A] border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] space-y-4 font-sans"
+      className={`${compact ? 'p-4 space-y-3' : 'p-5 space-y-4'} rounded-lg bg-[#0B111A] border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] font-sans`}
     >
       {/* Header & Source Distinction */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
@@ -76,7 +76,7 @@ export default function AIForecastPanel({ forecasts, isLoading }) {
       </div>
 
       {/* Four Restrained Indicators */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      <div className={`grid grid-cols-1 sm:grid-cols-2 ${compact ? '' : 'xl:grid-cols-4'} gap-3`}>
         {/* 1. Delay Prediction */}
         <div className="p-3.5 rounded-md bg-[#060A10] border border-white/[0.08] flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between text-[10px] font-mono text-[#858D99]">

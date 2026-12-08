@@ -31,8 +31,8 @@ export default function SavedResultsPage() {
     try {
       const res = await aiStudioApi.getFavorites();
       if (Array.isArray(res)) setFavorites(res);
-    } catch {
-      // Ignore
+    } catch (err) {
+      setErrorMsg(err?.response?.data?.message || 'Unable to load saved favorite routes.');
     } finally {
       setLoadingFavs(false);
     }

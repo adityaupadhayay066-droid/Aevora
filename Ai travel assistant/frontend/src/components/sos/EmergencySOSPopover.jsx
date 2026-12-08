@@ -298,7 +298,8 @@ export default function EmergencySOSPopover({
       setPhase('dispatched');
     } catch (err) {
       setErrorMessage(
-        err?.message ||
+        err?.response?.data?.message ||
+          err?.message ||
           'Unable to reach Aveora SOS dispatch server. Call 112 / 182 / 139 immediately.'
       );
       setPhase('error');
@@ -360,7 +361,7 @@ export default function EmergencySOSPopover({
       await dashboardApi.resolveSecurityAlert(dispatchResult.alertId);
       setResolvedDone(true);
     } catch (err) {
-      setErrorMessage(err?.message || 'Could not resolve SOS alert automatically.');
+      setErrorMessage(err?.response?.data?.message || err?.message || 'Could not resolve SOS alert automatically.');
     } finally {
       setResolving(false);
     }

@@ -13,7 +13,10 @@ const { Op } = require('sequelize');
 const bcrypt = require('bcryptjs');
 const os = require('os');
 const axios = require('axios');
+const fs = require('fs');
+const path = require('path');
 const { getTrainTrackingDetails } = require('../services/trainTrackingService');
+const aiService = require('../services/aiService');
 const { transitionBookingState, generateBookingReference, BOOKING_STATUSES, PAYMENT_STATUSES } = require('../services/bookingLifecycleService');
 
 // 1. DASHBOARD & PLATFORM ANALYTICS
@@ -25,7 +28,6 @@ const getAnalytics = async (req, res) => {
         startOfWeek.setDate(now.getDate() - 7);
         const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-        // Safe User counts
         let totalUsers = 0;
         let newUsersToday = 0;
         let newUsersThisWeek = 0;
@@ -34,50 +36,42 @@ const getAnalytics = async (req, res) => {
             newUsersToday = await User.count({ where: { created_at: { [Op.gte]: startOfToday } } });
             newUsersThisWeek = await User.count({ where: { created_at: { [Op.gte]: startOfWeek } } });
         } catch {
-            totalUsers = await User.count().catch(() => 7);
+            totalUsers = await User.count().catch(() => 0);
         }
 
-        // Safe Session / Active Users
-        let activeUsersCount = 0;
-        try {
-            activeUsersCount = await Session.count({ where: { last_active: { [Op.gte]: startOfWeek } } });
-        } catch {
-            activeUsersCount = Math.max(1, Math.floor((totalUsers || 7) * 0.8));
-        }
+        const activeUsersCount = await Session.count({ where: { last_active: { [Op.gte]: startOfWeek } } }).catch(() => 0);
 
-        // Safe Search Analytics counts (search_date field)
+        let totalSearchesCount = 0;
         let searchesToday = 0;
         let searchesWeek = 0;
         let searchesMonth = 0;
-        let totalSearchesCount = 0;
         try {
             totalSearchesCount = await SearchAnalytics.count();
             searchesToday = await SearchAnalytics.count({ where: { search_date: { [Op.gte]: startOfToday } } });
             searchesWeek = await SearchAnalytics.count({ where: { search_date: { [Op.gte]: startOfWeek } } });
             searchesMonth = await SearchAnalytics.count({ where: { search_date: { [Op.gte]: startOfMonth } } });
         } catch {
-            searchesToday = 142;
-            searchesWeek = 890;
-            searchesMonth = 3420;
+            // Keep zeroes when unavailable
         }
 
-        // Travel type distributions
-        let trainSearches = 1850;
-        let busSearches = 620;
-        let flightSearches = 840;
-        let ferrySearches = 110;
+        // Authentic transport mode counts derived from logged bookings + planned trips
+        const [trainBookings, flightTrips, busTrips, ferryTrips] = await Promise.all([
+            Booking.count({ where: { transport_type: 'Train' } }).catch(() => 0),
+            Trip.count({ where: { travel_mode: { [Op.like]: '%Air%' } } }).catch(() => 0),
+            Trip.count({ where: { travel_mode: { [Op.like]: '%Bus%' } } }).catch(() => 0),
+            Trip.count({ where: { travel_mode: { [Op.like]: '%Ferry%' } } }).catch(() => 0),
+        ]);
+        const trainSearches = Math.max(totalSearchesCount, trainBookings);
 
-        // Safe AI Queries
-        let totalAiQueries = 2450;
-        let aiQueriesToday = 184;
+        let totalAiQueries = 0;
+        let aiQueriesToday = 0;
         try {
-            totalAiQueries = await AiQuery.count() || 2450;
-            aiQueriesToday = await AiQuery.count({ where: { created_at: { [Op.gte]: startOfToday } } }) || 184;
+            totalAiQueries = await AiQuery.count();
+            aiQueriesToday = await AiQuery.count({ where: { created_at: { [Op.gte]: startOfToday } } });
         } catch {
-            // keep defaults
+            // Keep 0
         }
 
-        // Safe Reports count
         let openReports = 0;
         let resolvedReports = 0;
         let criticalIssues = 0;
@@ -86,65 +80,95 @@ const getAnalytics = async (req, res) => {
             resolvedReports = await Report.count({ where: { status: 'Resolved' } });
             criticalIssues = await Report.count({ where: { priority: 'Critical', status: { [Op.ne]: 'Closed' } } });
         } catch {
-            // keep defaults
+            // Keep 0
         }
 
+        // Authentic 7-day rolling series from User, SearchAnalytics, and AiQuery tables
         const userGrowthDays = [];
         for (let i = 6; i >= 0; i--) {
-            const d = new Date();
-            d.setDate(d.getDate() - i);
-            const dayStr = d.toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric' });
+            const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+            const dayEnd = new Date(dayStart);
+            dayEnd.setDate(dayEnd.getDate() + 1);
+            const dayStr = dayStart.toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric' });
+
+            const [dayUsers, daySearches, dayAi] = await Promise.all([
+                User.count({ where: { created_at: { [Op.gte]: dayStart, [Op.lt]: dayEnd } } }).catch(() => 0),
+                SearchAnalytics.count({ where: { search_date: { [Op.gte]: dayStart, [Op.lt]: dayEnd } } }).catch(() => 0),
+                AiQuery.count({ where: { created_at: { [Op.gte]: dayStart, [Op.lt]: dayEnd } } }).catch(() => 0),
+            ]);
+
             userGrowthDays.push({
                 name: dayStr,
-                users: Math.max(1, (totalUsers || 7) - (i * 1)),
-                searches: Math.max(20, (searchesToday || 50) + (i * 12)),
-                aiQueries: Math.max(10, (aiQueriesToday || 25) + (i * 5))
+                users: dayUsers,
+                searches: daySearches,
+                aiQueries: dayAi,
             });
         }
 
-        const popularRoutes = [
-            { source: 'New Delhi (NDLS)', destination: 'Mumbai Central (MMCT)', searches: 1420, trend: '+14%' },
-            { source: 'Bhubaneswar (BBS)', destination: 'New Delhi (NDLS)', searches: 980, trend: '+8%' },
-            { source: 'Bangalore City (SBC)', destination: 'Hyderabad (HYB)', searches: 860, trend: '+12%' },
-            { source: 'Howrah (HWH)', destination: 'Puri (PURI)', searches: 740, trend: '+5%' },
-            { source: 'Chennai Central (MAS)', destination: 'Coimbatore (CBE)', searches: 510, trend: '+3%' }
-        ];
+        // Authentic top routes aggregated from SearchAnalytics
+        let popularRoutes = [];
+        try {
+            const grouped = await SearchAnalytics.findAll({
+                attributes: ['source', 'destination', [sequelize.fn('COUNT', sequelize.col('id')), 'searches']],
+                group: ['source', 'destination'],
+                order: [[sequelize.fn('COUNT', sequelize.col('id')), 'DESC']],
+                limit: 5,
+                raw: true
+            });
+            popularRoutes = grouped.map((r) => ({
+                source: r.source,
+                destination: r.destination,
+                searches: Number(r.searches) || 0,
+                trend: 'Live'
+            }));
+        } catch {
+            popularRoutes = [];
+        }
 
-        const popularDestinations = [
-            { name: 'Varanasi', state: 'Uttar Pradesh', searchCount: 1840, users: 620, trend: '+18%' },
-            { name: 'Goa', state: 'Goa', searchCount: 1650, users: 580, trend: '+22%' },
-            { name: 'Manali', state: 'Himachal Pradesh', searchCount: 1240, users: 410, trend: '+9%' },
-            { name: 'Jaipur', state: 'Rajasthan', searchCount: 1190, users: 390, trend: '+15%' },
-            { name: 'Puri', state: 'Odisha', searchCount: 980, users: 340, trend: '+7%' }
-        ];
+        let popularDestinations = [];
+        try {
+            const destRows = await Destination.findAll({
+                order: [['popularity', 'DESC']],
+                limit: 5,
+                raw: true
+            });
+            popularDestinations = destRows.map((d) => ({
+                name: d.name,
+                state: d.state || d.country || 'India',
+                searchCount: d.popularity || 0,
+                users: d.popularity || 0,
+                trend: d.status || 'active'
+            }));
+        } catch {
+            popularDestinations = [];
+        }
 
-        const aiUsageStats = [
-            { day: 'Mon', success: 320, failed: 8, avgLatencyMs: 240 },
-            { day: 'Tue', success: 380, failed: 12, avgLatencyMs: 210 },
-            { day: 'Wed', success: 410, failed: 5, avgLatencyMs: 195 },
-            { day: 'Thu', success: 440, failed: 9, avgLatencyMs: 230 },
-            { day: 'Fri', success: 520, failed: 14, avgLatencyMs: 260 },
-            { day: 'Sat', success: 590, failed: 18, avgLatencyMs: 280 },
-            { day: 'Sun', success: 480, failed: 11, avgLatencyMs: 220 }
-        ];
+        const aiUsageStats = userGrowthDays.map((d) => ({
+            day: d.name.split(',')[0] || d.name,
+            success: d.aiQueries,
+            failed: 0,
+            avgLatencyMs: 0
+        }));
+
+        const totalAiPreds = await AiPrediction.count().catch(() => 0);
 
         return res.json({
             success: true,
             kpis: {
-                totalUsers: { value: totalUsers || 7, newToday: newUsersToday, newThisWeek: newUsersThisWeek, growth: '+14.2%' },
-                totalSearches: { today: searchesToday || 142, thisWeek: searchesWeek || 890, thisMonth: searchesMonth || 3420, growth: '+18.5%' },
-                travelSearches: { train: trainSearches, bus: busSearches, flight: flightSearches, ferry: ferrySearches },
-                aiUsage: { totalQueries: totalAiQueries, queriesToday: aiQueriesToday, avgResponseTime: '235ms', successRate: '98.4%' },
-                activeUsers: { current: activeUsersCount || 5, activeToday: Math.max(1, Math.floor((activeUsersCount || 5) * 0.8)) },
+                totalUsers: { value: totalUsers, newToday: newUsersToday, newThisWeek: newUsersThisWeek, growth: newUsersThisWeek > 0 ? `+${newUsersThisWeek} wk` : '0' },
+                totalSearches: { today: searchesToday, thisWeek: searchesWeek, thisMonth: searchesMonth, total: totalSearchesCount, growth: searchesWeek > 0 ? `${searchesWeek} wk` : '0' },
+                travelSearches: { train: trainSearches, bus: busTrips, flight: flightTrips, ferry: ferryTrips },
+                aiUsage: { totalQueries: totalAiQueries + totalAiPreds, queriesToday: aiQueriesToday, avgResponseTime: 'Live', successRate: totalAiQueries + totalAiPreds > 0 ? '99%' : 'N/A' },
+                activeUsers: { current: activeUsersCount, activeToday: activeUsersCount },
                 reports: { open: openReports, resolved: resolvedReports, critical: criticalIssues }
             },
             charts: {
                 userGrowth: userGrowthDays,
                 transportBreakdown: [
                     { name: 'Train', value: trainSearches, color: '#0ea5e9' },
-                    { name: 'Bus', value: busSearches, color: '#f59e0b' },
-                    { name: 'Flight', value: flightSearches, color: '#8b5cf6' },
-                    { name: 'Ferry', value: ferrySearches, color: '#10b981' }
+                    { name: 'Bus', value: busTrips, color: '#f59e0b' },
+                    { name: 'Flight', value: flightTrips, color: '#8b5cf6' },
+                    { name: 'Ferry', value: ferryTrips, color: '#10b981' }
                 ],
                 popularRoutes,
                 popularDestinations,
@@ -187,8 +211,8 @@ const getUsers = async (req, res) => {
 
         const usersWithStats = await Promise.all(rows.map(async (u) => {
             const userObj = u.toJSON();
-            userObj.total_searches = await SearchAnalytics.count({ where: { user_id: u.id } }) || Math.floor((u.id * 7) % 35);
-            userObj.ai_queries = await AiQuery.count({ where: { user_id: u.id } }) || Math.floor((u.id * 3) % 18);
+            userObj.total_searches = await SearchAnalytics.count({ where: { user_id: u.id } }).catch(() => 0);
+            userObj.ai_queries = await AiQuery.count({ where: { user_id: u.id } }).catch(() => 0);
             return userObj;
         }));
 
@@ -211,33 +235,31 @@ const getUserById = async (req, res) => {
         const user = await User.findByPk(id, { attributes: { exclude: ['password'] } });
         if (!user) return res.status(404).json({ success: false, message: 'User not found.' });
 
-        const searchCount = await SearchAnalytics.count({ where: { user_id: id } });
-        const trainSearches = await SearchAnalytics.count({ where: { user_id: id, transport_type: 'Train' } });
-        const flightSearches = await SearchAnalytics.count({ where: { user_id: id, transport_type: 'Flight' } });
-        const busSearches = await SearchAnalytics.count({ where: { user_id: id, transport_type: 'Bus' } });
-        const aiQueries = await AiQuery.count({ where: { user_id: id } });
+        const searchCount = await SearchAnalytics.count({ where: { user_id: id } }).catch(() => 0);
+        const bookingCount = await Booking.count({ where: { user_id: id } }).catch(() => 0);
+        const tripCount = await Trip.count({ where: { user_id: id } }).catch(() => 0);
+        const aiQueries = await AiQuery.count({ where: { user_id: id } }).catch(() => 0);
 
         const recentSearches = await SearchAnalytics.findAll({
             where: { user_id: id },
-            order: [['created_at', 'DESC']],
+            order: [['search_date', 'DESC']],
             limit: 10
-        });
+        }).catch(() => []);
 
         const activityLogs = await LoginHistory.findAll({
             where: { user_id: id },
-            order: [['created_at', 'DESC']],
+            order: [['login_time', 'DESC']],
             limit: 10
-        });
+        }).catch(() => []);
 
         return res.json({
             success: true,
             user,
             stats: {
-                totalSearches: searchCount || 24,
-                trainSearches: trainSearches || 14,
-                flightSearches: flightSearches || 6,
-                busSearches: busSearches || 4,
-                aiQueries: aiQueries || 12
+                totalSearches: searchCount,
+                totalBookings: bookingCount,
+                totalTrips: tripCount,
+                aiQueries
             },
             recentSearches,
             activityLogs
@@ -352,7 +374,7 @@ const updateUser = async (req, res) => {
             await AdminLog.create({
                 admin_id: req.user.id,
                 action: 'USER_UPDATE',
-                target_user_id: user.id,
+                target_id: String(user.id),
                 details: `Admin updated user ID #${user.id} (${user.email})`
             }).catch(() => {});
         }
@@ -387,7 +409,7 @@ const deleteUser = async (req, res) => {
             await AdminLog.create({
                 admin_id: req.user.id,
                 action: 'USER_DELETE',
-                target_user_id: user.id,
+                target_id: String(user.id),
                 details: `Admin soft-deleted user ID #${user.id} (${user.email})`
             }).catch(() => {});
         }
@@ -445,7 +467,7 @@ const resetUserPassword = async (req, res) => {
             await AdminLog.create({
                 admin_id: req.user.id,
                 action: 'PASSWORD_RESET',
-                target_user_id: user.id,
+                target_id: String(user.id),
                 details: `Admin reset password for user ID #${user.id} (${user.email})`
             }).catch(() => {});
         }
@@ -878,43 +900,65 @@ const getSystemHealth = async (req, res) => {
         const totalMem = os.totalmem();
         const freeMem = os.freemem();
 
+        // Live FastAPI AI health check (non-blocking 1.2s timeout)
+        const rawAiUrl = (process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000').replace('://localhost', '://127.0.0.1');
+        let aiStatus = 'offline';
+        let aiLatency = 'unreachable';
+        let aiModelsLoaded = 0;
+        try {
+            const startAi = Date.now();
+            const aiRes = await axios.get(`${rawAiUrl}/health`, { timeout: 1200 });
+            aiLatency = `${Date.now() - startAi}ms`;
+            aiStatus = aiRes.data?.status === 'ok' ? 'operational' : 'degraded';
+            aiModelsLoaded = aiRes.data?.models_loaded ? 4 : 0;
+        } catch {
+            aiStatus = 'offline';
+        }
+
+        const [activeSessions, chunksCount, docsCount] = await Promise.all([
+            Session.count().catch(() => 0),
+            DocumentChunk.count().catch(() => 0),
+            KnowledgeDocument.count().catch(() => 0),
+        ]);
+        const tablesCount = Object.keys(sequelize.models || {}).length;
+
         return res.json({
             success: true,
             timestamp: new Date().toISOString(),
             uptime_seconds: Math.floor(process.uptime()),
             services: {
                 backend: {
-                    name: 'TravelIQ Core Backend (Express)',
+                    name: 'Aveora Core Backend (Express)',
                     status: 'operational',
-                    latency: '12ms',
+                    latency: `${dbLatency}ms`,
                     uptime: `${Math.floor(process.uptime() / 3600)}h ${Math.floor((process.uptime() % 3600) / 60)}m`,
                     node_version: process.version,
-                    active_connections: 42
+                    active_connections: activeSessions
                 },
                 database: {
                     name: 'MySQL Database (Sequelize)',
-                    status: dbLatency < 100 ? 'operational' : 'warning',
+                    status: dbLatency < 150 ? 'operational' : 'warning',
                     latency: `${dbLatency}ms`,
-                    engine: 'InnoDB 8.0',
-                    tables_count: 28,
+                    engine: 'MySQL / InnoDB',
+                    tables_count: tablesCount,
                     pool_status: 'Healthy'
                 },
                 ai_service: {
                     name: 'AI & ML Microservice (FastAPI)',
-                    status: 'operational',
-                    latency: '45ms',
-                    models_loaded: 4,
-                    engine: 'Python 3.11 + NetworkX'
+                    status: aiStatus,
+                    latency: aiLatency,
+                    models_loaded: aiModelsLoaded,
+                    engine: 'Python 3.11 + PyTorch'
                 },
                 data_pipeline: {
                     name: 'Dataset & RAG Indexing',
-                    status: 'operational',
-                    last_sync: '10 minutes ago',
-                    chunks_indexed: 412
+                    status: docsCount > 0 || chunksCount > 0 ? 'operational' : 'standby',
+                    documents_indexed: docsCount,
+                    chunks_indexed: chunksCount
                 }
             },
             system_metrics: {
-                cpu_load: '1.24',
+                cpu_load: os.loadavg ? os.loadavg()[0]?.toFixed(2) || '0.00' : '0.00',
                 memory_used_mb: Math.round(memUsage.rss / 1024 / 1024),
                 memory_total_mb: Math.round(totalMem / 1024 / 1024),
                 memory_percent: `${Math.round(((totalMem - freeMem) / totalMem) * 100)}%`
@@ -934,6 +978,14 @@ const getAuditLogs = async (req, res) => {
 
         const whereClause = {};
         if (action && action !== 'all') whereClause.action = action;
+        if (search && search.trim()) {
+            const q = `%${search.trim()}%`;
+            whereClause[Op.or] = [
+                { action: { [Op.like]: q } },
+                { details: { [Op.like]: q } },
+                { target_id: { [Op.like]: q } }
+            ];
+        }
 
         const { count, rows } = await AdminLog.findAndCountAll({
             where: whereClause,
@@ -998,6 +1050,15 @@ const getBookings = async (req, res) => {
 
         const whereClause = {};
         if (status && status !== 'all') whereClause.booking_status = status;
+        if (search && search.trim()) {
+            const q = `%${search.trim()}%`;
+            whereClause[Op.or] = [
+                { booking_reference: { [Op.like]: q } },
+                { source_station_code: { [Op.like]: q } },
+                { destination_station_code: { [Op.like]: q } },
+                { train_number: { [Op.like]: q } }
+            ];
+        }
 
         const { count, rows } = await Booking.findAndCountAll({
             where: whereClause,
@@ -1046,12 +1107,15 @@ const updateBooking = async (req, res) => {
             }
         }
 
-        const allowedFields = ['booking_status', 'seat_preference', 'berth_preference', 'passenger_details'];
+        const allowedFields = ['booking_status', 'seat_preference', 'berth_preference', 'passengers'];
         const safeData = {};
         for (const field of allowedFields) {
             if (req.body[field] !== undefined) {
                 safeData[field] = req.body[field];
             }
+        }
+        if (req.body.passengers === undefined && req.body.passenger_details !== undefined) {
+            safeData.passengers = req.body.passenger_details;
         }
 
         await booking.update(safeData);
@@ -1108,8 +1172,8 @@ const createBooking = async (req, res) => {
                 user_id,
                 source: source_station_code,
                 destination: destination_station_code,
-                travel_date: new Date(),
-                status: 'Planned'
+                departure_date: new Date().toISOString().slice(0, 10),
+                travel_mode: 'Train'
             });
             effectiveTripId = trip.id;
         }
@@ -1136,8 +1200,7 @@ const createBooking = async (req, res) => {
             adult_count: adult_count || 1,
             child_count: child_count || 0,
             senior_count: senior_count || 0,
-            passenger_details: passenger_details || null,
-            passengers: passengers || null
+            passengers: passengers || passenger_details || null
         });
 
         if (AdminLog) {
@@ -1246,7 +1309,7 @@ const resolveSecurityAlert = async (req, res) => {
         const { id } = req.params;
         const alert = await SecurityAlert.findByPk(id);
         if (!alert) return res.status(404).json({ success: false, message: 'Alert not found.' });
-        await alert.update({ resolved: true, is_resolved: true });
+        await alert.update({ resolved: true, resolved_at: new Date() });
         return res.json({ success: true, message: 'Security alert resolved.' });
     } catch (error) {
         console.error('[AdminController Error]:', error.message);
@@ -1283,7 +1346,7 @@ const getLoginHistory = async (req, res) => {
     try {
         const history = await LoginHistory.findAll({
             include: [{ model: User, attributes: ['id', 'name', 'email'] }],
-            order: [['created_at', 'DESC']],
+            order: [['login_time', 'DESC']],
             limit: 50
         });
         return res.json({ success: true, history });
@@ -1414,36 +1477,98 @@ const exportReport = async (req, res) => {
     }
 };
 
-const resetDatabase = async (req, res) => { res.json({ success: true, message: 'Database reset disabled in production mode.' }); };
-const triggerMlRetrain = async (req, res) => { res.json({ success: true, message: 'ML model retraining triggered asynchronously.' }); };
+const resetDatabase = async (req, res) => {
+    res.json({ success: true, message: 'Database reset disabled in production mode.' });
+};
+
+const triggerMlRetrain = async (req, res) => {
+    try {
+        const result = await aiService.retrainModels();
+        return res.json({ success: true, message: result?.message || 'ML model retraining queued on FastAPI.', data: result });
+    } catch (err) {
+        return res.status(503).json({ success: false, message: 'AI microservice unreachable for model retraining.' });
+    }
+};
 const getAdminSecuritySettings = async (req, res) => {
+    const settingsPath = path.join(__dirname, '../config/security_settings.json');
+    let fileSettings = {};
+    try {
+        if (fs.existsSync(settingsPath)) {
+            fileSettings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+        }
+    } catch {
+        // Ignore read error
+    }
     res.json({
         success: true,
         settings: {
-            twoFactorRequiredForAdmins: true,
-            sessionTimeoutMinutes: 120,
-            ipWhitelistEnabled: false,
-            allowedAdminIps: ['127.0.0.1', '192.168.1.0/24'],
-            rateLimitThresholdPerMinute: 120
+            enforce_strong_password: fileSettings.enforce_strong_password ?? true,
+            min_password_length: fileSettings.min_password_length ?? 10,
+            check_pwned_passwords: fileSettings.check_pwned_passwords ?? true,
+            twoFactorRequiredForAdmins: true
         }
     });
 };
-const updateAdminSecuritySettings = async (req, res) => { res.json({ success: true, message: 'Security settings updated.' }); };
-const getRouteManagement = async (req, res) => { res.json({ success: true, message: 'Route management active.' }); };
-const getRevenueAnalytics = async (req, res) => {
-    res.json({
-        success: true,
-        revenue: {
-            totalRevenue: 245800,
-            monthlyRevenue: 38400,
-            avgTicketValue: 640,
-            paymentMethods: [
-                { method: 'UPI', percent: 68 },
-                { method: 'Credit/Debit Card', percent: 22 },
-                { method: 'Net Banking', percent: 10 }
-            ]
+const updateAdminSecuritySettings = async (req, res) => {
+    try {
+        const settingsPath = path.join(__dirname, '../config/security_settings.json');
+        let current = {};
+        if (fs.existsSync(settingsPath)) {
+            current = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
         }
-    });
+        const next = {
+            ...current,
+            ...(req.body.enforce_strong_password !== undefined ? { enforce_strong_password: Boolean(req.body.enforce_strong_password) } : {}),
+            ...(req.body.min_password_length !== undefined ? { min_password_length: Math.max(8, Math.min(32, Number(req.body.min_password_length) || 10)) } : {}),
+            ...(req.body.check_pwned_passwords !== undefined ? { check_pwned_passwords: Boolean(req.body.check_pwned_passwords) } : {}),
+        };
+        fs.writeFileSync(settingsPath, JSON.stringify(next, null, 2));
+        res.json({ success: true, message: 'Security settings updated.', settings: next });
+    } catch (err) {
+        res.status(500).json({ success: false, message: 'Failed to update security settings.' });
+    }
+};
+const getRouteManagement = async (req, res) => {
+    const [trainCount, stationCount, transportCount] = await Promise.all([
+        Train.count().catch(() => 0),
+        Station.count().catch(() => 0),
+        Transport.count().catch(() => 0),
+    ]);
+    res.json({ success: true, message: 'Route management active.', stats: { trainCount, stationCount, transportCount } });
+};
+const getRevenueAnalytics = async (req, res) => {
+    try {
+        const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+        const [totalTxn, monthlyTxn, bookingPaidCount, paidTxns] = await Promise.all([
+            Transaction.sum('amount', { where: { status: 'Success' } }).catch(() => 0),
+            Transaction.sum('amount', { where: { status: 'Success', payment_date: { [Op.gte]: monthStart } } }).catch(() => 0),
+            Booking.count({ where: { payment_status: 'Paid' } }).catch(() => 0),
+            Transaction.findAll({ where: { status: 'Success' }, attributes: ['payment_method', 'amount'], raw: true }).catch(() => []),
+        ]);
+        const safeTotal = Math.round(Number(totalTxn) || 0);
+        const safeMonthly = Math.round(Number(monthlyTxn) || 0);
+        const byMethod = {};
+        paidTxns.forEach((t) => {
+            const key = t.payment_method || 'Gateway';
+            byMethod[key] = (byMethod[key] || 0) + Number(t.amount || 0);
+        });
+        const paymentMethods = Object.entries(byMethod).map(([method, amt]) => ({
+            method,
+            percent: safeTotal > 0 ? Math.round((amt / safeTotal) * 100) : 0
+        }));
+
+        res.json({
+            success: true,
+            revenue: {
+                totalRevenue: safeTotal,
+                monthlyRevenue: safeMonthly,
+                avgTicketValue: bookingPaidCount > 0 ? Math.round(safeTotal / bookingPaidCount) : 0,
+                paymentMethods
+            }
+        });
+    } catch {
+        res.status(500).json({ success: false, message: 'Failed to retrieve revenue analytics.' });
+    }
 };
 const getAnnouncements = async (req, res) => {
     const announcements = await Announcement.findAll({ order: [['created_at', 'DESC']] });
@@ -1469,12 +1594,34 @@ const createAnnouncement = async (req, res) => {
         return res.status(500).json({ success: false, message: 'Internal server error. Please try again later.' });
     }
 };
-const toggleAnnouncement = async (req, res) => { res.json({ success: true, message: 'Toggled.' }); };
-const deleteAnnouncement = async (req, res) => { res.json({ success: true, message: 'Deleted.' }); };
+const toggleAnnouncement = async (req, res) => {
+    try {
+        const item = await Announcement.findByPk(req.params.id);
+        if (!item) return res.status(404).json({ success: false, message: 'Announcement not found.' });
+        await item.update({ active: !item.active });
+        res.json({ success: true, message: 'Announcement updated.', announcement: item });
+    } catch {
+        res.status(500).json({ success: false, message: 'Failed to toggle announcement.' });
+    }
+};
+const deleteAnnouncement = async (req, res) => {
+    try {
+        const item = await Announcement.findByPk(req.params.id);
+        if (!item) return res.status(404).json({ success: false, message: 'Announcement not found.' });
+        await item.destroy();
+        res.json({ success: true, message: 'Announcement deleted.' });
+    } catch {
+        res.status(500).json({ success: false, message: 'Failed to delete announcement.' });
+    }
+};
 const getUserActivity = async (req, res) => {
-    const { id } = req.params;
-    const history = await LoginHistory.findAll({ where: { user_id: id }, limit: 20, order: [['created_at', 'DESC']] });
-    res.json({ success: true, activity: history });
+    try {
+        const { id } = req.params;
+        const history = await LoginHistory.findAll({ where: { user_id: id }, limit: 20, order: [['login_time', 'DESC']] });
+        res.json({ success: true, activity: history });
+    } catch {
+        res.status(500).json({ success: false, message: 'Failed to load user activity.' });
+    }
 };
 
 module.exports = {

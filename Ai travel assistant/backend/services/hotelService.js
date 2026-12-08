@@ -1230,10 +1230,69 @@ function getReservationsByUser(userId) {
 }
 
 /**
- * Get reservation by ID
+ * Get reservation by ID (RAM cache first, MySQL DB fallback after restart)
  */
 function getReservationById(id) {
   return reservationsCache.find(r => r.id === id || r.bookingReference === id) || null;
+}
+
+async function getReservationByIdAsync(id) {
+  const cached = getReservationById(id);
+  if (cached) return cached;
+
+  const HotelReservation = getHotelReservationModel();
+  if (!HotelReservation || !HotelReservation.findOne) return null;
+
+  try {
+    const { Op } = require('sequelize');
+    const row = await HotelReservation.findOne({
+      where: {
+        [Op.or]: [
+          { reservation_code: String(id) },
+          ...(Number.isInteger(Number(id)) ? [{ id: Number(id) }] : [])
+        ]
+      }
+    });
+    if (!row) return null;
+    return {
+      id: row.reservation_code || String(row.id),
+      bookingReference: row.reservation_code || String(row.id),
+      userId: String(row.user_id),
+      createdAt: row.created_at,
+      status: row.status,
+      hotelName: row.hotel_name,
+      city: row.city,
+      category: row.category,
+      isHostel: !!row.is_hostel,
+      roomType: row.room_type,
+      unitsCount: row.units_count,
+      guestsCount: row.guests_count,
+      guestName: row.guest_name,
+      guestEmail: row.guest_email,
+      guestPhone: row.guest_phone,
+      govIdType: row.gov_id_type,
+      govIdNumber: row.gov_id_number,
+      govIdVerified: !!row.gov_id_verified,
+      govIdStatus: row.gov_id_status,
+      checkInDate: row.check_in_date,
+      checkOutDate: row.check_out_date,
+      nights: row.nights,
+      mealPlan: row.meal_plan,
+      paymentMethod: row.payment_method,
+      paymentStatus: row.payment_status,
+      pricing: {
+        ratePerNight: row.rate_per_night,
+        baseTotal: row.base_total,
+        mealsTotal: row.meals_total,
+        discount: row.discount,
+        promoCode: row.promo_code,
+        taxes: row.taxes,
+        grandTotal: row.grand_total
+      }
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -1260,6 +1319,7 @@ module.exports = {
   getReservationsPaged,
   getReservationsByUser,
   getReservationById,
+  getReservationByIdAsync,
   getAllReservations,
   clearReservationsCache,
   getHotelReservationModel,

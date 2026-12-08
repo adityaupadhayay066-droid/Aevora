@@ -209,6 +209,42 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const forgotPassword = async (email) => {
+    setError(null);
+    try {
+      const res = await authApi.forgotPassword(email);
+      return { success: true, message: res?.data?.message };
+    } catch (err) {
+      const message = extractAuthError(err, 'Unable to initiate password reset.');
+      setError(message);
+      return { success: false, error: message };
+    }
+  };
+
+  const resetPassword = async ({ token, email, password }) => {
+    setError(null);
+    try {
+      const res = await authApi.resetPassword({ token, email, password });
+      return { success: true, message: res?.data?.message };
+    } catch (err) {
+      const message = extractAuthError(err, 'Password reset failed.');
+      setError(message);
+      return { success: false, error: message };
+    }
+  };
+
+  const resendOtp = async ({ userId, challengeToken, purpose }) => {
+    setError(null);
+    try {
+      const res = await authApi.resendOtp({ userId, challengeToken, purpose });
+      return { success: true, message: res?.data?.message };
+    } catch (err) {
+      const message = extractAuthError(err, 'Failed to resend verification code.');
+      setError(message);
+      return { success: false, error: message };
+    }
+  };
+
   const isAdmin = Boolean(
     user && (user.role === 'admin' || Boolean(user.admin_role))
   );
@@ -231,6 +267,9 @@ export function AuthProvider({ children }) {
     register,
     getPasskeyChallenge,
     completePasskeyLogin,
+    forgotPassword,
+    resetPassword,
+    resendOtp,
     logout,
   };
 

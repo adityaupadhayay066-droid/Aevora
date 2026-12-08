@@ -120,8 +120,8 @@ export default function StayBookingPanel({
     try {
       const res = await dashboardApi.getHotelReservations({ page: 1, limit: 20 });
       setReservations(Array.isArray(res?.reservations) ? res.reservations : []);
-    } catch {
-      // Ignore silent failure
+    } catch (err) {
+      setErrorMsg(err?.response?.data?.message || 'Unable to load your saved hotel reservations.');
     } finally {
       setIsLoadingRes(false);
     }
@@ -199,8 +199,8 @@ export default function StayBookingPanel({
     try {
       await dashboardApi.cancelHotelReservation(resId, 'User requested cancellation');
       loadReservations();
-    } catch {
-      // ignore
+    } catch (err) {
+      setErrorMsg(err?.response?.data?.message || 'Failed to cancel stay reservation.');
     }
   };
 

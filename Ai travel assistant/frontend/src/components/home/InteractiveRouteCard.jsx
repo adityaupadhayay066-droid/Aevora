@@ -305,14 +305,23 @@ export default function InteractiveRouteCard({ activeId = 'delhi-shimla', onSele
 
         {/* Carrier Connection Legs */}
         <div className="mt-3 pt-3 border-t border-white/5 flex flex-wrap items-center gap-3 text-xs text-[#8F9E93]">
-          <span className="font-medium text-[#91B39A]">Verified Carriers:</span>
-          {corridor.segments.map((seg, i) => (
-            <div key={i} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#111A14] border border-white/5 text-[11px]">
-              <span className="text-[#C4A77D] font-mono">{seg.from} ➔ {seg.to}</span>
-              <span className="text-white/40">•</span>
-              <span className="text-[#D4DDD6]">{seg.carrier} ({seg.duration})</span>
-            </div>
-          ))}
+          <span className="font-medium text-[#91B39A]">
+            Verified Carriers{activeModeLayer !== 'All' ? ` (${activeModeLayer})` : ''}:
+          </span>
+          {corridor.segments
+            .filter((seg) => activeModeLayer === 'All' || seg.mode?.toLowerCase() === activeModeLayer.toLowerCase())
+            .map((seg, i) => (
+              <div key={i} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#111A14] border border-white/5 text-[11px]">
+                <span className="text-[#C4A77D] font-mono">{seg.from} ➔ {seg.to}</span>
+                <span className="text-white/40">•</span>
+                <span className="text-[#D4DDD6]">{seg.carrier} ({seg.duration})</span>
+              </div>
+            ))}
+          {corridor.segments.filter((seg) => activeModeLayer === 'All' || seg.mode?.toLowerCase() === activeModeLayer.toLowerCase()).length === 0 && (
+            <span className="text-[11px] text-[#8F9E93] italic">
+              No {activeModeLayer} leg on this corridor — switch filter to All.
+            </span>
+          )}
         </div>
       </div>
     </div>
