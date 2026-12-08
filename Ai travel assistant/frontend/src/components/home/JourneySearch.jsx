@@ -169,17 +169,18 @@ export default function JourneySearch({ initialSource = '', initialDestination =
                   type="date"
                   min={todayISO}
                   value={departureDate}
+                  onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch {} }}
                   onChange={(e) => {
                     const next = e.target.value;
                     setDepartureDate(next);
-                    if (returnDate && next && returnDate < next) {
+                    if (/^\d{4}-\d{2}-\d{2}$/.test(next) && returnDate && returnDate < next) {
                       setReturnDate(next);
                     }
                     setFieldErrors((p) => ({ ...p, departureDate: undefined }));
                     setErrorMsg('');
                   }}
                   aria-invalid={Boolean(fieldErrors.departureDate)}
-                  className={`w-full h-12 pl-10 pr-2.5 rounded-md bg-[#10141E] border ${
+                  className={`aveora-date-input w-full h-12 pl-10 pr-2.5 rounded-md bg-[#10141E] border ${
                     fieldErrors.departureDate
                       ? 'border-red-500/80'
                       : 'border-[#292E3A] focus:border-[#CDB58F]'
@@ -201,13 +202,14 @@ export default function JourneySearch({ initialSource = '', initialDestination =
                   type="date"
                   min={departureDate || todayISO}
                   value={returnDate}
+                  onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch {} }}
                   onChange={(e) => {
                     setReturnDate(e.target.value);
                     setFieldErrors((p) => ({ ...p, returnDate: undefined }));
                     setErrorMsg('');
                   }}
                   aria-invalid={Boolean(fieldErrors.returnDate)}
-                  className={`w-full h-12 pl-10 ${returnDate ? 'pr-8' : 'pr-2.5'} rounded-md bg-[#10141E] border ${
+                  className={`aveora-date-input w-full h-12 pl-10 ${returnDate ? 'pr-8' : 'pr-2.5'} rounded-md bg-[#10141E] border ${
                     fieldErrors.returnDate
                       ? 'border-red-500/80'
                       : 'border-[#292E3A] focus:border-[#CDB58F]'

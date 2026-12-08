@@ -23,23 +23,23 @@ import StayBookingPanel from '../booking/StayBookingPanel';
 import DestinationAIRouteAdvisor from './DestinationAIRouteAdvisor';
 import { useMultiModalSearch } from '../../hooks/useMultiModalSearch';
 import { useBookingLifecycle } from '../../hooks/useBookingLifecycle';
-import { getDestinationBookingMeta } from '../../data/destinationBookingMeta';
+import {
+  addLocalDaysISO,
+  getDestinationBookingMeta,
+  getTodayLocalISO,
+} from '../../data/destinationBookingMeta';
 
-function getTodayISO() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function addDaysISO(baseISO, days) {
-  const d = baseISO ? new Date(baseISO) : new Date();
-  if (Number.isNaN(d.getTime())) return getTodayISO();
-  d.setDate(d.getDate() + days);
-  return d.toISOString().split('T')[0];
+function openDatePicker(e) {
+  try {
+    e.currentTarget.showPicker?.();
+  } catch {
+    // Fallback cleanly when browser restricts programmatic showPicker
+  }
 }
 
 export default function DestinationBookingStudio({ destination }) {
   const meta = useMemo(() => getDestinationBookingMeta(destination), [destination]);
-  const todayISO = useMemo(() => getTodayISO(), []);
+  const todayISO = useMemo(() => getTodayLocalISO(), []);
   const staysSectionRef = useRef(null);
 
   const {
@@ -69,7 +69,7 @@ export default function DestinationBookingStudio({ destination }) {
   } = useMultiModalSearch({
     from: meta.defaultOrigin,
     to: meta.stationQuery,
-    date: addDaysISO(todayISO, 1),
+    date: addLocalDaysISO(todayISO, 1),
     passengers: 1,
   });
 
@@ -85,7 +85,7 @@ export default function DestinationBookingStudio({ destination }) {
     advanceLifecycleStatus,
   } = useBookingLifecycle();
 
-  const [returnDate, setReturnDate] = useState(() => addDaysISO(todayISO, 4));
+  const [returnDate, setReturnDate] = useState(() => addLocalDaysISO(todayISO, 4));
   const [travelClass, setTravelClass] = useState('3A');
   const [seatPreference, setSeatPreference] = useState('No Preference');
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
@@ -265,7 +265,7 @@ export default function DestinationBookingStudio({ destination }) {
           <form
             onSubmit={handleSearchRoutes}
             noValidate
-            className="grid grid-cols-1 md:grid-cols-12 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_165px_165px_120px_auto] gap-3 items-end"
+            className="grid grid-cols-1 md:grid-cols-12 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_175px_175px_115px_auto] gap-3 items-end"
           >
             <div className="md:col-span-6 xl:col-span-1 min-w-0">
               <StationAutocompleteInput
@@ -308,14 +308,15 @@ export default function DestinationBookingStudio({ destination }) {
                   type="date"
                   min={todayISO}
                   value={departureDate}
+                  onClick={openDatePicker}
                   onChange={(e) => {
                     const next = e.target.value;
                     setDepartureDate(next);
-                    if (returnDate && next && returnDate < next) {
-                      setReturnDate(addDaysISO(next, 2));
+                    if (/^\d{4}-\d{2}-\d{2}$/.test(next) && returnDate && returnDate < next) {
+                      setReturnDate(addLocalDaysISO(next, 2));
                     }
                   }}
-                  className="w-full h-11 pl-9 pr-2.5 rounded-md bg-[#060A10] border border-white/[0.14] focus:border-[#C8AD80] focus:outline-none text-xs font-mono text-white"
+                  className="aveora-date-input w-full h-11 pl-9 pr-2.5 rounded-md bg-[#060A10] border border-white/[0.14] focus:border-[#C8AD80] focus:outline-none text-xs font-mono text-white"
                 />
               </div>
             </div>
@@ -331,8 +332,9 @@ export default function DestinationBookingStudio({ destination }) {
                   type="date"
                   min={departureDate || todayISO}
                   value={returnDate}
+                  onClick={openDatePicker}
                   onChange={(e) => setReturnDate(e.target.value)}
-                  className="w-full h-11 pl-9 pr-2.5 rounded-md bg-[#060A10] border border-white/[0.14] focus:border-[#C8AD80] focus:outline-none text-xs font-mono text-white"
+                  className="aveora-date-input w-full h-11 pl-9 pr-2.5 rounded-md bg-[#060A10] border border-white/[0.14] focus:border-[#C8AD80] focus:outline-none text-xs font-mono text-white"
                 />
               </div>
             </div>
@@ -473,7 +475,7 @@ export default function DestinationBookingStudio({ destination }) {
             destinationName={destination.name}
             stayHubCity={meta.stayHub}
             defaultCheckIn={departureDate}
-            defaultCheckOut={returnDate || addDaysISO(departureDate, 2)}
+            defaultCheckOut={returnDate || addLocalDaysISO(departureDate, 2)}
             defaultGuests={passengers}
             bookedJourney={bookedJourney}
             variant="emerald"

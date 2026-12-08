@@ -316,15 +316,16 @@ export default function JourneyPlannerPage() {
                     type="date"
                     min={todayISO}
                     value={departureDate}
+                    onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch {} }}
                     onChange={(e) => {
                       const next = e.target.value;
                       setDepartureDate(next);
-                      if (returnDate && next && returnDate < next) {
+                      if (/^\d{4}-\d{2}-\d{2}$/.test(next) && returnDate && returnDate < next) {
                         setReturnDate(next);
                       }
                       setSearchError('');
                     }}
-                    className="w-full h-11 pl-9 pr-2.5 rounded-md bg-[#060A10] border border-white/[0.14] focus:border-[#C7AD85] focus:outline-none text-xs font-mono text-[#F5F3EF] [color-scheme:dark]"
+                    className="aveora-date-input w-full h-11 pl-9 pr-2.5 rounded-md bg-[#060A10] border border-white/[0.14] focus:border-[#C7AD85] focus:outline-none text-xs font-mono text-[#F5F3EF]"
                   />
                 </div>
               </div>
@@ -340,11 +341,12 @@ export default function JourneyPlannerPage() {
                     type="date"
                     min={departureDate || todayISO}
                     value={returnDate}
+                    onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch {} }}
                     onChange={(e) => {
                       setReturnDate(e.target.value);
                       setSearchError('');
                     }}
-                    className={`w-full h-11 pl-9 ${returnDate ? 'pr-8' : 'pr-2.5'} rounded-md bg-[#060A10] border border-white/[0.14] focus:border-[#C7AD85] focus:outline-none text-xs font-mono text-[#F5F3EF] [color-scheme:dark]`}
+                    className={`aveora-date-input w-full h-11 pl-9 ${returnDate ? 'pr-8' : 'pr-2.5'} rounded-md bg-[#060A10] border border-white/[0.14] focus:border-[#C7AD85] focus:outline-none text-xs font-mono text-[#F5F3EF]`}
                   />
                   {returnDate && (
                     <button

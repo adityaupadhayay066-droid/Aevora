@@ -553,3 +553,19 @@ dialog.aveora-dialog::backdrop {
   inset: auto 0 -1px;
   border-block-end: 2px solid #C8AD80;
 }
+
+/* Dark-mode native date picker icon & popup contrast */
+input[type="date"].aveora-date-input {
+  color-scheme: dark;
+  cursor: pointer;
+}
+
+input[type="date"].aveora-date-input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.9;
+  filter: invert(84%) sepia(24%) saturate(380%) hue-rotate(3deg);
+}
+
+input[type="date"].aveora-date-input::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}

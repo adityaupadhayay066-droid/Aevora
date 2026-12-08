@@ -14,21 +14,14 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { dashboardApi } from '../../services/api/dashboardApi';
+import { addLocalDaysISO, getTodayLocalISO } from '../../data/destinationBookingMeta';
 
-function addDaysISO(baseISO, days) {
-  const base = baseISO ? new Date(baseISO) : new Date();
-  if (Number.isNaN(base.getTime())) {
-    const fallback = new Date();
-    fallback.setDate(fallback.getDate() + days);
-    return fallback.toISOString().split('T')[0];
+function openDatePicker(e) {
+  try {
+    e.currentTarget.showPicker?.();
+  } catch {
+    // Ignore restricted environments
   }
-  base.setDate(base.getDate() + days);
-  return base.toISOString().split('T')[0];
-}
-
-function getTodayISO() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export default function StayReservationModal({
@@ -45,11 +38,16 @@ export default function StayReservationModal({
   const dialogRef = useRef(null);
   const titleId = useId();
   const baseId = useId();
-  const todayISO = useMemo(() => getTodayISO(), []);
+  const todayISO = useMemo(() => getTodayLocalISO(), []);
 
-  const initialIn = defaultCheckIn && defaultCheckIn >= todayISO ? defaultCheckIn : addDaysISO(todayISO, 1);
+  const initialIn =
+    defaultCheckIn && defaultCheckIn >= todayISO
+      ? defaultCheckIn
+      : addLocalDaysISO(todayISO, 1);
   const initialOut =
-    defaultCheckOut && defaultCheckOut > initialIn ? defaultCheckOut : addDaysISO(initialIn, 2);
+    defaultCheckOut && defaultCheckOut > initialIn
+      ? defaultCheckOut
+      : addLocalDaysISO(initialIn, 2);
 
   const [selectedRoomId, setSelectedRoomId] = useState('');
   const [checkInDate, setCheckInDate] = useState(initialIn);
@@ -90,9 +88,9 @@ export default function StayReservationModal({
   useEffect(() => {
     if (!isOpen || !stay) return;
     const nextIn =
-      defaultCheckIn && defaultCheckIn >= todayISO ? defaultCheckIn : addDaysISO(todayISO, 1);
+      defaultCheckIn && defaultCheckIn >= todayISO ? defaultCheckIn : addLocalDaysISO(todayISO, 1);
     const nextOut =
-      defaultCheckOut && defaultCheckOut > nextIn ? defaultCheckOut : addDaysISO(nextIn, 2);
+      defaultCheckOut && defaultCheckOut > nextIn ? defaultCheckOut : addLocalDaysISO(nextIn, 2);
 
     setSelectedRoomId(roomOptions[0]?.id || roomOptions[0]?.name || '');
     setCheckInDate(nextIn);
@@ -401,15 +399,16 @@ export default function StayReservationModal({
                       required
                       min={todayISO}
                       value={checkInDate}
+                      onClick={openDatePicker}
                       onChange={(e) => {
                         setErrorMsg('');
                         const val = e.target.value;
                         setCheckInDate(val);
-                        if (val && checkOutDate <= val) {
-                          setCheckOutDate(addDaysISO(val, 1));
+                        if (/^\d{4}-\d{2}-\d{2}$/.test(val) && checkOutDate <= val) {
+                          setCheckOutDate(addLocalDaysISO(val, 1));
                         }
                       }}
-                      className="w-full h-10 px-3 rounded-md bg-[#060A10] border border-white/[0.14] focus:border-[#C8AD80] focus:outline-none text-xs font-mono text-white"
+                      className="aveora-date-input w-full h-10 px-3 rounded-md bg-[#060A10] border border-white/[0.14] focus:border-[#C8AD80] focus:outline-none text-xs font-mono text-white"
                     />
                   </div>
                 </div>
@@ -422,13 +421,14 @@ export default function StayReservationModal({
                     name="checkOutDate"
                     type="date"
                     required
-                    min={addDaysISO(checkInDate, 1)}
+                    min={addLocalDaysISO(checkInDate, 1)}
                     value={checkOutDate}
+                    onClick={openDatePicker}
                     onChange={(e) => {
                       setErrorMsg('');
                       setCheckOutDate(e.target.value);
                     }}
-                    className="w-full h-10 px-3 rounded-md bg-[#060A10] border border-white/[0.14] focus:border-[#C8AD80] focus:outline-none text-xs font-mono text-white"
+                    className="aveora-date-input w-full h-10 px-3 rounded-md bg-[#060A10] border border-white/[0.14] focus:border-[#C8AD80] focus:outline-none text-xs font-mono text-white"
                   />
                 </div>
                 <div>

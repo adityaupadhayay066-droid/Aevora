@@ -218,6 +218,24 @@ export const DESTINATION_BOOKING_META = {
   },
 };
 
+export function getTodayLocalISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function addLocalDaysISO(baseISO, days) {
+  let d;
+  if (typeof baseISO === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(baseISO)) {
+    const [y, m, day] = baseISO.split('-').map(Number);
+    d = new Date(y, m - 1, day);
+  } else {
+    d = new Date();
+  }
+  if (Number.isNaN(d.getTime())) d = new Date();
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export function getDestinationBookingMeta(destination) {
   if (!destination) {
     return {
