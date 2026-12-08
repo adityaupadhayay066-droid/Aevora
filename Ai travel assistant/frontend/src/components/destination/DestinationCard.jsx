@@ -88,7 +88,7 @@ export default function DestinationCard({ destination, onSelect, className = '',
               {destination.bestSeason}
             </span>
             <span className="inline-flex items-center gap-1.5 text-[10.5px] font-sans uppercase tracking-[0.2em] text-[#C8AD80] group-hover:text-[#F3F1E9] transition-colors shrink-0">
-              <span>Explore Destination</span>
+              <span>Explore &amp; Book</span>
               <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
             </span>
           </div>

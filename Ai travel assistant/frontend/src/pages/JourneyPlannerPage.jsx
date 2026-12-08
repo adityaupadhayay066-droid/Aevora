@@ -28,6 +28,7 @@ import DestinationGuidePanel from '../components/planner/DestinationGuidePanel';
 import LiveTrainTrackerModal from '../components/intelligence/LiveTrainTrackerModal';
 import BookingModal from '../components/booking/BookingModal';
 import BookingTrackerPanel from '../components/booking/BookingTrackerPanel';
+import StayBookingPanel from '../components/booking/StayBookingPanel';
 import { TRANSPORT_MODES, formatDuration } from '../data/routeExplorerData';
 
 const GlobeCanvas = lazy(() => import('../components/explorer/GlobeCanvas'));
@@ -112,6 +113,8 @@ export default function JourneyPlannerPage() {
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
   const [isTransitExpanded, setIsTransitExpanded] = useState(false);
   const [isLedgerExpanded, setIsLedgerExpanded] = useState(false);
+  const [isStaysExpanded, setIsStaysExpanded] = useState(false);
+  const [bookedJourney, setBookedJourney] = useState(null);
 
   useEffect(() => {
     if (initialFrom && initialTo) {
@@ -588,6 +591,41 @@ export default function JourneyPlannerPage() {
             </div>
           )}
         </section>
+
+        {/* 4. Hotels, Hostels & Stays after Journey Booking */}
+        <section id="planner-stays-section" aria-label="Hotels and Hostels Booking">
+          {isStaysExpanded ? (
+            <StayBookingPanel
+              destinationName={destinationQuery || initialTo || 'Jaipur'}
+              stayHubCity={destinationQuery || initialTo || 'Jaipur'}
+              defaultCheckIn={departureDate}
+              defaultCheckOut={returnDate || undefined}
+              defaultGuests={passengers}
+              bookedJourney={bookedJourney}
+              allowCityInput
+              variant="obsidian"
+              title={`Hotels, Hostels & Dorms in ${destinationQuery || 'Your Destination'}`}
+            />
+          ) : (
+            <div className="p-5 rounded-xl bg-[#0B111A] border border-white/[0.12] flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C7AD85] block">
+                  Post-Booking Accommodation
+                </span>
+                <p className="text-sm text-white mt-0.5">
+                  Need a hotel, backpacker hostel, or homestay near {destinationQuery || 'your destination'}?
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsStaysExpanded(true)}
+                className="px-4 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.16em] cursor-pointer"
+              >
+                Browse Hotels &amp; Hostels
+              </button>
+            </div>
+          )}
+        </section>
       </Container>
 
       <LiveTrainTrackerModal
@@ -607,10 +645,20 @@ export default function JourneyPlannerPage() {
         defaultClass={travelClass}
         defaultPassengers={passengers}
         defaultSeatPreference={seatPreference}
+        stayDestinationName={destinationQuery || activeRoute?.destination?.city}
+        onContinueToStayBooking={() => {
+          setIsStaysExpanded(true);
+          window.setTimeout(() => {
+            document.getElementById('planner-stays-section')?.scrollIntoView({ behavior: 'smooth' });
+          }, 80);
+        }}
         isSubmitting={isSubmitting}
         error={bookingError}
         onSubmitBooking={createBooking}
-        onBookingCompleted={() => setIsLedgerExpanded(true)}
+        onBookingCompleted={(res) => {
+          setBookedJourney(res?.booking || null);
+          setIsLedgerExpanded(true);
+        }}
       />
     </div>
   );

@@ -523,3 +523,33 @@
 .aveora-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(199, 173, 133, 0.4);
 }
+
+/* ─── Modern Native Modal Dialog & Tab Indicator Rules (Modern Web Guidance) ─── */
+dialog.aveora-dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  max-width: min(44rem, calc(100vw - 1.5rem));
+  max-height: min(90dvh, 54rem);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+dialog.aveora-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(5, 8, 13, 0.82);
+  backdrop-filter: blur(8px);
+}
+
+.aveora-tab {
+  position: relative;
+}
+
+.aveora-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  border-block-end: 2px solid #C8AD80;
+}

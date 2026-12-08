@@ -18,6 +18,7 @@ import {
   Train,
 } from 'lucide-react';
 import Container from '../components/ui/Container';
+import DestinationBookingStudio from '../components/destination/DestinationBookingStudio';
 import { destinationsCollection } from '../data/destinationsData';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 
@@ -136,21 +137,38 @@ export default function DestinationDetailPage() {
             </p>
 
             <div className="flex flex-wrap items-center gap-3.5">
-              <Link
-                to={`/ai-studio/assistant`}
-                state={{ initialPrompt: `Plan an unforgettable bespoke itinerary for ${destination.name}, ${destination.region}.` }}
-                className="px-6 py-3 rounded-[4px] bg-[#C8AD80] hover:bg-[#d6be96] text-[#080E0B] text-xs font-semibold uppercase tracking-[0.2em] inline-flex items-center gap-2 transition-colors"
+              <button
+                type="button"
+                onClick={() =>
+                  document
+                    .getElementById('destination-booking-studio')
+                    ?.scrollIntoView({ behavior: 'smooth' })
+                }
+                className="px-6 py-3 rounded-[4px] bg-[#C8AD80] hover:bg-[#d6be96] text-[#080E0B] text-xs font-semibold uppercase tracking-[0.2em] inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Plan with AI</span>
-              </Link>
+                <span>Book Journey &amp; Stay</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  document
+                    .getElementById('ai-route-advisor')
+                    ?.scrollIntoView({ behavior: 'smooth' })
+                }
+                className="px-6 py-3 rounded-[4px] bg-[#142019] hover:bg-[#1a2b21] border border-[rgba(200,173,128,0.3)] text-[#F3F1E9] text-xs uppercase tracking-[0.2em] inline-flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <Train className="w-3.5 h-3.5 text-[#C8AD80]" />
+                <span>AI Route Advice</span>
+              </button>
 
               <Link
                 to={`/plan?to=${encodeURIComponent(destination.name)}`}
-                className="px-6 py-3 rounded-[4px] bg-[#142019] hover:bg-[#1a2b21] border border-[rgba(200,173,128,0.3)] text-[#F3F1E9] text-xs uppercase tracking-[0.2em] inline-flex items-center gap-2 transition-colors"
+                className="px-5 py-3 rounded-[4px] bg-[#101A14]/85 hover:border-[#C8AD80]/60 border border-[rgba(200,173,128,0.22)] text-[#F3F1E9] text-xs uppercase tracking-[0.18em] inline-flex items-center gap-2 transition-colors"
               >
                 <Navigation className="w-3.5 h-3.5 text-[#C8AD80]" />
-                <span>Explore Multi-Modal Routes</span>
+                <span>3D Planner</span>
               </Link>
 
               <button
@@ -330,12 +348,23 @@ export default function DestinationDetailPage() {
                 </div>
 
                 <div className="pt-4 border-t border-[rgba(200,173,128,0.16)] flex flex-col gap-2.5">
-                  <Link
-                    to={`/?destination=${encodeURIComponent(destination.name)}#planner-section`}
-                    className="w-full py-3 rounded-[4px] bg-[#C8AD80] hover:bg-[#d6be96] text-[#080E0B] text-xs font-semibold uppercase tracking-[0.18em] flex items-center justify-center gap-2 transition-colors"
+                  <button
+                    type="button"
+                    onClick={() =>
+                      document
+                        .getElementById('destination-booking-studio')
+                        ?.scrollIntoView({ behavior: 'smooth' })
+                    }
+                    className="w-full py-3 rounded-[4px] bg-[#C8AD80] hover:bg-[#d6be96] text-[#080E0B] text-xs font-semibold uppercase tracking-[0.18em] flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
-                    <span>Plan Verified Corridor</span>
+                    <span>Book Journey &amp; Stays</span>
                     <ArrowUpRight className="w-4 h-4" />
+                  </button>
+                  <Link
+                    to={`/plan?to=${encodeURIComponent(destination.name)}`}
+                    className="w-full py-2.5 rounded-[4px] bg-[#142019] hover:border-[#C8AD80] border border-[rgba(200,173,128,0.22)] text-[#F3F1E9] text-[11px] font-mono uppercase tracking-[0.16em] flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <span>Open 3D AI Planner</span>
                   </Link>
                 </div>
               </div>
@@ -343,6 +372,9 @@ export default function DestinationDetailPage() {
           </div>
         </Container>
       </section>
+
+      {/* 3.5 Interactive AI Route Advisor, Destination Booking & Post-Booking Hotel / Hostel Stays */}
+      <DestinationBookingStudio destination={destination} />
 
       {/* 4. Related Indian Sanctuaries */}
       {relatedDestinations.length > 0 && (

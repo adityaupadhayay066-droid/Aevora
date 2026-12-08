@@ -37,6 +37,8 @@ export default function BookingModal({
   defaultSeatPreference = 'No Preference',
   quota,
   concession,
+  stayDestinationName,
+  onContinueToStayBooking,
   isSubmitting,
   error,
   onSubmitBooking,
@@ -529,13 +531,31 @@ export default function BookingModal({
                     : 'Saved to your Booking Lifecycle & Refund Tracker.'}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-6 py-2.5 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.18em] cursor-pointer"
-              >
-                View Reservation Ledger
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                {onContinueToStayBooking && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose?.();
+                      onContinueToStayBooking(confirmation);
+                    }}
+                    className="px-6 py-2.5 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.18em] cursor-pointer"
+                  >
+                    Book Hotel / Hostel in {stayDestinationName || route?.destination?.city || 'Destination'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className={
+                    onContinueToStayBooking
+                      ? 'px-5 py-2.5 rounded-full bg-[#060A10] border border-white/[0.16] hover:border-[#C7AD85] text-white text-[11px] font-mono uppercase tracking-[0.16em] cursor-pointer'
+                      : 'px-6 py-2.5 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.18em] cursor-pointer'
+                  }
+                >
+                  View Reservation Ledger
+                </button>
+              </div>
             </div>
           )}
         </div>

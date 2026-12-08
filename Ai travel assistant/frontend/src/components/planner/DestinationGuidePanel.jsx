@@ -41,12 +41,12 @@ const ACTIVITY_CATEGORIES = [
 ];
 
 const QUICK_GUIDE_QUESTIONS = [
+  'What is the best route & transport to get there?',
+  'Where should I book hotels or hostels?',
   'What are the best places to visit here?',
   'What activities can I do?',
   'What should I explore on my first day?',
-  'Suggest hidden gems nearby.',
   'Where can I find authentic local food?',
-  'How should I plan my remaining days?',
 ];
 
 function cleanPlaceLabel(raw) {
@@ -65,6 +65,14 @@ function estimateHoursFromText(durationStr) {
 function buildCuratedGuideReply(question, guide, originCity, destinationLabel, itinerary) {
   const q = question.toLowerCase();
   const destName = guide?.name || destinationLabel;
+
+  if (q.includes('route') || q.includes('transport') || q.includes('get there') || q.includes('reach')) {
+    return `Recommended access to ${destName} from ${originCity || 'major rail hubs'}:\n• Prefer electrified Express / Vande Bharat rail when a direct broad-gauge terminal serves the corridor, or regional air + curated feeder transfer for highland/island sanctuaries.\n• Open "3D Trajectory Globe, Transit Corridors & Reservations" below to compare fastest, lowest-fare, and direct schedules and book seats.\n${guide?.travelTips?.[0] ? `\nCorridor Tip: ${guide.travelTips[0]}` : ''}`;
+  }
+
+  if (q.includes('hotel') || q.includes('hostel') || q.includes('stay') || q.includes('dorm')) {
+    return `You can reserve verified hotels, backpacker hostels/dormitories, capsule pods, and homestays in ${destName} directly inside the "Hotels, Hostels & Stays" section right below your corridor planner—or immediately after confirming your journey tickets.`;
+  }
 
   if (!guide) {
     return `${destName} is outside Aveora's offline curated destination encyclopedia. Sign in with your Aveora account to query live AI Copilot recommendations tailored to ${destName}, or refine your Day-by-Day itinerary manually below.`;

@@ -26,6 +26,7 @@ const CheckpointModulePreview = lazy(() =>
     default: m.CheckpointModulePreview,
   }))
 );
+const HotelsPage = lazy(() => import('../pages/dashboard/HotelsPage'));
 
 const AIStudioLayout = lazy(() => import('./layouts/AIStudioLayout'));
 const AIStudioOverviewPage = lazy(() => import('../pages/ai-studio/AIStudioOverviewPage'));
@@ -268,22 +269,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'hotels',
-            element: (
-              <CheckpointModulePreview
-                index="07"
-                category="Intelligence & Impact"
-                title="Hotels & Reservations"
-                routePath="/dashboard/hotels"
-                verifiedEndpoints={[
-                  'GET /api/hotels/cities',
-                  'GET /api/hotels/search',
-                  'POST /api/hotels/reserve',
-                  'GET /api/hotels/reservations',
-                  'GET /api/hotels/reservations/:id',
-                  'POST /api/hotels/reservations/:id/cancel',
-                ]}
-              />
-            ),
+            element: withSuspense(<HotelsPage />),
           },
           {
             path: 'food',
