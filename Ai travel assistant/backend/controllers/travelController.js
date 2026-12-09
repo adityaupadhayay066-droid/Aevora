@@ -104,7 +104,8 @@ const getCorridors = async (req, res) => {
                 };
             })
         );
-        res.json({ success: true, routes: corridors.filter(Boolean) });
+        const finalCorridors = corridors.filter(Boolean);
+        res.json({ success: true, corridors: finalCorridors, routes: finalCorridors });
     } catch (error) {
         console.error('[Get Corridors Error]:', error.message);
         res.status(500).json({ success: false, message: 'Failed to retrieve corridors' });

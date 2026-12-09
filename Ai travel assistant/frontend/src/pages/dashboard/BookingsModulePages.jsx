@@ -11,6 +11,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import { dashboardApi } from '../../services/api/dashboardApi';
+import { useAuth } from '../../context/AuthContext';
+import { initiateBookingCheckout } from '../../utils/razorpayCheckout';
 import {
   CapabilityNotice,
   DashboardLoadingState,
@@ -231,6 +233,7 @@ export function DashboardBookingsPage() {
 export function DashboardBookingDetailsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [booking, setBooking] = useState(null);
   const [paymentInfo, setPaymentInfo] = useState(null);
@@ -272,39 +275,52 @@ export function DashboardBookingDetailsPage() {
     loadDetails();
   }, [loadDetails]);
 
-  const handleInitPaymentOrder = async () => {
+  const handleRazorpayCheckout = async () => {
     if (!booking) return;
     setBusy(true);
     setError('');
     setStatusMsg('');
     try {
-      const ord = await dashboardApi.createPaymentOrder(booking.id);
-      setOrderResult(ord);
-      setStatusMsg(
-        `Server payment order ${ord.order_id} generated for ₹${ord.amount}. Complete payment via Razorpay gateway or inspect checkout status below.`
-      );
+      const result = await initiateBookingCheckout({
+        bookingId: booking.id,
+        prefill: {
+          name: user?.name || booking.passengers?.[0]?.name,
+          email: user?.email,
+          contact: user?.phone || user?.phone_number,
+        },
+        onStatusChange: (stage) => {
+          if (stage === 'creating-order') setStatusMsg('Creating authoritative Razorpay order...');
+          else if (stage === 'recording-pending') setStatusMsg('Recording server gateway status...');
+          else if (stage === 'verifying-signature') setStatusMsg('Verifying Razorpay cryptographic signature...');
+        },
+      });
+      if (result?.order) setOrderResult(result.order);
+      setStatusMsg(result?.message || 'Payment checkout updated.');
       loadDetails();
     } catch (err) {
-      setError(err?.response?.data?.message || 'Could not initiate payment order.');
+      setError(err?.response?.data?.message || err?.message || 'Could not initiate payment checkout.');
     } finally {
       setBusy(false);
     }
   };
 
-  const handleRecordPendingMethod = async (method) => {
+  const handleDownloadPdf = async () => {
     if (!booking) return;
     setBusy(true);
     setError('');
     try {
-      const res = await dashboardApi.createPaymentTransaction({
-        booking_id: booking.id,
-        payment_method: method,
-        details: `Initiated ${method} checkout session for ${booking.booking_reference}`,
-      });
-      setStatusMsg(res?.message || 'Transaction intent logged.');
-      loadDetails();
+      const blobData = await dashboardApi.downloadTicketPdf(booking.id);
+      const blob = new Blob([blobData], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Aveora-Ticket-${booking.booking_reference || booking.id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err?.response?.data?.message || 'Transaction request failed.');
+      setError(err?.response?.data?.message || 'Failed to download PDF e-ticket.');
     } finally {
       setBusy(false);
     }
@@ -416,19 +432,20 @@ export function DashboardBookingDetailsPage() {
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={handleInitPaymentOrder}
+                      onClick={handleRazorpayCheckout}
                       className="atelier-btn-brass px-4 py-2 text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <CreditCard className="w-3.5 h-3.5" />
-                      <span>Create Payment Order</span>
+                      <span>Pay Now (Razorpay Checkout)</span>
                     </button>
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => handleRecordPendingMethod('UPI')}
-                      className="atelier-btn-ghost px-3.5 py-2 text-[11px] cursor-pointer"
+                      onClick={loadDetails}
+                      className="atelier-btn-ghost px-3.5 py-2 text-[11px] inline-flex items-center gap-1 cursor-pointer"
                     >
-                      Log UPI Checkout
+                      <RefreshCw className="w-3 h-3" />
+                      <span>Refresh Status</span>
                     </button>
                   </>
                 )}
@@ -445,9 +462,19 @@ export function DashboardBookingDetailsPage() {
                 <button
                   type="button"
                   onClick={handlePreviewHtml}
-                  className="atelier-btn-ghost px-3.5 py-2 text-[11px] cursor-pointer"
+                  className="atelier-btn-ghost px-3.5 py-2 text-[11px] inline-flex items-center gap-1 cursor-pointer"
                 >
-                  Preview E-Ticket
+                  <Eye className="w-3 h-3" />
+                  <span>Preview E-Ticket</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleDownloadPdf}
+                  className="atelier-btn-ghost px-3.5 py-2 text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>Download PDF</span>
                 </button>
               </div>
             </div>

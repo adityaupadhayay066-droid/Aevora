@@ -13,14 +13,16 @@ export const DASHBOARD_CAPABILITIES = {
   passkeyVerify: { configured: true, method: 'POST', endpoint: '/api/auth/passkey/login-verify' },
   refreshSession: { configured: true, method: 'POST', endpoint: '/api/auth/refresh' },
   forgotPassword: {
-    configured: false,
+    configured: true,
+    method: 'POST',
     endpoint: '/api/auth/forgot-password',
-    reason: 'Self-service forgot/reset password endpoint does not exist in backend/routes/authRoutes.js.',
+    resetEndpoint: '/api/auth/reset-password',
   },
   standaloneOtpSend: {
-    configured: false,
+    configured: true,
+    method: 'POST',
     endpoint: '/api/auth/resend-otp',
-    reason: 'OTPs are issued only as a login 2FA challenge via POST /api/auth/login when 2FA is enabled.',
+    reason: 'Issues a fresh challengeToken-scoped 2FA OTP via authController.resendOtp.',
   },
 
   // Traveler Dashboard (01 - 19)
@@ -40,8 +42,9 @@ export const DASHBOARD_CAPABILITIES = {
   aiTravelHistory: {
     configured: true,
     endpoint: '/api/travel/history',
-    serverChatHistoryConfigured: false,
-    reason: 'Trip records come from GET /api/travel/history; chatbot routes have no user GET /api/chatbot/history endpoint.',
+    chatHistoryEndpoint: '/api/chatbot/history',
+    serverChatHistoryConfigured: true,
+    reason: 'Trip records come from GET /api/travel/history and assistant logs come from GET /api/chatbot/history.',
   },
   notifications: {
     configured: true,

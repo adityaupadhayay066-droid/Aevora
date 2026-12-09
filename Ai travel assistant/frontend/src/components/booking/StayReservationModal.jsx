@@ -28,6 +28,7 @@ export default function StayReservationModal({
   isOpen,
   onClose,
   stay,
+  initialRoomId = '',
   cityQuery,
   defaultCheckIn,
   defaultCheckOut,
@@ -66,6 +67,7 @@ export default function StayReservationModal({
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmedReservation, setConfirmedReservation] = useState(null);
+  const [availableCoupons, setAvailableCoupons] = useState([]);
 
   const roomOptions = useMemo(() => {
     if (Array.isArray(stay?.roomTypes) && stay.roomTypes.length > 0) {
@@ -92,7 +94,7 @@ export default function StayReservationModal({
     const nextOut =
       defaultCheckOut && defaultCheckOut > nextIn ? defaultCheckOut : addLocalDaysISO(nextIn, 2);
 
-    setSelectedRoomId(roomOptions[0]?.id || roomOptions[0]?.name || '');
+    setSelectedRoomId(initialRoomId || roomOptions[0]?.id || roomOptions[0]?.name || '');
     setCheckInDate(nextIn);
     setCheckOutDate(nextOut);
     setUnitsCount(1);
@@ -106,7 +108,23 @@ export default function StayReservationModal({
     setPaymentMethod('Pay at Property');
     setErrorMsg('');
     setConfirmedReservation(null);
-  }, [isOpen, stay?.id, defaultCheckIn, defaultCheckOut, defaultGuests, todayISO, user, roomOptions]);
+  }, [isOpen, stay?.id, initialRoomId, defaultCheckIn, defaultCheckOut, defaultGuests, todayISO, user, roomOptions]);
+
+  useEffect(() => {
+    if (!isOpen || !isAuthenticated) return;
+    let active = true;
+    dashboardApi
+      .getCoupons()
+      .then((res) => {
+        if (active && Array.isArray(res?.coupons)) {
+          setAvailableCoupons(res.coupons.slice(0, 4));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen, isAuthenticated]);
 
   // Native <dialog> showModal lifecycle + light-dismiss fallback for browsers without closedby
   useEffect(() => {
@@ -570,6 +588,21 @@ export default function StayReservationModal({
                     onChange={(e) => setPromoCode(e.target.value)}
                     className="w-full h-10 px-3 rounded-md bg-[#060A10] border border-white/[0.14] focus:border-[#C8AD80] focus:outline-none text-xs font-mono uppercase text-white"
                   />
+                  {availableCoupons.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {availableCoupons.map((c) => (
+                        <button
+                          key={c.code}
+                          type="button"
+                          onClick={() => setPromoCode(c.code)}
+                          className="px-1.5 py-0.5 rounded bg-[#C8AD80]/10 border border-[#C8AD80]/30 text-[9.5px] font-mono text-[#C8AD80] hover:bg-[#C8AD80]/20 cursor-pointer"
+                          title={c.description || `Apply ${c.code}`}
+                        >
+                          {c.code}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label htmlFor={`${baseId}-pay`} className="block text-[10px] font-mono uppercase tracking-[0.16em] text-[#9BA3B2] mb-1">

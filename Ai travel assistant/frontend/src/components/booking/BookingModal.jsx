@@ -9,12 +9,18 @@ import {
   ArrowLeft,
   ArrowRight,
   Calendar,
+  CreditCard,
+  Download,
+  Loader2,
   MapPin,
   Receipt,
 } from 'lucide-react';
 import { calculateFareBreakdown } from '../../data/multiModalCatalog';
 import { TRANSPORT_MODES, formatDuration } from '../../data/routeExplorerData';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+import { useAuth } from '../../context/AuthContext';
+import { bookingApi } from '../../services/api';
+import { initiateBookingCheckout } from '../../utils/razorpayCheckout';
 
 const STEPS = [
   { id: 1, label: 'Passenger Details' },
@@ -55,8 +61,14 @@ export default function BookingModal({
       id: i,
     }))
   );
+  const { user } = useAuth();
   const [localError, setLocalError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const [paymentStage, setPaymentStage] = useState('');
+  const [paymentState, setPaymentState] = useState(null);
+  const [paymentError, setPaymentError] = useState('');
+  const [pdfBusy, setPdfBusy] = useState(false);
   const modalRef = useRef(null);
   const reducedMotion = usePrefersReducedMotion();
 
@@ -65,6 +77,11 @@ export default function BookingModal({
       setStep(1);
       setLocalError('');
       setConfirmation(null);
+      setPaymentBusy(false);
+      setPaymentStage('');
+      setPaymentState(null);
+      setPaymentError('');
+      setPdfBusy(false);
       const classOptions = route?.availableClasses?.length ? route.availableClasses : ['3A'];
       setTravelClass(classOptions.includes(defaultClass) ? defaultClass : classOptions[0]);
       setPassengerList(
@@ -141,6 +158,58 @@ export default function BookingModal({
       setConfirmation(res);
       setStep(4);
       onBookingCompleted?.(res);
+    }
+  };
+
+  const handleCheckoutNow = async () => {
+    const bookingId = confirmation?.booking?.id;
+    if (!bookingId || confirmation?.mode !== 'live') return;
+    setPaymentBusy(true);
+    setPaymentError('');
+    setPaymentStage('Preparing gateway order...');
+    try {
+      const result = await initiateBookingCheckout({
+        bookingId,
+        prefill: {
+          name: user?.name || passengerList[0]?.name,
+          email: user?.email,
+          contact: user?.phone || user?.phone_number,
+        },
+        onStatusChange: (stage) => {
+          if (stage === 'creating-order') setPaymentStage('Creating server payment order...');
+          else if (stage === 'recording-pending') setPaymentStage('Recording gateway status...');
+          else if (stage === 'verifying-signature') setPaymentStage('Verifying Razorpay signature...');
+        },
+      });
+      setPaymentState(result);
+    } catch (err) {
+      setPaymentError(err?.message || 'Unable to complete payment checkout.');
+    } finally {
+      setPaymentBusy(false);
+      setPaymentStage('');
+    }
+  };
+
+  const handleDownloadTicketPdf = async () => {
+    const bookingId = confirmation?.booking?.id;
+    if (!bookingId) return;
+    setPdfBusy(true);
+    setPaymentError('');
+    try {
+      const res = await bookingApi.getTicketPdf(bookingId);
+      const blob = new Blob([res.data], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Aveora-Ticket-${confirmation.booking?.booking_reference || bookingId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setPaymentError(err?.response?.data?.message || 'Unable to download PDF e-ticket.');
+    } finally {
+      setPdfBusy(false);
     }
   };
 
@@ -514,7 +583,7 @@ export default function BookingModal({
 
           {/* STEP 4: Confirmation */}
           {step === 4 && confirmation && (
-            <div className="py-6 text-center space-y-5">
+            <div className="py-5 text-center space-y-5">
               <div className="w-12 h-12 rounded-full bg-[#C7AD85]/15 border border-[#C7AD85]/45 flex items-center justify-center mx-auto text-[#C7AD85]">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
@@ -525,12 +594,88 @@ export default function BookingModal({
                 <p className="text-xs font-mono tabular-nums text-[#C7AD85] mt-1.5">
                   Reference: {confirmation.booking?.booking_reference || confirmation.booking?.pnr}
                 </p>
-                <p className="text-xs text-[#B8BEC7] mt-2 max-w-sm mx-auto leading-relaxed">
+                <p className="text-xs text-[#B8BEC7] mt-2 max-w-md mx-auto leading-relaxed">
                   {confirmation.mode === 'live'
-                    ? 'Persisted to your Aveora backend reservation ledger.'
-                    : 'Saved to your Booking Lifecycle & Refund Tracker.'}
+                    ? `Persisted to your Aveora backend reservation ledger. Current settlement status: ${
+                        paymentState?.verified
+                          ? 'Paid (Verified)'
+                          : paymentState?.paymentStatus?.payment_status ||
+                            confirmation.booking?.payment_status ||
+                            'Pending'
+                      }.`
+                    : 'Saved locally to your itinerary preview tracker (multi-modal/offline estimate).'}
                 </p>
               </div>
+
+              {/* Authoritative Payment Settlement Box for Live Express Bookings */}
+              {confirmation.mode === 'live' && confirmation.booking?.id && (
+                <div className="p-4 rounded-lg bg-[#060A10] border border-white/[0.12] text-left space-y-3 max-w-lg mx-auto">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-mono uppercase tracking-[0.16em] text-[#C7AD85]">
+                      Payment Settlement
+                    </span>
+                    <span className="font-mono text-white">
+                      ₹{Number(confirmation.booking?.ticket_fare || fareSummary.grandTotal).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+
+                  {paymentError && (
+                    <div className="p-2.5 rounded bg-[#1D0B0E] border border-red-500/40 text-[11px] text-red-200 flex items-center gap-2">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 text-red-400" />
+                      <span>{paymentError}</span>
+                    </div>
+                  )}
+
+                  {paymentState && (
+                    <div
+                      className={`p-2.5 rounded border text-[11px] ${
+                        paymentState.verified
+                          ? 'bg-[#0F1D18] border-[#4E8B63]/45 text-[#91B39A]'
+                          : 'bg-[#19150B] border-[#C7AD85]/40 text-[#E5D3B3]'
+                      }`}
+                    >
+                      {paymentState.message}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!paymentState?.verified && confirmation.booking?.payment_status !== 'Paid' && (
+                      <button
+                        type="button"
+                        disabled={paymentBusy}
+                        onClick={handleCheckoutNow}
+                        className="px-4 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        {paymentBusy ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <CreditCard className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {paymentBusy
+                            ? paymentStage || 'Processing...'
+                            : 'Complete Payment (Razorpay)'}
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={pdfBusy}
+                      onClick={handleDownloadTicketPdf}
+                      className="px-4 py-2 rounded-full bg-[#0B111A] border border-white/[0.16] hover:border-[#C7AD85] text-white text-[10.5px] font-mono uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {pdfBusy ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                      <span>Download PDF Ticket</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-center gap-3">
                 {onContinueToStayBooking && (
                   <button

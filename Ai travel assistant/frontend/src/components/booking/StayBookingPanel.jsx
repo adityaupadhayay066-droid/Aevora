@@ -1,16 +1,21 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Bed,
   Building2,
   CheckCircle2,
+  Clock,
+  Eye,
+  Info,
   Loader2,
   MapPin,
   Search,
+  ShieldCheck,
   Sparkles,
   Star,
   Ticket,
   Utensils,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { dashboardApi } from '../../services/api/dashboardApi';
@@ -67,16 +72,23 @@ export default function StayBookingPanel({
   const [nameFilter, setNameFilter] = useState('');
 
   const [stays, setStays] = useState([]);
+  const [diningOptions, setDiningOptions] = useState([]);
+  const [availableCities, setAvailableCities] = useState([]);
   const [matchedCity, setMatchedCity] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   const [selectedStay, setSelectedStay] = useState(null);
+  const [initialRoomId, setInitialRoomId] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [detailStay, setDetailStay] = useState(null);
+  const detailDialogRef = useRef(null);
 
   const [reservations, setReservations] = useState([]);
   const [showReservations, setShowReservations] = useState(false);
   const [isLoadingRes, setIsLoadingRes] = useState(false);
+  const [inspectedReservation, setInspectedReservation] = useState(null);
+  const [inspectError, setInspectError] = useState('');
 
   useEffect(() => {
     const next = stayHubCity || destinationName;
@@ -98,6 +110,7 @@ export default function StayBookingPanel({
         limit: 100,
       });
       setStays(Array.isArray(res?.hotels) ? res.hotels : []);
+      setDiningOptions(Array.isArray(res?.diningOptions) ? res.diningOptions : []);
       setMatchedCity(res?.matchedCity || clean);
     } catch (err) {
       setStays([]);
@@ -114,11 +127,36 @@ export default function StayBookingPanel({
     loadStays(cityQuery, sortBy);
   }, [cityQuery, sortBy, loadStays]);
 
+  useEffect(() => {
+    let active = true;
+    dashboardApi
+      .getHotelCities()
+      .then((res) => {
+        if (active && Array.isArray(res?.cities)) {
+          setAvailableCities(res.cities);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const el = detailDialogRef.current;
+    if (!el) return;
+    if (detailStay && !el.open) {
+      el.showModal();
+    } else if (!detailStay && el.open) {
+      el.close();
+    }
+  }, [detailStay]);
+
   const loadReservations = useCallback(async () => {
     if (!isAuthenticated) return;
     setIsLoadingRes(true);
     try {
-      const res = await dashboardApi.getHotelReservations({ page: 1, limit: 20 });
+      const res = await dashboardApi.getHotelReservations({ page: 1, limit: 20, scope: 'mine' });
       setReservations(Array.isArray(res?.reservations) ? res.reservations : []);
     } catch (err) {
       setErrorMsg(err?.response?.data?.message || 'Unable to load your saved hotel reservations.');
@@ -126,6 +164,16 @@ export default function StayBookingPanel({
       setIsLoadingRes(false);
     }
   }, [isAuthenticated]);
+
+  const handleInspectReservation = async (resId) => {
+    setInspectError('');
+    try {
+      const res = await dashboardApi.getHotelReservationById(resId);
+      setInspectedReservation(res?.reservation || null);
+    } catch (err) {
+      setInspectError(err?.response?.data?.message || 'Failed to fetch full stay voucher details.');
+    }
+  };
 
   useEffect(() => {
     if (showReservations && isAuthenticated) {
@@ -238,7 +286,7 @@ export default function StayBookingPanel({
           </h3>
           <p className="text-xs text-[#9BA3B2] mt-1">
             {matchedCity
-              ? `Showing verified hotels, backpacker hostels & stays near ${destinationName || matchedCity} (hub: ${matchedCity}).`
+              ? `Showing verified hotels, backpacker hostels & stays near ${destinationName || matchedCity} (hub: ${matchedCity}${diningOptions.length ? `, ${diningOptions.length} with dining` : ''}).`
               : `Search verified hotels, hostels, dorms, and heritage stays.`}
           </p>
         </div>
@@ -307,17 +355,62 @@ export default function StayBookingPanel({
                     {r.roomType || r.room_type} &bull; {r.checkInDate || r.check_in_date} &rarr;{' '}
                     {r.checkOutDate || r.check_out_date}
                   </p>
-                  {r.status !== 'CANCELLED' && r.status !== 'REFUNDED' && (
+                  <div className="pt-1 flex flex-wrap items-center gap-3">
                     <button
                       type="button"
-                      onClick={() => handleCancelStay(r.bookingReference || r.reservation_code || r.id)}
-                      className="text-[10.5px] font-mono text-red-300 hover:underline pt-1 cursor-pointer"
+                      onClick={() =>
+                        handleInspectReservation(r.bookingReference || r.reservation_code || r.id)
+                      }
+                      className="text-[10.5px] font-mono text-[#C8AD80] hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
-                      Cancel Reservation
+                      <Eye className="w-3 h-3" />
+                      <span>Inspect Voucher</span>
                     </button>
-                  )}
+                    {r.status !== 'CANCELLED' && r.status !== 'REFUNDED' && (
+                      <button
+                        type="button"
+                        onClick={() => handleCancelStay(r.bookingReference || r.reservation_code || r.id)}
+                        className="text-[10.5px] font-mono text-red-300 hover:underline cursor-pointer"
+                      >
+                        Cancel Reservation
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
+            </div>
+          )}
+
+          {inspectError && (
+            <p className="text-xs text-red-300">{inspectError}</p>
+          )}
+
+          {inspectedReservation && (
+            <div className="p-4 rounded-lg bg-[#0B111A] border border-[#C8AD80]/35 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono uppercase tracking-[0.16em] text-[#C8AD80]">
+                  Authoritative Stay Voucher · {inspectedReservation.bookingReference || inspectedReservation.id}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setInspectedReservation(null)}
+                  className="text-[11px] font-mono text-[#858D99] hover:text-white cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+              <p className="text-white font-medium">
+                {inspectedReservation.hotelName} ({inspectedReservation.city}) — {inspectedReservation.roomType}
+              </p>
+              <p className="text-[#9BA3B2] font-mono">
+                Check-In: {inspectedReservation.checkInDate} ({inspectedReservation.checkInTime || '12:00 PM'}) &rarr; Check-Out:{' '}
+                {inspectedReservation.checkOutDate} ({inspectedReservation.checkOutTime || '11:00 AM'}) &bull; {inspectedReservation.nights} night(s)
+              </p>
+              <p className="text-[#9BA3B2] font-mono">
+                Total: ₹{Number(inspectedReservation.pricing?.grandTotal || inspectedReservation.totalAmount || 0).toLocaleString('en-IN')} &bull;{' '}
+                Payment: {inspectedReservation.paymentMethod} ({inspectedReservation.paymentStatus || inspectedReservation.status}) &bull;{' '}
+                KYC: {inspectedReservation.govIdType || 'Pending'} ({inspectedReservation.govIdStatus || 'UNVERIFIED'})
+              </p>
             </div>
           )}
         </div>
@@ -337,12 +430,20 @@ export default function StayBookingPanel({
                   <MapPin className="w-3.5 h-3.5 text-[#C8AD80] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
+                    list="aveora-hotel-cities"
                     value={searchInput}
                     onChange={(e) => setSearchInput(e.target.value)}
                     placeholder="City or destination (e.g. Jaipur, Goa, Manali, Varanasi...)"
                     aria-label="Destination city for stays"
                     className="w-full h-9 pl-9 pr-3 rounded-md bg-[#0B111A] border border-white/[0.12] focus:border-[#C8AD80] focus:outline-none text-xs text-white"
                   />
+                  {availableCities.length > 0 && (
+                    <datalist id="aveora-hotel-cities">
+                      {availableCities.map((c) => (
+                        <option key={c} value={c} />
+                      ))}
+                    </datalist>
+                  )}
                 </div>
                 <button
                   type="submit"
@@ -509,17 +610,27 @@ export default function StayBookingPanel({
                         </span>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedStay(stay);
-                          setModalOpen(true);
-                        }}
-                        className="px-4 py-2 rounded-full bg-[#C8AD80] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-                      >
-                        <Sparkles className="w-3 h-3" />
-                        <span>{isHostel ? 'Book Hostel' : 'Book Stay'}</span>
-                      </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setDetailStay(stay)}
+                          className="px-3 py-2 rounded-full border border-white/[0.16] hover:border-[#C8AD80]/60 text-[10.5px] font-mono uppercase tracking-[0.12em] text-[#B8BEC7] hover:text-white transition-colors cursor-pointer"
+                        >
+                          Details
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInitialRoomId('');
+                            setSelectedStay(stay);
+                            setModalOpen(true);
+                          }}
+                          className="px-4 py-2 rounded-full bg-[#C8AD80] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          <span>{isHostel ? 'Book Hostel' : 'Book Stay'}</span>
+                        </button>
+                      </div>
                     </div>
                   </article>
                 );
@@ -529,10 +640,160 @@ export default function StayBookingPanel({
         </>
       )}
 
+      {/* Property Details & Live Room Categories Dialog */}
+      <dialog
+        ref={detailDialogRef}
+        onClose={() => setDetailStay(null)}
+        aria-labelledby="stay-details-heading"
+        className="m-auto w-[min(100%-2rem,48rem)] max-h-[90vh] overflow-y-auto rounded-xl bg-[#0B111A] text-white border border-white/[0.16] p-0 backdrop:bg-[#05080D]/80 backdrop:backdrop-blur-md"
+      >
+        {detailStay && (
+          <div className="divide-y divide-white/[0.08]">
+            <div className="px-6 py-4 bg-[#060A10] flex items-start justify-between gap-3">
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C8AD80] block">
+                  {detailStay.type || detailStay.category || 'Verified Property'} · {detailStay.city || matchedCity}
+                </span>
+                <h4 id="stay-details-heading" className="font-atelier text-2xl text-white mt-0.5">
+                  {detailStay.name}
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailStay(null)}
+                aria-label="Close property details"
+                className="p-2 rounded-full border border-white/[0.14] text-[#858D99] hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5 text-xs">
+              {/* Rating, Hours & Policies */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="p-3 rounded-lg bg-[#060A10] border border-white/[0.1] space-y-1">
+                  <span className="text-[10px] font-mono uppercase text-[#858D99] block">Guest Rating</span>
+                  <p className="text-sm font-mono text-[#C8AD80] inline-flex items-center gap-1.5">
+                    <Star className="w-3.5 h-3.5 fill-[#C8AD80]" />
+                    <span>{detailStay.rating || 'N/A'}</span>
+                    {detailStay.ratingCount ? (
+                      <span className="text-[#9BA3B2] text-[11px]">({detailStay.ratingCount} ratings)</span>
+                    ) : null}
+                  </p>
+                </div>
+                <div className="p-3 rounded-lg bg-[#060A10] border border-white/[0.1] space-y-1">
+                  <span className="text-[10px] font-mono uppercase text-[#858D99] block">Check-In / Out</span>
+                  <p className="text-white font-mono inline-flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-[#C8AD80]" />
+                    <span>
+                      {detailStay.checkIn || '12:00 PM'} / {detailStay.checkOut || '11:00 AM'}
+                    </span>
+                  </p>
+                </div>
+                <div className="p-3 rounded-lg bg-[#060A10] border border-white/[0.1] space-y-1">
+                  <span className="text-[10px] font-mono uppercase text-[#858D99] block">Policies</span>
+                  <p className="text-[#91B39A] font-mono inline-flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>
+                      {detailStay.policies?.freeCancellation ? 'Free Cancellation' : 'Standard Policy'}
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              {/* Amenities */}
+              {Array.isArray(detailStay.features) && detailStay.features.length > 0 && (
+                <div className="space-y-2">
+                  <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#C8AD80] block">
+                    Verified Property Amenities
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {detailStay.features.map((feat) => (
+                      <span
+                        key={feat}
+                        className="px-2.5 py-1 rounded bg-white/[0.04] border border-white/[0.08] text-[11px] text-[#B8BEC7]"
+                      >
+                        {feat}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Room Categories */}
+              <div className="space-y-2.5">
+                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#C8AD80] block">
+                  Available Room &amp; Dorm Categories
+                </span>
+                <div className="space-y-2.5">
+                  {(detailStay.roomTypes || []).map((room) => (
+                    <div
+                      key={room.id || room.name}
+                      className="p-3.5 rounded-lg bg-[#060A10] border border-white/[0.1] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-white font-medium text-sm">{room.name}</p>
+                          {room.badge && (
+                            <span className="px-2 py-0.5 rounded bg-[#C8AD80]/15 text-[#C8AD80] font-mono text-[9.5px]">
+                              {room.badge}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[#9BA3B2] font-mono text-[11px]">
+                          {room.bedType || 'Standard'} &bull; {room.capacity || '1–2 Guests'} &bull;{' '}
+                          {room.availableUnits ?? 3} unit(s) available
+                        </p>
+                        {Array.isArray(room.amenities) && room.amenities.length > 0 && (
+                          <p className="text-[#858D99] text-[10.5px]">
+                            {room.amenities.slice(0, 5).join(' · ')}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                        <div className="sm:text-right">
+                          <span className="font-atelier text-xl text-white tabular-nums block">
+                            ₹{Math.round(room.pricePerNight || detailStay.price || 1200).toLocaleString('en-IN')}
+                          </span>
+                          <span className="text-[10px] font-mono text-[#858D99]">per night + GST</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const chosenId = room.id || room.name || '';
+                            const stayCopy = detailStay;
+                            setDetailStay(null);
+                            setInitialRoomId(chosenId);
+                            setSelectedStay(stayCopy);
+                            setModalOpen(true);
+                          }}
+                          className="px-4 py-2 rounded-full bg-[#C8AD80] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.14em] cursor-pointer"
+                        >
+                          Select Room
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Honest Data Provenance Note */}
+              <div className="p-3 rounded-md bg-white/[0.03] border border-white/[0.08] flex items-start gap-2 text-[11px] text-[#858D99]">
+                <Info className="w-4 h-4 text-[#C8AD80] shrink-0 mt-0.5" />
+                <span>
+                  Ratings, amenities, room categories, and live unit availability come directly from the Express hotel registry (`google_hotel_data_clean_v2.csv`). The backend dataset does not store property photo URLs or written guest review text.
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+      </dialog>
+
       <StayReservationModal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
         stay={selectedStay}
+        initialRoomId={initialRoomId}
         cityQuery={matchedCity || cityQuery}
         defaultCheckIn={defaultCheckIn}
         defaultCheckOut={defaultCheckOut}
