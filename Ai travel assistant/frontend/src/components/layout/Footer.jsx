@@ -129,15 +129,15 @@ export default function Footer() {
                 </a>
               </li>
               <li className="flex items-center gap-4 pt-1 text-[10px] uppercase tracking-[0.18em] text-[#858D99]">
-                <a href="#top" className="hover:text-white transition-colors">
-                  IG
-                </a>
-                <a href="#top" className="hover:text-white transition-colors">
-                  X
-                </a>
-                <a href="#top" className="hover:text-white transition-colors">
-                  YT
-                </a>
+                <Link to="/destinations" className="hover:text-white transition-colors">
+                  Sanctuaries
+                </Link>
+                <Link to="/explore" className="hover:text-white transition-colors">
+                  Atlas
+                </Link>
+                <Link to="/ai-studio" className="hover:text-white transition-colors">
+                  Concierge
+                </Link>
               </li>
             </ul>
           </div>

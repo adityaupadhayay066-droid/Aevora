@@ -279,8 +279,7 @@ export default function LoginPage({ defaultMode } = {}) {
           authLayout?.completeVerification({
             mode: 'register',
             name: res.user?.name || name.trim(),
-            onComplete: () =>
-              navigate(resolveSafeRedirect(null, searchParams.get('redirect')), { replace: true }),
+            onComplete: () => navigate(redirectTarget, { replace: true }),
           });
         } else {
           authLayout?.resetVerification();

@@ -1,0 +1,571 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Bell,
+  Check,
+  Copy,
+  CreditCard,
+  Download,
+  ShieldAlert,
+  Tag,
+  Upload,
+  User as UserIcon,
+} from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { dashboardApi } from '../../services/api/dashboardApi';
+import { resolveMediaUrl } from '../../services/api';
+import {
+  CapabilityNotice,
+  DashboardLoadingState,
+  DashboardSectionHeader,
+} from '../../components/dashboard/DashboardPrimitives';
+
+/**
+ * 11 / Notifications (/dashboard/notifications)
+ */
+export function DashboardNotificationsPage() {
+  const [notifications, setNotifications] = useState([]);
+  const [alerts, setAlerts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [nRes, sRes] = await Promise.allSettled([
+        dashboardApi.getNotifications(),
+        dashboardApi.getSecurityAlerts(),
+      ]);
+      if (nRes.status === 'fulfilled' && Array.isArray(nRes.value)) setNotifications(nRes.value);
+      if (sRes.status === 'fulfilled') setAlerts(sRes.value?.alerts || sRes.value || []);
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Unable to load notifications.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleMarkRead = async (id) => {
+    try {
+      await dashboardApi.markNotificationRead(id);
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, unread: false } : n)));
+    } catch {
+      // System announcements/booking holds do not use SecurityAlert mark-read
+    }
+  };
+
+  const handleResolveAlert = async (alertId) => {
+    try {
+      await dashboardApi.resolveSecurityAlert(alertId);
+      setAlerts((prev) => prev.filter((a) => a.id !== alertId));
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Failed to resolve alert.');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <DashboardSectionHeader
+        indexLabel="11"
+        category="Account & Billing"
+        title="Notifications & Security Feed"
+        subtitle="Live announcements, payment hold reminders, and account security alerts."
+      />
+
+      {error && <CapabilityNotice mode="error" title="Error" description={error} />}
+
+      {loading ? (
+        <DashboardLoadingState rows={3} />
+      ) : notifications.length === 0 && alerts.length === 0 ? (
+        <CapabilityNotice
+          mode="empty"
+          title="All Caught Up"
+          description="No unread notifications or open security alerts right now."
+        />
+      ) : (
+        <div className="space-y-5">
+          {alerts.length > 0 && (
+            <div className="space-y-2.5">
+              <h3 className="text-[10.5px] font-mono uppercase tracking-[0.2em] text-[#E4B8B8]">
+                Active Security Alerts
+              </h3>
+              {alerts.map((al) => (
+                <div
+                  key={al.id}
+                  className="p-4 rounded-[2px] bg-[#1B1212] border border-[#8B2635]/50 flex items-center justify-between gap-3 text-xs"
+                >
+                  <div className="space-y-1">
+                    <p className="font-medium text-white flex items-center gap-2">
+                      <ShieldAlert className="w-3.5 h-3.5 text-[#E4B8B8]" />
+                      <span>{al.alert_type}</span>
+                    </p>
+                    <p className="font-mono text-[#A6B1A7]">
+                      {al.details?.message || al.location || 'Security activity detected'} &bull;{' '}
+                      {al.ip_address || 'System'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleResolveAlert(al.id)}
+                    className="atelier-btn-brass px-3.5 py-1.5 text-[11px] cursor-pointer shrink-0"
+                  >
+                    Resolve
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="space-y-2.5">
+            <h3 className="text-[10.5px] font-mono uppercase tracking-[0.2em] text-[#C4A77D]">
+              Account Feed ({notifications.length})
+            </h3>
+            {notifications.map((n) => (
+              <div
+                key={n.id}
+                className="p-4 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/16 flex items-center justify-between gap-3 text-xs"
+              >
+                <div className="space-y-1">
+                  <p className="font-medium text-[#F1F3ED] flex items-center gap-2">
+                    <Bell className="w-3.5 h-3.5 text-[#C4A77D]" />
+                    <span>{n.title}</span>
+                    {n.unread && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#C4A77D] text-[#05080D] text-[9px] font-mono uppercase">
+                        New
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-[#8E9B90]">{n.message}</p>
+                </div>
+                {n.unread && String(n.id).startsWith('sec-') && (
+                  <button
+                    type="button"
+                    onClick={() => handleMarkRead(n.id)}
+                    className="atelier-btn-ghost px-3 py-1.5 text-[11px] cursor-pointer shrink-0"
+                  >
+                    Mark Read
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 12 / Payment History (/dashboard/payments)
+ */
+export function DashboardPaymentsPage() {
+  const [transactions, setTransactions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    dashboardApi
+      .getTransactions()
+      .then((res) => {
+        if (!cancelled) setTransactions(res?.transactions || []);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err?.response?.data?.message || 'Unable to load payment transactions.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleReceipt = async (bookingId) => {
+    try {
+      const blob = await dashboardApi.downloadTicketPdf(bookingId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Aveora_Receipt_${bookingId}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Receipt download failed.');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <DashboardSectionHeader
+        indexLabel="12"
+        category="Account & Billing"
+        title="Payment Ledger"
+        subtitle="Real-time settlement records and downloadable invoices from your MySQL Transactions ledger."
+      />
+
+      {error && <CapabilityNotice mode="error" title="Ledger Error" description={error} />}
+
+      {loading ? (
+        <DashboardLoadingState rows={3} />
+      ) : transactions.length === 0 ? (
+        <CapabilityNotice
+          mode="empty"
+          title="No Transactions Yet"
+          description="Your payment receipts and gateway orders will appear here after booking checkout."
+        />
+      ) : (
+        <div className="space-y-3">
+          {transactions.map((txn) => (
+            <div
+              key={txn.id}
+              className="p-4 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/16 flex flex-wrap items-center justify-between gap-4 text-xs"
+            >
+              <div className="space-y-1">
+                <p className="font-mono text-[#C4A77D] flex items-center gap-2">
+                  <CreditCard className="w-3.5 h-3.5" />
+                  <span>{txn.transaction_id}</span>
+                  <span className="text-white/40">&bull;</span>
+                  <span>{txn.payment_method || 'Gateway'}</span>
+                </p>
+                <p className="text-[#F1F3ED]">
+                  {txn.Booking
+                    ? `${txn.Booking.source_station_code} -> ${txn.Booking.destination_station_code} (Ref ${txn.Booking.booking_reference})`
+                    : `Booking #${txn.booking_id}`}
+                </p>
+              </div>
+              <div className="flex items-center gap-4">
+                <div className="text-right font-mono">
+                  <span className="text-base text-white block">
+                    ₹{Number(txn.amount || 0).toLocaleString('en-IN')}
+                  </span>
+                  <span className="text-[10px] uppercase text-[#91B39A]">{txn.status}</span>
+                </div>
+                {txn.booking_id && (
+                  <button
+                    type="button"
+                    onClick={() => handleReceipt(txn.booking_id)}
+                    className="atelier-btn-ghost px-3 py-2 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Receipt</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 13 / Coupons & Rewards (/dashboard/coupons)
+ */
+export function DashboardCouponsPage() {
+  const [loyalty, setLoyalty] = useState(null);
+  const [coupons, setCoupons] = useState([]);
+  const [copied, setCopied] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    Promise.allSettled([dashboardApi.getRewards(), dashboardApi.getCoupons()])
+      .then(([rRes, cRes]) => {
+        if (cancelled) return;
+        if (rRes.status === 'fulfilled') setLoyalty(rRes.value);
+        if (cRes.status === 'fulfilled') setCoupons(cRes.value?.coupons || []);
+        if (rRes.status === 'rejected') setError(rRes.reason?.response?.data?.message || 'Unable to load rewards.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const copyCode = (code) => {
+    navigator.clipboard?.writeText(code);
+    setCopied(code);
+    window.setTimeout(() => setCopied(''), 1800);
+  };
+
+  return (
+    <div className="space-y-6">
+      <DashboardSectionHeader
+        indexLabel="13"
+        category="Account & Billing"
+        title="Rewards & Active Promos"
+        subtitle="Track your loyalty tier, referral code, and currently active Aveora hotel promo offers."
+      />
+
+      {error && <CapabilityNotice mode="error" title="Error" description={error} />}
+
+      {loading ? (
+        <DashboardLoadingState rows={3} />
+      ) : (
+        <div className="space-y-6">
+          {loyalty && (
+            <div className="p-6 rounded-[2px] bg-[#142219] border border-[#C4A77D]/30 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C4A77D]">
+                  Aveora Loyalty Tier
+                </span>
+                <h2 className="font-atelier text-3xl text-white mt-1">
+                  {loyalty.level || 'Explorer'} &bull; {loyalty.rewards_points ?? 0} Points
+                </h2>
+              </div>
+              {loyalty.referral_code && (
+                <button
+                  type="button"
+                  onClick={() => copyCode(loyalty.referral_code)}
+                  className="atelier-btn-brass px-4 py-2 text-xs font-mono inline-flex items-center gap-2 cursor-pointer"
+                >
+                  {copied === loyalty.referral_code ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>Referral: {loyalty.referral_code}</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="space-y-3">
+            <h3 className="text-[10.5px] font-mono uppercase tracking-[0.2em] text-[#C4A77D]">
+              Active Discount Coupons ({coupons.length})
+            </h3>
+            {coupons.length === 0 ? (
+              <p className="text-xs text-[#8E9B90]">No active public coupon codes right now.</p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {coupons.map((cp) => (
+                  <div
+                    key={cp.id}
+                    className="p-4 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/18 flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div>
+                      <p className="font-mono text-sm text-[#C4A77D] font-semibold flex items-center gap-1.5">
+                        <Tag className="w-3.5 h-3.5" />
+                        <span>{cp.code}</span>
+                      </p>
+                      <p className="text-[#8E9B90] mt-0.5">
+                        {cp.discount_percentage}% off up to ₹{cp.max_discount_amount}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => copyCode(cp.code)}
+                      className="atelier-btn-ghost px-3 py-1.5 font-mono text-[11px] cursor-pointer"
+                    >
+                      {copied === cp.code ? 'Copied' : 'Copy Code'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 14 / Member Profile & Dossier Editor (/dashboard/profile)
+ */
+export function DashboardProfilePage() {
+  const { refreshUser, logout } = useAuth();
+  const [profile, setProfile] = useState(null);
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [bio, setBio] = useState('');
+  const [locationStr, setLocationStr] = useState('');
+  const [theme, setTheme] = useState('dark');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [statusMsg, setStatusMsg] = useState('');
+  const [error, setError] = useState('');
+
+  const loadProfile = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await dashboardApi.getProfile();
+      const u = data?.user || data;
+      setProfile(u);
+      setName(u?.name || '');
+      setPhone(u?.phone_number || u?.phone || '');
+      setBio(u?.bio || '');
+      setLocationStr(u?.location || '');
+      setTheme(u?.theme_preference || 'dark');
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Unable to load profile.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadProfile();
+  }, [loadProfile]);
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    setStatusMsg('');
+    try {
+      await dashboardApi.updateProfile({
+        name: name.trim(),
+        phone_number: phone.trim(),
+        bio: bio.trim(),
+        location: locationStr.trim(),
+      });
+      await dashboardApi.updateTheme(theme);
+      await refreshUser();
+      setStatusMsg('Profile dossier updated in MySQL.');
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Profile update failed.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAvatarUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append('avatar', file);
+    setError('');
+    setStatusMsg('');
+    try {
+      await dashboardApi.uploadAvatar(fd);
+      await loadProfile();
+      await refreshUser();
+      setStatusMsg('Avatar updated.');
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Avatar upload failed.');
+    }
+  };
+
+  const handleDeactivate = async () => {
+    if (!window.confirm('Temporarily deactivate your Aveora account? You can reactivate upon logging back in.')) {
+      return;
+    }
+    try {
+      await dashboardApi.deactivateAccount();
+      await logout();
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Account deactivation failed.');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <DashboardSectionHeader
+        indexLabel="14"
+        category="Account & Billing"
+        title="Member Profile"
+        subtitle="Update your traveler identity, contact phone, preferences, and avatar."
+      />
+
+      {error && <CapabilityNotice mode="error" title="Profile Error" description={error} />}
+      {statusMsg && (
+        <div className="p-3.5 rounded-[2px] bg-[#0F1D18] border border-[#4E8B63]/45 text-xs text-[#91B39A]">
+          {statusMsg}
+        </div>
+      )}
+
+      {loading ? (
+        <DashboardLoadingState rows={3} />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-4 p-6 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/18 flex flex-col items-center text-center gap-4">
+            {profile?.profile_image ? (
+              <img
+                src={resolveMediaUrl(profile.profile_image)}
+                alt={name || 'Avatar'}
+                className="w-24 h-24 rounded-full object-cover border-2 border-[#C4A77D]/60"
+              />
+            ) : (
+              <div className="w-24 h-24 rounded-full bg-[#142219] border border-[#C4A77D]/40 flex items-center justify-center text-[#C4A77D]">
+                <UserIcon className="w-9 h-9" />
+              </div>
+            )}
+            <div>
+              <h3 className="font-atelier text-2xl text-white">{profile?.name}</h3>
+              <p className="text-xs font-mono text-[#8E9B90]">{profile?.email}</p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2">
+              <label className="atelier-btn-brass px-3.5 py-2 text-[11px] inline-flex items-center gap-1.5 cursor-pointer">
+                <Upload className="w-3.5 h-3.5" />
+                <span>Upload Avatar</span>
+                <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
+              </label>
+              {profile?.profile_image && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await dashboardApi.removeAvatar();
+                    loadProfile();
+                  }}
+                  className="atelier-btn-ghost px-3 py-2 text-[11px] cursor-pointer"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+          </div>
+
+          <form
+            onSubmit={handleSave}
+            className="lg:col-span-8 p-6 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/18 space-y-4 text-xs"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block font-mono uppercase text-[10px] text-[#8E9B90] mb-1">Full Name</label>
+                <input value={name} onChange={(e) => setName(e.target.value)} required className="atelier-input w-full h-10 px-3" />
+              </div>
+              <div>
+                <label className="block font-mono uppercase text-[10px] text-[#8E9B90] mb-1">Phone Number</label>
+                <input value={phone} onChange={(e) => setPhone(e.target.value)} className="atelier-input w-full h-10 px-3" />
+              </div>
+              <div>
+                <label className="block font-mono uppercase text-[10px] text-[#8E9B90] mb-1">Home City / Hub</label>
+                <input value={locationStr} onChange={(e) => setLocationStr(e.target.value)} className="atelier-input w-full h-10 px-3" />
+              </div>
+              <div>
+                <label className="block font-mono uppercase text-[10px] text-[#8E9B90] mb-1">Theme Preference</label>
+                <select value={theme} onChange={(e) => setTheme(e.target.value)} className="atelier-input w-full h-10 px-3">
+                  <option value="dark">Obsidian Dark</option>
+                  <option value="system">System Match</option>
+                  <option value="light">Light Editorial</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="block font-mono uppercase text-[10px] text-[#8E9B90] mb-1">Traveler Notes / Bio</label>
+              <textarea rows={3} value={bio} onChange={(e) => setBio(e.target.value)} className="atelier-input w-full p-3" />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <button type="submit" disabled={saving} className="atelier-btn-brass px-6 py-2.5 cursor-pointer">
+                {saving ? 'Saving...' : 'Save Dossier Changes'}
+              </button>
+              <button type="button" onClick={handleDeactivate} className="text-[11px] font-mono text-[#E4B8B8] hover:underline cursor-pointer">
+                Deactivate Account
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

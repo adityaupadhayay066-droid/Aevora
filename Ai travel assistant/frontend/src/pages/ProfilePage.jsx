@@ -87,7 +87,14 @@ export default function ProfilePage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Link
+                    to="/dashboard/profile"
+                    className="px-4 py-2 rounded-[2px] bg-[#C4A77D] hover:bg-[#d6be96] text-[#05080D] text-xs font-semibold uppercase tracking-[0.14em] flex items-center gap-2 transition-colors"
+                  >
+                    <User className="w-3.5 h-3.5" />
+                    <span>Edit Member Dossier</span>
+                  </Link>
                   {isAdmin && (
                     <Link
                       to="/admin"

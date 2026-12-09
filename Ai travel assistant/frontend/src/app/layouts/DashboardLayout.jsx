@@ -309,17 +309,20 @@ export default function DashboardLayout() {
               const Icon = item.icon;
               if (item.isSos) {
                 return (
-                  <button
+                  <NavLink
                     key={item.code}
-                    type="button"
+                    to={item.to}
                     title={compact ? `${item.code} ${item.name}` : undefined}
-                    onClick={() => {
-                      closeDrawer();
-                      openSOS();
-                    }}
-                    className={`w-full flex items-center ${
-                      compact ? 'justify-center px-2' : 'justify-between px-2.5'
-                    } py-2.5 rounded-[2px] text-[12px] font-atelier-sans transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C81E32] border border-[#C81E32]/35 bg-[#C81E32]/12 text-[#F8F4F0] hover:bg-[#C81E32]/25 hover:border-[#C81E32]/70 cursor-pointer`}
+                    onClick={closeDrawer}
+                    className={({ isActive }) =>
+                      `flex items-center ${
+                        compact ? 'justify-center px-2' : 'justify-between px-2.5'
+                      } py-2.5 rounded-[2px] text-[12px] font-atelier-sans transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C81E32] border ${
+                        isActive
+                          ? 'border-[#C81E32] bg-[#C81E32]/25 text-white'
+                          : 'border-[#C81E32]/35 bg-[#C81E32]/12 text-[#F8F4F0] hover:bg-[#C81E32]/25 hover:border-[#C81E32]/70'
+                      }`
+                    }
                   >
                     <span className="flex items-center gap-2.5 min-w-0 w-full">
                       {!compact && (
@@ -330,7 +333,7 @@ export default function DashboardLayout() {
                       <Icon className="w-3.5 h-3.5 shrink-0 text-[#DC2626]" />
                       {!compact && <span className="truncate tracking-[0.01em]">{item.name}</span>}
                     </span>
-                  </button>
+                  </NavLink>
                 );
               }
               const customPrefixMatch =

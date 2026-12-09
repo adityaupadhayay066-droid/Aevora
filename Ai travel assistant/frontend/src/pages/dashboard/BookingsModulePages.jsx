@@ -1,0 +1,499 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  CreditCard,
+  Download,
+  Eye,
+  RefreshCw,
+  Search,
+  Ticket,
+  XCircle,
+} from 'lucide-react';
+import { dashboardApi } from '../../services/api/dashboardApi';
+import {
+  CapabilityNotice,
+  DashboardLoadingState,
+  DashboardSectionHeader,
+} from '../../components/dashboard/DashboardPrimitives';
+
+/**
+ * 02 / My Bookings (/dashboard/bookings)
+ */
+export function DashboardBookingsPage() {
+  const [bookings, setBookings] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [actionMsg, setActionMsg] = useState('');
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [search, setSearch] = useState('');
+
+  const loadBookings = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await dashboardApi.getBookings({ page: 1, limit: 40 });
+      setBookings(res?.bookings || []);
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Unable to load bookings.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadBookings();
+  }, [loadBookings]);
+
+  const handleCancel = async (bookingId) => {
+    setActionMsg('');
+    setError('');
+    try {
+      const res = await dashboardApi.cancelBooking(bookingId);
+      setActionMsg(res?.message || 'Booking cancelled.');
+      loadBookings();
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Cancellation failed.');
+    }
+  };
+
+  const handleDownloadPdf = async (booking) => {
+    setError('');
+    try {
+      const blob = await dashboardApi.downloadTicketPdf(booking.id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Aveora_Ticket_${booking.booking_reference || booking.id}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Failed to generate ticket PDF.');
+    }
+  };
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return bookings.filter((b) => {
+      const matchStatus = statusFilter === 'All' || b.booking_status === statusFilter;
+      const matchQuery =
+        !q ||
+        String(b.booking_reference || '').toLowerCase().includes(q) ||
+        String(b.train_number || '').toLowerCase().includes(q) ||
+        String(b.source_station_code || '').toLowerCase().includes(q) ||
+        String(b.destination_station_code || '').toLowerCase().includes(q);
+      return matchStatus && matchQuery;
+    });
+  }, [bookings, statusFilter, search]);
+
+  return (
+    <div className="space-y-6">
+      <DashboardSectionHeader
+        indexLabel="02"
+        category="Travel & Bookings"
+        title="My Bookings"
+        subtitle="Manage your verified railway bookings, inspect payment statuses, download official PDF tickets, or process cancellations."
+        actions={
+          <div className="flex items-center gap-2">
+            <Link to="/explore" className="atelier-btn-brass px-4 py-2 text-xs">
+              + New Booking
+            </Link>
+            <button
+              type="button"
+              onClick={loadBookings}
+              disabled={loading}
+              className="atelier-btn-ghost px-3 py-2 cursor-pointer"
+              aria-label="Refresh bookings"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+        }
+      />
+
+      {error && <CapabilityNotice mode="error" title="Action Error" description={error} />}
+      {actionMsg && (
+        <div className="p-3.5 rounded-[2px] bg-[#0F1D18] border border-[#4E8B63]/45 text-xs text-[#91B39A]">
+          {actionMsg}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="w-3.5 h-3.5 text-[#C4A77D] absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Filter by reference, train #, or station..."
+            className="atelier-input w-full h-10 pl-9 pr-3 text-xs"
+          />
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {['All', 'Confirmed', 'Pending', 'Cancelled'].map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(st)}
+              className={`px-3 py-1.5 rounded-[2px] text-[10.5px] font-mono uppercase border cursor-pointer ${
+                statusFilter === st
+                  ? 'bg-[#142219] border-[#C4A77D] text-[#F1F3ED]'
+                  : 'bg-[#111A14] border-[#C4A77D]/16 text-[#8E9B90]'
+              }`}
+            >
+              {st}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {loading ? (
+        <DashboardLoadingState rows={4} />
+      ) : filtered.length === 0 ? (
+        <CapabilityNotice
+          mode="empty"
+          title="No Matching Bookings"
+          description="You do not have any bookings under this filter yet."
+          action={
+            <Link to="/explore" className="atelier-btn-brass px-5 py-2">
+              Search Routes
+            </Link>
+          }
+        />
+      ) : (
+        <div className="space-y-3">
+          {filtered.map((bk) => (
+            <div
+              key={bk.id}
+              className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/16 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+            >
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Ticket className="w-4 h-4 text-[#C4A77D]" />
+                  <span className="font-mono text-xs text-[#C4A77D]">
+                    {bk.booking_reference || `BK-${bk.id}`}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-[#0B100D] border border-white/10 text-[10px] font-mono text-white">
+                    {bk.booking_status}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-[#0B100D] border border-white/10 text-[10px] font-mono text-[#91B39A]">
+                    {bk.payment_status}
+                  </span>
+                </div>
+                <h3 className="font-atelier text-xl text-[#F1F3ED]">
+                  {bk.source_station_code} &rarr; {bk.destination_station_code} &bull; Train #
+                  {bk.train_number}
+                </h3>
+                <p className="text-xs font-mono text-[#8E9B90]">
+                  Class: {bk.travel_class} &bull; Date: {bk.journey_date || 'Scheduled'} &bull; Fare: ₹
+                  {Number(bk.ticket_fare || 0).toLocaleString('en-IN')}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Link
+                  to={`/dashboard/bookings/${bk.id}`}
+                  className="atelier-btn-brass px-3.5 py-2 text-[11px] inline-flex items-center gap-1.5"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Details &amp; Pay</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => handleDownloadPdf(bk)}
+                  className="atelier-btn-ghost px-3.5 py-2 text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>PDF Ticket</span>
+                </button>
+                {bk.booking_status !== 'Cancelled' && (
+                  <button
+                    type="button"
+                    onClick={() => handleCancel(bk.id)}
+                    className="px-3.5 py-2 rounded-[2px] border border-[#8B2635]/60 text-[#E4B8B8] hover:bg-[#8B2635]/20 text-[11px] font-mono inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <XCircle className="w-3.5 h-3.5" />
+                    <span>Cancel</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 03 / Booking Details & Payment Checkout (/dashboard/bookings/:id)
+ */
+export function DashboardBookingDetailsPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+
+  const [booking, setBooking] = useState(null);
+  const [paymentInfo, setPaymentInfo] = useState(null);
+  const [ticketHtml, setTicketHtml] = useState('');
+  const [orderResult, setOrderResult] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [statusMsg, setStatusMsg] = useState('');
+
+  const loadDetails = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await dashboardApi.getBookings({ page: 1, limit: 50 });
+      const list = res?.bookings || [];
+      const target =
+        id === 'latest'
+          ? list[0]
+          : list.find((b) => String(b.id) === String(id) || b.booking_reference === id);
+
+      if (!target) {
+        setBooking(null);
+        setLoading(false);
+        return;
+      }
+      setBooking(target);
+
+      const pStatus = await dashboardApi.getPaymentStatus(target.id).catch(() => null);
+      setPaymentInfo(pStatus);
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Unable to load booking details.');
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    loadDetails();
+  }, [loadDetails]);
+
+  const handleInitPaymentOrder = async () => {
+    if (!booking) return;
+    setBusy(true);
+    setError('');
+    setStatusMsg('');
+    try {
+      const ord = await dashboardApi.createPaymentOrder(booking.id);
+      setOrderResult(ord);
+      setStatusMsg(
+        `Server payment order ${ord.order_id} generated for ₹${ord.amount}. Complete payment via Razorpay gateway or inspect checkout status below.`
+      );
+      loadDetails();
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Could not initiate payment order.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRecordPendingMethod = async (method) => {
+    if (!booking) return;
+    setBusy(true);
+    setError('');
+    try {
+      const res = await dashboardApi.createPaymentTransaction({
+        booking_id: booking.id,
+        payment_method: method,
+        details: `Initiated ${method} checkout session for ${booking.booking_reference}`,
+      });
+      setStatusMsg(res?.message || 'Transaction intent logged.');
+      loadDetails();
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Transaction request failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRefund = async () => {
+    if (!booking) return;
+    setBusy(true);
+    setError('');
+    try {
+      const res = await dashboardApi.requestRefund({
+        booking_id: booking.id,
+        reason: 'Requested from Traveler Dashboard',
+      });
+      setStatusMsg(res?.message || 'Refund processed.');
+      loadDetails();
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Refund request rejected.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePreviewHtml = async () => {
+    if (!booking) return;
+    setError('');
+    try {
+      const html = await dashboardApi.fetchTicketHtml(booking.id);
+      setTicketHtml(typeof html === 'string' ? html : '');
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Failed to render HTML ticket.');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <DashboardSectionHeader
+        indexLabel="03"
+        category="Travel & Bookings"
+        title="Booking Dossier & Checkout"
+        subtitle="Inspect fare settlement, gateway order binding, passenger manifest, and downloadable tickets."
+        actions={
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard/bookings')}
+            className="atelier-btn-ghost px-4 py-2 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Bookings</span>
+          </button>
+        }
+      />
+
+      {error && <CapabilityNotice mode="error" title="Booking Action Error" description={error} />}
+      {statusMsg && (
+        <div className="p-4 rounded-[2px] bg-[#0F1D18] border border-[#4E8B63]/45 text-xs text-[#91B39A]">
+          {statusMsg}
+        </div>
+      )}
+
+      {loading ? (
+        <DashboardLoadingState rows={3} />
+      ) : !booking ? (
+        <CapabilityNotice
+          mode="empty"
+          title="Booking Not Found"
+          description="No matching reservation record was found for your account."
+          action={
+            <Link to="/dashboard/bookings" className="atelier-btn-brass px-5 py-2">
+              View My Bookings
+            </Link>
+          }
+        />
+      ) : (
+        <div className="space-y-6">
+          <div className="p-6 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/20 grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="space-y-2 text-xs">
+              <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#C4A77D]">
+                Reference {booking.booking_reference || booking.id}
+              </span>
+              <h2 className="font-atelier text-2xl text-[#F1F3ED]">
+                {booking.source_station_code} &rarr; {booking.destination_station_code}
+              </h2>
+              <p className="font-mono text-[#8E9B90]">
+                Train #{booking.train_number} &bull; Class {booking.travel_class} &bull;{' '}
+                {booking.journey_date || 'Scheduled'}
+              </p>
+              <p className="font-mono text-[#8E9B90]">
+                Status: <span className="text-white">{booking.booking_status}</span> &bull; Payment:{' '}
+                <span className="text-[#C4A77D]">{booking.payment_status}</span>
+              </p>
+            </div>
+
+            <div className="space-y-2 text-xs md:text-right">
+              <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#8E9B90] block">
+                Authoritative Fare
+              </span>
+              <p className="font-atelier text-3xl text-[#C4A77D]">
+                ₹{Number(booking.ticket_fare || 0).toLocaleString('en-IN')}
+              </p>
+              {paymentInfo?.transaction && (
+                <p className="font-mono text-[11px] text-[#91B39A]">
+                  Txn {paymentInfo.transaction.transaction_id} ({paymentInfo.transaction.status})
+                </p>
+              )}
+              <div className="pt-2 flex flex-wrap md:justify-end gap-2">
+                {booking.payment_status !== 'Paid' && booking.booking_status !== 'Cancelled' && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleInitPaymentOrder}
+                      className="atelier-btn-brass px-4 py-2 text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <CreditCard className="w-3.5 h-3.5" />
+                      <span>Create Payment Order</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleRecordPendingMethod('UPI')}
+                      className="atelier-btn-ghost px-3.5 py-2 text-[11px] cursor-pointer"
+                    >
+                      Log UPI Checkout
+                    </button>
+                  </>
+                )}
+                {booking.payment_status === 'Paid' && booking.booking_status !== 'Refunded' && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleRefund}
+                    className="px-3.5 py-2 rounded-[2px] border border-[#8B2635]/60 text-[#E4B8B8] text-[11px] font-mono cursor-pointer"
+                  >
+                    Request Cancellation Refund
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handlePreviewHtml}
+                  className="atelier-btn-ghost px-3.5 py-2 text-[11px] cursor-pointer"
+                >
+                  Preview E-Ticket
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {orderResult && (
+            <div className="p-4 rounded-[2px] bg-[#0B100D] border border-[#C4A77D]/30 text-xs font-mono space-y-1">
+              <p className="text-[#C4A77D]">Gateway Order Prepared</p>
+              <p className="text-[#F1F3ED]">
+                Order ID: {orderResult.order_id} &bull; Transaction: {orderResult.transaction_id} &bull; Currency: {orderResult.currency}
+              </p>
+            </div>
+          )}
+
+          {Array.isArray(booking.passengers) && booking.passengers.length > 0 && (
+            <div className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/16 space-y-3">
+              <h3 className="text-[10.5px] font-mono uppercase tracking-[0.2em] text-[#C4A77D]">
+                Passenger Manifest ({booking.passengers.length})
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {booking.passengers.map((p, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3 rounded-[2px] bg-[#0B100D] border border-[#C4A77D]/12 text-xs flex justify-between"
+                  >
+                    <span className="text-white font-medium">{p.name}</span>
+                    <span className="font-mono text-[#8E9B90]">
+                      {p.age} yrs &bull; {p.gender} &bull; {p.berth_preference || p.seat_preference || 'Std'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {ticketHtml && (
+            <div className="rounded-[2px] border border-[#C4A77D]/25 overflow-hidden bg-white">
+              <iframe
+                title="Aveora Official E-Ticket Preview"
+                srcDoc={ticketHtml}
+                className="w-full h-[540px]"
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

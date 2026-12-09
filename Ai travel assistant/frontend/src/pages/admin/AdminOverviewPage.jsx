@@ -296,12 +296,16 @@ export default function AdminOverviewPage() {
                 tone="emerald"
               />
               <RadialTelemetryGauge
-                value={activeSosCount > 0 ? 100 : 100}
-                label="SOS Dispatch Readiness"
+                value={
+                  sosAlerts.length > 0
+                    ? Math.round(((sosAlerts.length - activeSosCount) / sosAlerts.length) * 100)
+                    : 100
+                }
+                label="SOS Incident Clearance"
                 sublabel={
                   activeSosCount > 0
-                    ? `${activeSosCount} active incident(s)`
-                    : 'All channels standby'
+                    ? `${activeSosCount} active of ${sosAlerts.length} alert(s)`
+                    : `${sosAlerts.length} resolved • All clear`
                 }
                 tone={activeSosCount > 0 ? 'crimson' : 'emerald'}
               />
