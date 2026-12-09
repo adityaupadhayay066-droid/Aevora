@@ -152,7 +152,7 @@ const deleteDestination = async (req, res) => {
 
 const getPublicDestinations = async (req, res) => {
     try {
-        const { search = '', limit = 50 } = req.query;
+        const { search = '', limit = 50 } = req.query || {};
         const where = { status: 'active' };
         if (search && search.trim()) {
             const q = `%${search.trim()}%`;

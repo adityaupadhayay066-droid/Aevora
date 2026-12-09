@@ -21,7 +21,7 @@ const getGraphData = async (req, res) => {
 
         const [bookings, trips, favorites] = userId
             ? await Promise.all([
-                Booking.findAll({ where: { user_id: userId }, order: [['created_at', 'DESC']], limit: 6 }),
+                Booking.findAll({ where: { user_id: userId }, order: [['booking_date', 'DESC']], limit: 6 }),
                 Trip.findAll({ where: { user_id: userId }, order: [['created_at', 'DESC']], limit: 6 }),
                 FavoriteRoute.findAll({ where: { user_id: userId }, order: [['created_at', 'DESC']], limit: 6 })
             ])
