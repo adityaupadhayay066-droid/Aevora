@@ -158,9 +158,8 @@ export default function AdminConsolePage() {
   };
 
   return (
-    <div className="min-h-screen pt-24 sm:pt-28 pb-16 bg-[#0B100D] atelier-grain text-[#F1F3ED] font-atelier-sans">
-      <Container className="max-w-7xl mx-auto">
-        <DashboardSectionHeader
+    <div className="space-y-6 text-[#F1F3ED] font-atelier-sans">
+      <DashboardSectionHeader
           indexLabel="ADMIN"
           category={`Governance • ${String(user?.admin_role || user?.role || 'admin').toUpperCase()}`}
           title="Administrator Operations Console"
@@ -318,7 +317,7 @@ export default function AdminConsolePage() {
             </form>
 
             <div className="overflow-x-auto rounded-[2px] border border-[#C4A77D]/18 bg-[#111A14]">
-              <table className="w-full text-left border-collapse">
+              <table className="w-full min-w-[640px] text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[#C4A77D]/16 text-[10px] uppercase tracking-[0.2em] text-[#8E9B90]">
                     <th className="py-3 px-4">ID</th>
@@ -355,7 +354,7 @@ export default function AdminConsolePage() {
           </div>
         ) : activeTab === 'bookings' ? (
           <div className="overflow-x-auto rounded-[2px] border border-[#C4A77D]/18 bg-[#111A14]">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[640px] text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#C4A77D]/16 text-[10px] uppercase tracking-[0.2em] text-[#8E9B90]">
                   <th className="py-3 px-4">Reference</th>
@@ -596,7 +595,6 @@ export default function AdminConsolePage() {
             )}
           </div>
         )}
-      </Container>
     </div>
   );
 }

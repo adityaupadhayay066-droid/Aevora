@@ -123,19 +123,19 @@ export default function Footer() {
               <li>
                 <a
                   href="mailto:concierge@aveora.travel"
-                  className="hover:text-[#C7AD85] transition-colors"
+                  className="hover:text-[#C7AD85] transition-colors break-words focus-visible:outline-1 focus-visible:outline-[#C7AD85]"
                 >
                   concierge@aveora.travel
                 </a>
               </li>
-              <li className="flex items-center gap-4 pt-1 text-[10px] uppercase tracking-[0.18em] text-[#858D99]">
-                <Link to="/destinations" className="hover:text-white transition-colors">
+              <li className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-[10px] uppercase tracking-[0.18em] text-[#858D99]">
+                <Link to="/destinations" className="hover:text-white transition-colors focus-visible:outline-1 focus-visible:outline-[#C7AD85]">
                   Sanctuaries
                 </Link>
-                <Link to="/explore" className="hover:text-white transition-colors">
+                <Link to="/explore" className="hover:text-white transition-colors focus-visible:outline-1 focus-visible:outline-[#C7AD85]">
                   Atlas
                 </Link>
-                <Link to="/ai-studio" className="hover:text-white transition-colors">
+                <Link to="/ai-studio" className="hover:text-white transition-colors focus-visible:outline-1 focus-visible:outline-[#C7AD85]">
                   Concierge
                 </Link>
               </li>

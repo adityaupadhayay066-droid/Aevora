@@ -95,15 +95,22 @@ export default function DestinationBookingStudio({ destination }) {
   const [bookedJourney, setBookedJourney] = useState(null);
   const [staysHighlighted, setStaysHighlighted] = useState(false);
 
-  // Sync destination gateway query when user switches between destinations
+  // Sync destination gateway query & reset transient modal/ledger state when user switches destinations
   useEffect(() => {
     setOriginQuery(meta.defaultOrigin);
     setDestinationQuery(meta.stationQuery);
+    setReturnDate(addLocalDaysISO(departureDate || todayISO, 3));
+    setSearchError('');
+    setBookingModalOpen(false);
+    setLiveModalOpen(false);
+    setIsLedgerOpen(false);
     setBookedJourney(null);
     setStaysHighlighted(false);
     searchMultiModalRoutes({
       origin: meta.defaultOrigin,
       destination: meta.stationQuery,
+      date: departureDate,
+      passengers,
     });
   }, [destination?.id, meta.defaultOrigin, meta.stationQuery]);
 
@@ -177,7 +184,7 @@ export default function DestinationBookingStudio({ destination }) {
               Book <span className="italic text-[#C8AD80]">{destination.name}</span> &amp; Curated Stays
             </h2>
             <p className="text-xs sm:text-sm text-[#A4ADA4] max-w-2xl leading-relaxed">
-              Let Aveora AI recommend your optimal transport mode into {meta.stationQuery}, reserve your journey tickets, and immediately book hotels or backpacker hostels for your arrival dates.
+              Let Aveora AI recommend your optimal transport mode into {destinationQuery || meta.stationQuery}, reserve your journey tickets, and immediately book hotels or backpacker hostels for your arrival dates.
             </p>
           </div>
 
@@ -209,7 +216,7 @@ export default function DestinationBookingStudio({ destination }) {
             </span>
             <div className="min-w-0">
               <span className="text-xs font-medium text-white block">AI Route &amp; Transport Advice</span>
-              <span className="text-[11px] text-[#A4ADA4] truncate block">Gateway: {meta.stationQuery}</span>
+              <span className="text-[11px] text-[#A4ADA4] truncate block">Gateway: {destinationQuery || meta.stationQuery}</span>
             </div>
           </div>
 

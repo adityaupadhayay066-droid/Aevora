@@ -25,7 +25,7 @@ export function DashboardFoodPage() {
     try {
       const res = await dashboardApi.discoverFood({
         city: targetCity.trim() || undefined,
-        vegetarian: veg ? true : undefined,
+        veg: veg ? 'true' : undefined,
       });
       setItems(res?.recommendations || res?.foods || []);
     } catch (err) {
@@ -120,19 +120,22 @@ export function DashboardFoodPage() {
                 <div className="flex items-center justify-between text-[10px] font-mono uppercase text-[#C4A77D]">
                   <span className="inline-flex items-center gap-1">
                     <Utensils className="w-3 h-3" />
-                    {f.city || f.station_code || 'Regional'}
+                    {f.city || city || 'Regional'}
                   </span>
                   <span>{f.is_veg || f.vegetarian ? 'Pure Veg' : f.cuisine_type || 'Local'}</span>
                 </div>
                 <h3 className="font-atelier text-xl text-[#F1F3ED]">{f.dish_name || f.food_name || f.name}</h3>
                 <p className="text-xs text-[#8E9B90]">
-                  {f.restaurant_name || 'Verified Hub Eatery'} &bull; Avg ₹{f.avg_cost || f.price || 180}
+                  {f.restaurant || f.restaurant_name || 'Verified Hub Eatery'} &bull;{' '}
+                  {f.min_price ?? f.avg_cost ?? f.price
+                    ? `From ₹${Number(f.min_price ?? f.avg_cost ?? f.price).toLocaleString('en-IN')}`
+                    : 'Market Price'}
                 </p>
               </div>
-              {f.id && (
+              {f.restaurant_id && (
                 <button
                   type="button"
-                  onClick={() => inspectRestaurant(f.id)}
+                  onClick={() => inspectRestaurant(f.restaurant_id)}
                   className="text-left text-[11px] font-mono text-[#C4A77D] hover:underline cursor-pointer"
                 >
                   Inspect Hub Details &rarr;
@@ -176,7 +179,7 @@ export function DashboardCarbonPage() {
 
   const inspectTripCarbon = async (tripId) => {
     try {
-      const detail = await dashboardApi.getTripCarbon(tripId);
+      const detail = await dashboardApi.getTripCarbonEmission(tripId);
       setTripDetail(detail);
     } catch (err) {
       setError(err?.response?.data?.message || 'Could not calculate trip emissions.');
@@ -225,17 +228,32 @@ export function DashboardCarbonPage() {
           </div>
 
           {tripDetail && (
-            <div className="p-5 rounded-[2px] bg-[#142219] border border-[#4E8B63]/45 space-y-2 text-xs">
-              <div className="flex items-center justify-between">
+            <div className="p-5 rounded-[2px] bg-[#142219] border border-[#4E8B63]/45 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-[#91B39A] uppercase tracking-[0.18em]">
                   <Leaf className="w-3.5 h-3.5 inline mr-1.5" />
                   Trip #{tripDetail.trip_id} Breakdown ({tripDetail.source} &rarr; {tripDetail.destination})
                 </span>
                 <span className="font-mono text-[#C4A77D]">{tripDetail.distance_km} km</span>
               </div>
-              <p className="text-[#F1F3ED] font-mono">
-                Chosen ({tripDetail.chosen_mode}): {JSON.stringify(tripDetail.emissions)}
-              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono">
+                <div className="p-2.5 rounded-[2px] bg-[#0B100D] border border-[#C4A77D]/12">
+                  <span className="block text-[10px] text-[#8E9B90]">Chosen Mode</span>
+                  <span className="text-[#F1F3ED]">{tripDetail.chosen_mode || 'Train'}</span>
+                </div>
+                <div className="p-2.5 rounded-[2px] bg-[#0B100D] border border-[#C4A77D]/12">
+                  <span className="block text-[10px] text-[#8E9B90]">Trip Emissions</span>
+                  <span className="text-[#F1F3ED]">
+                    {tripDetail.emissions?.chosen_co2_kg ?? tripDetail.emissions?.rail_co2_kg ?? '—'} kg CO₂
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-[2px] bg-[#0B100D] border border-[#C4A77D]/12">
+                  <span className="block text-[10px] text-[#8E9B90]">Saved vs Flight</span>
+                  <span className="text-[#91B39A]">
+                    {tripDetail.emissions?.saved_vs_flight_kg ?? 0} kg CO₂
+                  </span>
+                </div>
+              </div>
             </div>
           )}
 
@@ -248,15 +266,15 @@ export function DashboardCarbonPage() {
                 {trips.map((tr) => (
                   <div
                     key={tr.id}
-                    className="p-3 rounded-[2px] bg-[#0B100D] border border-[#C4A77D]/12 flex items-center justify-between gap-2 text-xs"
+                    className="p-3 rounded-[2px] bg-[#0B100D] border border-[#C4A77D]/12 flex flex-wrap items-center justify-between gap-2 text-xs"
                   >
-                    <span className="text-[#F1F3ED]">
+                    <span className="text-[#F1F3ED] min-w-0">
                       {tr.source || 'Origin'} &rarr; {tr.destination} ({tr.travel_mode || 'Train'})
                     </span>
                     <button
                       type="button"
                       onClick={() => inspectTripCarbon(tr.id)}
-                      className="text-[11px] font-mono text-[#C4A77D] hover:underline cursor-pointer"
+                      className="text-[11px] font-mono text-[#C4A77D] hover:underline cursor-pointer shrink-0"
                     >
                       Calculate CO₂
                     </button>

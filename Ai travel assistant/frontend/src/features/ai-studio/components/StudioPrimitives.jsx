@@ -214,7 +214,7 @@ export function StudioErrorBanner({ message, onRetry }) {
     >
       <div className="flex items-center gap-2.5 min-w-0">
         <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
-        <span className="truncate">{message}</span>
+        <span className="break-words">{message}</span>
       </div>
       {onRetry && (
         <button

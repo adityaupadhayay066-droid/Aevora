@@ -1,4 +1,4 @@
-const { SosAlert, User } = require('../models');
+const { SosAlert, SecurityAlert, User } = require('../models');
 const { sendEmail } = require('../services/emailService');
 const parser = require('ua-parser-js');
 
@@ -49,14 +49,64 @@ exports.triggerSOS = async (req, res) => {
 
 exports.getAlerts = async (req, res) => {
     try {
-        if (!req.user || req.user.role !== 'admin') {
+        if (!req.user || (req.user.role !== 'admin' && !req.user.admin_role)) {
             return res.status(403).json({ message: 'Forbidden: Administrator privileges required to access emergency alerts.' });
         }
-        const alerts = await SosAlert.findAll({
-            order: [['timestamp', 'DESC']],
-            limit: 100
+        const [legacyAlerts, securitySosAlerts] = await Promise.all([
+            SosAlert.findAll({
+                order: [['timestamp', 'DESC']],
+                limit: 100
+            }),
+            SecurityAlert
+                ? SecurityAlert.findAll({
+                      where: { alert_type: 'SOS_DISPATCHED' },
+                      order: [['created_at', 'DESC']],
+                      limit: 100
+                  })
+                : Promise.resolve([])
+        ]);
+
+        const normalizedLegacy = legacyAlerts.map((a) => {
+            const plain = a.toJSON ? a.toJSON() : a;
+            return {
+                ...plain,
+                source_table: 'sos_alerts',
+                emergency_type: plain.emergency_type || 'SOS Dispatch',
+                location_name: plain.location || 'Location unavailable',
+                timestamp: plain.timestamp || plain.created_at
+            };
         });
-        res.status(200).json(alerts);
+
+        const normalizedSecurity = securitySosAlerts.map((a) => {
+            const plain = a.toJSON ? a.toJSON() : a;
+            let details = plain.details || {};
+            if (typeof details === 'string') {
+                try {
+                    details = JSON.parse(details);
+                } catch {
+                    details = {};
+                }
+            }
+            return {
+                id: `sec-${plain.id}`,
+                security_alert_id: plain.id,
+                source_table: 'security_alerts',
+                user_id: plain.user_id,
+                emergency_type: details.emergency_type || 'SOS_DISPATCHED',
+                location_name: details.location_name || plain.location || 'Location unavailable',
+                latitude: details.latitude ?? null,
+                longitude: details.longitude ?? null,
+                note: details.note || null,
+                status: plain.resolved ? 'resolved' : 'active',
+                timestamp: plain.created_at || plain.updated_at
+            };
+        });
+
+        const merged = [...normalizedSecurity, ...normalizedLegacy].sort(
+            (a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0)
+        );
+
+        res.status(200).json(merged);
     } catch (error) {
         console.error('Error fetching SOS alerts:', error);
         res.status(500).json({ message: 'Server Error fetching SOS alerts' });

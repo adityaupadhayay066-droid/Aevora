@@ -70,7 +70,7 @@ export function AdminUsersPage() {
         adminApi.getUserById(id),
         adminApi.getUserActivity(id).catch(() => ({ activity: [] })),
       ]);
-      setInspected(detailRes?.user || detailRes);
+      setInspected(detailRes?.user ? { ...detailRes.user, stats: detailRes.stats } : detailRes);
       setActivity(actRes?.activity || []);
     } catch (err) {
       setError(err?.response?.data?.message || 'Could not inspect member dossier.');
@@ -165,10 +165,10 @@ export function AdminUsersPage() {
         {selectedIds.length > 0 && (
           <div className="flex items-center gap-2 text-xs">
             <span className="font-mono text-[#C4A77D]">{selectedIds.length} selected</span>
-            <button type="button" onClick={() => handleBulkAction('activate')} className="atelier-btn-ghost px-3 py-1.5 cursor-pointer">
+            <button type="button" onClick={() => handleBulkAction('enable')} className="atelier-btn-ghost px-3 py-1.5 cursor-pointer">
               Activate
             </button>
-            <button type="button" onClick={() => handleBulkAction('suspend')} className="px-3 py-1.5 rounded-[2px] border border-[#8B2635]/60 text-[#E4B8B8] cursor-pointer">
+            <button type="button" onClick={() => handleBulkAction('disable')} className="px-3 py-1.5 rounded-[2px] border border-[#8B2635]/60 text-[#E4B8B8] cursor-pointer">
               Suspend
             </button>
           </div>
@@ -245,7 +245,7 @@ export function AdminUsersPage() {
                   <div className="font-mono text-[11px] text-[#8A968C] space-y-1">
                     <p>Email: {inspected.email}</p>
                     <p>Status: {inspected.account_status}</p>
-                    <p>Bookings: {inspected.bookingCount ?? inspected.stats?.bookings ?? 0}</p>
+                    <p>Bookings: {inspected.bookingCount ?? inspected.stats?.totalBookings ?? inspected.stats?.bookings ?? 0}</p>
                   </div>
                   <form onSubmit={handlePasswordReset} className="space-y-2 pt-2 border-t border-white/10">
                     <label className="block font-mono text-[10px] uppercase text-[#C4A77D]">
@@ -589,17 +589,20 @@ export function AdminCorridorsPage() {
 
       {sourcesHealth && (
         <div className="p-4 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 flex flex-wrap gap-6 text-xs font-mono">
-          <span>Provider Mode: {sourcesHealth.mode || 'Verified DB + Fallback'}</span>
-          <span>Live Rail Adapter: {sourcesHealth.rail_status || 'Operational'}</span>
+          <span>Engine Status: {sourcesHealth.status || 'Operational'}</span>
+          <span>
+            Rail Registry: {sourcesHealth.providers?.irctc_sql_database?.status || 'Operational'} (
+            {sourcesHealth.counts?.trains ?? trains.length} trains, {sourcesHealth.counts?.stations ?? stations.length} stations)
+          </span>
         </div>
       )}
 
       {loading ? (
         <DashboardLoadingState rows={4} />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 text-xs">
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 text-xs">
           {/* Trains */}
-          <div className="p-5 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 space-y-3">
+          <div className="p-5 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 space-y-3 min-w-0">
             <h3 className="font-mono uppercase text-[10.5px] text-[#C4A77D] flex items-center gap-1.5">
               <Train className="w-3.5 h-3.5" />
               Trains Registry
@@ -607,29 +610,48 @@ export function AdminCorridorsPage() {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                await adminApi.createTrain({ train_number: trainNum, train_name: trainName });
-                setTrainNum('');
-                setTrainName('');
-                loadCorridors();
+                setError('');
+                try {
+                  await adminApi.createTrain({ train_number: trainNum, train_name: trainName });
+                  setTrainNum('');
+                  setTrainName('');
+                  setMsg('Train registered.');
+                  loadCorridors();
+                } catch (err) {
+                  setError(err?.response?.data?.message || 'Failed to add train.');
+                }
               }}
-              className="flex gap-2"
+              className="flex flex-wrap sm:flex-nowrap gap-2"
             >
-              <input value={trainNum} onChange={(e) => setTrainNum(e.target.value)} required placeholder="#" className="atelier-input w-20 h-8 px-2 font-mono" />
-              <input value={trainName} onChange={(e) => setTrainName(e.target.value)} required placeholder="Train name" className="atelier-input flex-1 h-8 px-2" />
-              <button type="submit" className="atelier-btn-brass px-2.5 h-8 cursor-pointer"><Plus className="w-3.5 h-3.5" /></button>
+              <input value={trainNum} onChange={(e) => setTrainNum(e.target.value)} required placeholder="#" className="atelier-input w-20 h-8 px-2 font-mono shrink-0" />
+              <input value={trainName} onChange={(e) => setTrainName(e.target.value)} required placeholder="Train name" className="atelier-input flex-1 min-w-0 h-8 px-2" />
+              <button type="submit" className="atelier-btn-brass px-2.5 h-8 cursor-pointer shrink-0"><Plus className="w-3.5 h-3.5" /></button>
             </form>
-            <div className="space-y-1.5 max-h-64 overflow-y-auto">
+            <div className="space-y-1.5 max-h-64 overflow-y-auto aveora-scroll">
               {trains.map((t) => (
-                <div key={t.train_number} className="p-2 rounded bg-[#080B09] flex justify-between items-center">
-                  <span><strong className="text-[#C4A77D] font-mono">{t.train_number}</strong> {t.train_name}</span>
-                  <button type="button" onClick={() => adminApi.deleteTrain(t.train_number).then(loadCorridors)} className="text-[#E4B8B8] cursor-pointer"><Trash2 className="w-3 h-3" /></button>
+                <div key={t.train_number} className="p-2 rounded bg-[#080B09] flex justify-between items-center gap-2">
+                  <span className="min-w-0 truncate"><strong className="text-[#C4A77D] font-mono">{t.train_number}</strong> {t.train_name}</span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await adminApi.deleteTrain(t.train_number);
+                        loadCorridors();
+                      } catch (err) {
+                        setError(err?.response?.data?.message || 'Failed to remove train.');
+                      }
+                    }}
+                    className="text-[#E4B8B8] cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
                 </div>
               ))}
             </div>
           </div>
 
           {/* Stations */}
-          <div className="p-5 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 space-y-3">
+          <div className="p-5 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 space-y-3 min-w-0">
             <h3 className="font-mono uppercase text-[10.5px] text-[#C4A77D] flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5" />
               Stations Directory
@@ -637,29 +659,48 @@ export function AdminCorridorsPage() {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                await adminApi.createStation({ station_code: stationCode, station_name: stationName });
-                setStationCode('');
-                setStationName('');
-                loadCorridors();
+                setError('');
+                try {
+                  await adminApi.createStation({ station_code: stationCode, station_name: stationName });
+                  setStationCode('');
+                  setStationName('');
+                  setMsg('Station registered.');
+                  loadCorridors();
+                } catch (err) {
+                  setError(err?.response?.data?.message || 'Failed to add station.');
+                }
               }}
-              className="flex gap-2"
+              className="flex flex-wrap sm:flex-nowrap gap-2"
             >
-              <input value={stationCode} onChange={(e) => setStationCode(e.target.value)} required placeholder="CODE" className="atelier-input w-20 h-8 px-2 font-mono uppercase" />
-              <input value={stationName} onChange={(e) => setStationName(e.target.value)} required placeholder="Station name" className="atelier-input flex-1 h-8 px-2" />
-              <button type="submit" className="atelier-btn-brass px-2.5 h-8 cursor-pointer"><Plus className="w-3.5 h-3.5" /></button>
+              <input value={stationCode} onChange={(e) => setStationCode(e.target.value)} required placeholder="CODE" className="atelier-input w-20 h-8 px-2 font-mono uppercase shrink-0" />
+              <input value={stationName} onChange={(e) => setStationName(e.target.value)} required placeholder="Station name" className="atelier-input flex-1 min-w-0 h-8 px-2" />
+              <button type="submit" className="atelier-btn-brass px-2.5 h-8 cursor-pointer shrink-0"><Plus className="w-3.5 h-3.5" /></button>
             </form>
-            <div className="space-y-1.5 max-h-64 overflow-y-auto">
+            <div className="space-y-1.5 max-h-64 overflow-y-auto aveora-scroll">
               {stations.map((s) => (
-                <div key={s.station_code} className="p-2 rounded bg-[#080B09] flex justify-between items-center">
-                  <span><strong className="text-[#C4A77D] font-mono">{s.station_code}</strong> {s.station_name}</span>
-                  <button type="button" onClick={() => adminApi.deleteStation(s.station_code).then(loadCorridors)} className="text-[#E4B8B8] cursor-pointer"><Trash2 className="w-3 h-3" /></button>
+                <div key={s.station_code} className="p-2 rounded bg-[#080B09] flex justify-between items-center gap-2">
+                  <span className="min-w-0 truncate"><strong className="text-[#C4A77D] font-mono">{s.station_code}</strong> {s.station_name}</span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await adminApi.deleteStation(s.station_code);
+                        loadCorridors();
+                      } catch (err) {
+                        setError(err?.response?.data?.message || 'Failed to remove station.');
+                      }
+                    }}
+                    className="text-[#E4B8B8] cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
                 </div>
               ))}
             </div>
           </div>
 
           {/* Destinations */}
-          <div className="p-5 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 space-y-3">
+          <div className="p-5 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 space-y-3 min-w-0">
             <h3 className="font-mono uppercase text-[10.5px] text-[#C4A77D] flex items-center gap-1.5">
               <Compass className="w-3.5 h-3.5" />
               MySQL Destinations ({destinations.length})
@@ -667,22 +708,41 @@ export function AdminCorridorsPage() {
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                await adminApi.createDestination({ name: destName, state: destState });
-                setDestName('');
-                setDestState('');
-                loadCorridors();
+                setError('');
+                try {
+                  await adminApi.createDestination({ name: destName, state: destState });
+                  setDestName('');
+                  setDestState('');
+                  setMsg('Destination created.');
+                  loadCorridors();
+                } catch (err) {
+                  setError(err?.response?.data?.message || 'Failed to add destination.');
+                }
               }}
-              className="flex gap-2"
+              className="flex flex-wrap sm:flex-nowrap gap-2"
             >
-              <input value={destName} onChange={(e) => setDestName(e.target.value)} required placeholder="Destination" className="atelier-input flex-1 h-8 px-2" />
-              <input value={destState} onChange={(e) => setDestState(e.target.value)} placeholder="State" className="atelier-input w-24 h-8 px-2" />
-              <button type="submit" className="atelier-btn-brass px-2.5 h-8 cursor-pointer"><Plus className="w-3.5 h-3.5" /></button>
+              <input value={destName} onChange={(e) => setDestName(e.target.value)} required placeholder="Destination" className="atelier-input flex-1 min-w-0 h-8 px-2" />
+              <input value={destState} onChange={(e) => setDestState(e.target.value)} placeholder="State" className="atelier-input w-24 h-8 px-2 shrink-0" />
+              <button type="submit" className="atelier-btn-brass px-2.5 h-8 cursor-pointer shrink-0"><Plus className="w-3.5 h-3.5" /></button>
             </form>
-            <div className="space-y-1.5 max-h-64 overflow-y-auto">
+            <div className="space-y-1.5 max-h-64 overflow-y-auto aveora-scroll">
               {destinations.map((d) => (
-                <div key={d.id} className="p-2 rounded bg-[#080B09] flex justify-between items-center">
-                  <span>{d.name} <span className="text-[#8A968C]">({d.state})</span></span>
-                  <button type="button" onClick={() => adminApi.deleteDestination(d.id).then(loadCorridors)} className="text-[#E4B8B8] cursor-pointer"><Trash2 className="w-3 h-3" /></button>
+                <div key={d.id} className="p-2 rounded bg-[#080B09] flex justify-between items-center gap-2">
+                  <span className="min-w-0 truncate">{d.name} <span className="text-[#8A968C]">({d.state})</span></span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await adminApi.deleteDestination(d.id);
+                        loadCorridors();
+                      } catch (err) {
+                        setError(err?.response?.data?.message || 'Failed to remove destination.');
+                      }
+                    }}
+                    className="text-[#E4B8B8] cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
                 </div>
               ))}
             </div>

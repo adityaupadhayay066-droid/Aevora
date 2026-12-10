@@ -74,7 +74,7 @@ export const DESTINATION_BOOKING_META = {
     ecoNote: 'Solar Cochin Airport + Kochi Water Metro / EV transfer keeps coastal-to-hill impact low.',
   },
   alleppey: {
-    stationQuery: 'Kochi (ERS)',
+    stationQuery: 'Alleppey (ALLP)',
     defaultOrigin: 'Bengaluru (SBC)',
     stayHub: 'Kumarakom',
     stayHubLabel: 'Kumarakom & Vembanad Backwaters',
@@ -82,20 +82,20 @@ export const DESTINATION_BOOKING_META = {
     recommendedLabel: 'Coastal Rail + Electric Water Ferry',
     estimatedRange: '1.5h South of Kochi',
     summary:
-      'Arrive via Ernakulam / Alappuzha coastal rail, then board silent solar houseboats or Vembanad canal ferries at dusk.',
+      'Arrive via Ernakulam / Alappuzha (ALLP) coastal rail, then board silent solar houseboats or Vembanad canal ferries at dusk.',
     lastMileNote: 'Select Kumarakom or Alappuzha jetty boarding points with pre-verified canal permits.',
     ecoNote: 'Electric coastal rail & low-wake backwater boats preserve brackish canal biodiversity.',
   },
   udaipur: {
-    stationQuery: 'Jaipur (JP)',
+    stationQuery: 'Udaipur City (UDZ)',
     defaultOrigin: 'New Delhi (NDLS)',
     stayHub: 'Jaipur',
-    stayHubLabel: 'Rajasthan Heritage Corridor',
+    stayHubLabel: 'Rajasthan Heritage Hub (Jaipur)',
     recommendedMode: 'rail',
-    recommendedLabel: 'Premier Overnight Express / Air Link',
-    estimatedRange: '6h – 11h Heritage Rail',
+    recommendedLabel: 'Mewar / Chetak Rail to Udaipur City (UDZ)',
+    estimatedRange: 'Overnight Rail / Regional Link',
     summary:
-      'Overnight Chetak / Mewar rail or Jaipur–Udaipur regional connector delivers morning lakeside check-in with zero daytime fatigue.',
+      'Overnight Mewar / Chetak Express or connecting Ratlam–Udaipur rail delivers direct arrival at Udaipur City (UDZ) near Lake Pichola.',
     lastMileNote: 'Use electric auto-shuttles near Lal Ghat due to narrow Old City pedestrian lanes.',
     ecoNote: 'Overnight sleeper/2A AC rail saves a hotel night and cuts Aravalli highway emissions.',
   },
@@ -165,8 +165,8 @@ export const DESTINATION_BOOKING_META = {
     ecoNote: 'Consolidating overland vehicles minimizes traffic across single-lane mountain bends.',
   },
   darjeeling: {
-    stationQuery: 'Kolkata (HWH)',
-    defaultOrigin: 'New Delhi (NDLS)',
+    stationQuery: 'New Jalpaiguri (NJP)',
+    defaultOrigin: 'Kolkata (HWH)',
     stayHub: 'Sikkim',
     stayHubLabel: 'Sikkim – North Bengal Hill Hub',
     recommendedMode: 'rail',
@@ -178,8 +178,8 @@ export const DESTINATION_BOOKING_META = {
     ecoNote: 'Historic heritage rail minimizes diesel switchback traffic along NH-110.',
   },
   coorg: {
-    stationQuery: 'Bengaluru (SBC)',
-    defaultOrigin: 'Mumbai (CSMT)',
+    stationQuery: 'Mysore Jn (MYS)',
+    defaultOrigin: 'Bengaluru (SBC)',
     stayHub: 'Mysore',
     stayHubLabel: 'Mysuru – Madikeri Kodagu Hub',
     recommendedMode: 'rail',
@@ -191,8 +191,8 @@ export const DESTINATION_BOOKING_META = {
     ecoNote: 'Rail-to-Mysuru cuts urban highway gridlock around Bengaluru outer ring roads.',
   },
   hampi: {
-    stationQuery: 'Bengaluru (SBC)',
-    defaultOrigin: 'Mumbai (CSMT)',
+    stationQuery: 'Hospet Jn (HPT)',
+    defaultOrigin: 'Bengaluru (SBC)',
     stayHub: 'Bangalore',
     stayHubLabel: 'Bengaluru – Hosapete Corridor',
     recommendedMode: 'rail',
@@ -204,7 +204,7 @@ export const DESTINATION_BOOKING_META = {
     ecoNote: 'Electrified rail + local e-cycle touring leaves zero emissions inside the UNESCO precinct.',
   },
   netarhat: {
-    stationQuery: 'Bhubaneswar (BBS)',
+    stationQuery: 'Ranchi (RNC)',
     defaultOrigin: 'New Delhi (NDLS)',
     stayHub: 'Ranchi',
     stayHubLabel: 'Ranchi Chotanagpur Gateway',
@@ -217,7 +217,7 @@ export const DESTINATION_BOOKING_META = {
     ecoNote: 'Direct rail into Ranchi avoids inter-state flights across Jharkhand.',
   },
   'valley-of-flowers': {
-    stationQuery: 'Shimla (SML)',
+    stationQuery: 'Dehradun (DDN)',
     defaultOrigin: 'New Delhi (NDLS)',
     stayHub: 'Dehradun',
     stayHubLabel: 'Dehradun – Rishikesh Himalayan Hub',
@@ -225,7 +225,7 @@ export const DESTINATION_BOOKING_META = {
     recommendedLabel: 'Dehradun / Rishikesh Shatabdi + Alaknanda Trail',
     estimatedRange: '4.5h Rail + Valley Trek Stage',
     summary:
-      'Combine early Dehradun / Yog Nagari Rishikesh rail arrival with a staged Joshimath – Govindghat drive and glacier-fed Ghangaria trail.',
+      'Combine early Dehradun (DDN) / Yog Nagari Rishikesh rail arrival with a staged Joshimath – Govindghat drive and glacier-fed Ghangaria trail.',
     lastMileNote: 'Monsoon rain gear and trekking poles are essential between July and September.',
     ecoNote: 'Early rail departure cuts Rishikesh–Badrinath corridor bus tailbacks.',
   },
@@ -267,7 +267,12 @@ export function getDestinationBookingMeta(destination) {
   }
 
   const byId = DESTINATION_BOOKING_META[destination.id];
-  if (byId) return byId;
+  if (byId) {
+    return {
+      ...byId,
+      stationQuery: byId.stationQuery || destination.startingStation || destination.name,
+    };
+  }
 
   const cleanName = destination.name || 'Delhi';
   return {

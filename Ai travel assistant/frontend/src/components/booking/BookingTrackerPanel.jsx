@@ -7,6 +7,7 @@ import {
   PlayCircle,
   RefreshCw,
   Radio,
+  X,
 } from 'lucide-react';
 import { AtelierStatusDot } from '../../features/ai-studio/components/StudioPrimitives';
 
@@ -28,6 +29,7 @@ export default function BookingTrackerPanel({
   onCancelBooking,
   onAdvanceStatus,
   onTrackLive,
+  onClose,
 }) {
   return (
     <div className="p-5 sm:p-6 bg-[#060A10] space-y-5 font-sans">
@@ -46,15 +48,27 @@ export default function BookingTrackerPanel({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={isLoading}
-          className="px-3.5 py-1.5 rounded-full bg-[#0B111A] hover:border-[#C7AD85]/55 border border-white/[0.14] text-[11px] font-mono uppercase tracking-[0.14em] text-[#C7AD85] inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} />
-          <span>Sync</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={isLoading}
+            className="px-3.5 py-1.5 rounded-full bg-[#0B111A] hover:border-[#C7AD85]/55 border border-white/[0.14] text-[11px] font-mono uppercase tracking-[0.14em] text-[#C7AD85] inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} />
+            <span>Sync</span>
+          </button>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close booking tracker"
+              className="p-1.5 rounded-full border border-white/[0.14] bg-[#0B111A] text-[#858D99] hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {isLoading ? (

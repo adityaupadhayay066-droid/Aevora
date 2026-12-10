@@ -20,6 +20,7 @@ import {
 import Container from '../components/ui/Container';
 import DestinationBookingStudio from '../components/destination/DestinationBookingStudio';
 import { destinationsCollection } from '../data/destinationsData';
+import { ALL_DESTINATION_GUIDES } from '../data/destinationGuidesCatalog';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { useSavedDestinations } from '../hooks/useSavedDestinations';
 
@@ -28,12 +29,18 @@ export default function DestinationDetailPage() {
   const { isSaved: checkSaved, toggleSave } = useSavedDestinations();
   const reducedMotion = usePrefersReducedMotion();
 
-  const destination = destinationsCollection.find(
-    (d) =>
-      d.id === id ||
-      d.slug === `/destinations/${id}` ||
-      (Array.isArray(d.aliases) && d.aliases.includes(id))
-  );
+  const destination =
+    destinationsCollection.find(
+      (d) =>
+        d.id === id ||
+        d.slug === `/destinations/${id}` ||
+        (Array.isArray(d.aliases) && d.aliases.includes(id))
+    ) ||
+    ALL_DESTINATION_GUIDES.find(
+      (g) =>
+        g.id === id ||
+        (Array.isArray(g.aliases) && g.aliases.includes(id))
+    );
   const isSaved = checkSaved(destination);
 
   useEffect(() => {
@@ -382,7 +389,7 @@ export default function DestinationDetailPage() {
       </section>
 
       {/* 3.5 Interactive AI Route Advisor, Destination Booking & Post-Booking Hotel / Hostel Stays */}
-      <DestinationBookingStudio destination={destination} />
+      <DestinationBookingStudio key={destination.id} destination={destination} />
 
       {/* 4. Related Indian Sanctuaries */}
       {relatedDestinations.length > 0 && (

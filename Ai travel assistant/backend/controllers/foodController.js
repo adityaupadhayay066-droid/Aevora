@@ -10,7 +10,7 @@ exports.discoverFood = async (req, res) => {
         let foods = [];
         try {
             let query = `
-                SELECT f.id, f.food_name, f.image_url, f.is_veg, f.is_jain, r.name as restaurant, r.rating, 
+                SELECT f.id, f.restaurant_id, f.food_name, f.image_url, f.is_veg, f.is_jain, r.name as restaurant, r.rating, r.city,
                 (SELECT MIN(price) FROM food_prices WHERE food_id = f.id) as min_price,
                 df.is_must_try
                 FROM foods f

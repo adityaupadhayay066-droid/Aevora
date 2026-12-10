@@ -60,7 +60,7 @@ export default function RouteFilterBar({
     <aside
       ref={panelRef}
       aria-label="Corridor Index and Multi-Modal Search"
-      className="w-full sm:w-[348px] lg:w-[372px] rounded-[2px] bg-[#0E1511]/88 backdrop-blur-md border border-[#C4A77D]/18 shadow-[0_24px_60px_rgba(0,0,0,0.65)] overflow-hidden font-atelier-sans"
+      className="w-full sm:w-[348px] lg:w-[310px] xl:w-[372px] rounded-[2px] bg-[#0E1511]/88 backdrop-blur-md border border-[#C4A77D]/18 shadow-[0_24px_60px_rgba(0,0,0,0.65)] overflow-hidden font-atelier-sans"
     >
       {/* Editorial Header */}
       <div className="px-4 py-3 flex items-center justify-between border-b border-[#C4A77D]/16">

@@ -110,6 +110,15 @@ export default function BookingModal({
     return () => ctx.revert();
   }, [isOpen, reducedMotion]);
 
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !route) return null;
 
   const classOptions = route.availableClasses?.length ? route.availableClasses : ['3A', '2A', '1A', 'SL'];
@@ -224,7 +233,7 @@ export default function BookingModal({
     >
       <div
         ref={modalRef}
-        className="w-full max-w-2xl rounded-xl bg-[#0B111A] border border-white/[0.14] shadow-[0_28px_80px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col max-h-[90vh]"
+        className="w-full max-w-2xl rounded-xl bg-[#0B111A] border border-white/[0.14] shadow-[0_28px_80px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col max-h-[90dvh]"
       >
         {/* Header + 4-Step Indicator */}
         <div className="px-6 py-4 bg-[#060A10] border-b border-white/[0.08] space-y-3">
@@ -494,7 +503,7 @@ export default function BookingModal({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2.5 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => setStep(1)}
@@ -558,7 +567,7 @@ export default function BookingModal({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2.5 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => setStep(2)}

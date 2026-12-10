@@ -76,7 +76,7 @@ export default function AIForecastPanel({ forecasts, isLoading, compact = false 
       </div>
 
       {/* Four Restrained Indicators */}
-      <div className={`grid grid-cols-1 sm:grid-cols-2 ${compact ? '' : 'xl:grid-cols-4'} gap-3`}>
+      <div className={`grid ${compact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4'} gap-3`}>
         {/* 1. Delay Prediction */}
         <div className="p-3.5 rounded-md bg-[#060A10] border border-white/[0.08] flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between text-[10px] font-mono text-[#858D99]">

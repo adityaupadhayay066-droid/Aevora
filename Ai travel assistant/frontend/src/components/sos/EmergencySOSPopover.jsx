@@ -378,7 +378,7 @@ export default function EmergencySOSPopover({
       role="dialog"
       aria-label="Emergency SOS Dispatch"
       style={popoverStyle || undefined}
-      className="z-50 bg-[#140608] border border-[rgba(239,68,68,0.5)] shadow-[0_18px_50px_rgba(220,38,38,0.28)] rounded-[4px] overflow-hidden font-atelier-sans text-[#FFFFFF]"
+      className="z-50 flex flex-col bg-[#140608] border border-[rgba(239,68,68,0.5)] shadow-[0_18px_50px_rgba(220,38,38,0.28)] rounded-[4px] overflow-hidden font-atelier-sans text-[#FFFFFF]"
     >
       {/* 2px High-Urgency Top Hazard Bar */}
       <div className="h-[2px] w-full bg-[#EF4444]" />
@@ -436,7 +436,7 @@ export default function EmergencySOSPopover({
       </div>
 
       {/* Body */}
-      <div className="p-2.5 space-y-2 overflow-y-auto max-h-[calc(100vh-120px)]">
+      <div className="p-2.5 space-y-2 flex-1 min-h-0 overflow-y-auto aveora-scroll">
         {/* Compact Verified Telemetry Strip */}
         <div className="px-2 py-1.5 rounded-[3px] bg-[#220A0E] border border-[rgba(239,68,68,0.28)] flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[9.5px] font-mono">
           {telemetryLoading ? (
@@ -484,7 +484,7 @@ export default function EmergencySOSPopover({
                       }`}
                     >
                       <Icon className="w-3 h-3 shrink-0" />
-                      <span className="text-[10px] font-semibold leading-tight truncate">
+                      <span className="text-[10px] font-semibold leading-tight line-clamp-2">
                         {item.label}
                       </span>
                     </button>

@@ -203,7 +203,7 @@ export default function AIStudioLayout() {
       {/* Desktop Atelier Rail (Sticky below 64px SaaS header, independent scroll) */}
       <aside
         aria-label="AI Studio Navigation"
-        className={`relative z-10 hidden lg:flex flex-col shrink-0 bg-[#0B111A]/90 border-r border-white/[0.10] lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] ${
+        className={`relative z-10 hidden lg:flex flex-col shrink-0 bg-[#0B111A]/90 border-r border-white/[0.10] lg:sticky lg:top-16 lg:h-[calc(100dvh-4rem)] ${
           reducedMotion ? '' : 'transition-[width] duration-300 ease-out'
         } ${sidebarCollapsed ? 'w-[68px]' : 'w-[252px]'}`}
       >
@@ -233,7 +233,15 @@ export default function AIStudioLayout() {
 
       {/* Mobile Slide-Over Atelier Drawer */}
       {mobileDrawerOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="AI Studio Navigation"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setMobileDrawerOpen(false);
+          }}
+          className="fixed inset-0 z-50 lg:hidden flex"
+        >
           <button
             type="button"
             aria-label="Close Studio Menu"

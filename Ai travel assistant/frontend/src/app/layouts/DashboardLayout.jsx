@@ -106,6 +106,18 @@ export default function DashboardLayout() {
   const drawerSheetRef = useRef(null);
   const drawerTriggerRef = useRef(null);
   const searchInputRef = useRef(null);
+  const searchWrapperRef = useRef(null);
+
+  useEffect(() => {
+    if (!searchOpen) return undefined;
+    const onOutside = (e) => {
+      if (searchWrapperRef.current && !searchWrapperRef.current.contains(e.target)) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onOutside);
+    return () => document.removeEventListener('pointerdown', onOutside);
+  }, [searchOpen]);
 
   // Active item & breadcrumb derivation
   const currentMeta = useMemo(() => {
@@ -344,6 +356,7 @@ export default function DashboardLayout() {
                   key={item.code}
                   to={item.to}
                   end={item.end}
+                  data-active={customPrefixMatch ? 'true' : undefined}
                   title={compact ? `${item.code} ${item.name}` : undefined}
                   className={({ isActive }) => {
                     const active = isActive || Boolean(customPrefixMatch);
@@ -360,7 +373,6 @@ export default function DashboardLayout() {
                     const active = isActive || Boolean(customPrefixMatch);
                     return (
                       <span
-                        data-active={active ? 'true' : 'false'}
                         className="flex items-center gap-2.5 min-w-0 w-full"
                       >
                         {!compact && (
@@ -463,7 +475,7 @@ export default function DashboardLayout() {
       {/* Main Dashboard Workspace */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Compact Secondary Context Bar */}
-        <header className="h-12 px-4 sm:px-8 bg-[#0B100D]/92 backdrop-blur-md border-b border-[#C4A77D]/16 flex items-center justify-between gap-3 sticky top-16 z-20">
+        <header className="h-12 px-4 sm:px-8 bg-[#0B100D]/92 backdrop-blur-md border-b border-[#C4A77D]/16 flex items-center justify-between gap-3 sticky top-16 z-30">
           {/* Left: Mobile Trigger + Architectural Breadcrumbs */}
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -502,7 +514,7 @@ export default function DashboardLayout() {
           {/* Right: Quick Search, Notifications, Discreet SOS, User Menu */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {/* Quick Jump Search Trigger */}
-            <div className="relative">
+            <div className="relative" ref={searchWrapperRef}>
               <button
                 type="button"
                 onClick={() => setSearchOpen((v) => !v)}
@@ -553,7 +565,7 @@ export default function DashboardLayout() {
                           type="button"
                           onClick={() => {
                             setSearchOpen(false);
-                            if (item.isSos) openSOS();
+                            if (item.isSos) openSOS(searchWrapperRef.current);
                             else navigate(item.to);
                           }}
                           className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-xs hover:bg-[#142219] text-[#D4DDD6] hover:text-[#F1F3ED] transition-colors cursor-pointer"

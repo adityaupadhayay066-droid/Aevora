@@ -1,5 +1,6 @@
 @layer base {
   :root {
+    color-scheme: dark;
     --color-bg-main: #0B100D;
     --color-bg-secondary: #111A14;
     --color-bg-card: #17221A;
@@ -18,6 +19,13 @@
     --color-border: rgba(255, 255, 255, 0.14);
     --font-display: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  select,
+  option {
+    color-scheme: dark;
+    background-color: #0B111A;
+    color: #F1F3ED;
   }
 }
 
@@ -46,6 +54,17 @@
 
   .font-atelier-sans {
     font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  .no-scrollbar,
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar,
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
   }
 }
 
@@ -84,9 +103,8 @@
     background-color: rgba(255, 255, 255, 0.10);
     border-color: rgba(255, 255, 255, 0.20);
   }
-}
 
-/* Luminous Translucent Glass Viewport Frame (Yosemite Reference Aesthetic) */
+  /* Luminous Translucent Glass Viewport Frame (Yosemite Reference Aesthetic) */
 .luminous-viewport-frame {
   background: rgba(15, 23, 18, 0.12);
   backdrop-filter: blur(5px);
@@ -123,7 +141,7 @@
   transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.glass-card:hover {
+.glass-card-interactive:hover {
   background: rgba(29, 42, 33, 0.80);
   border-color: rgba(145, 179, 154, 0.28);
   transform: translateY(-4px);
@@ -150,6 +168,11 @@
   border-color: rgba(196, 167, 125, 0.6);
   background: rgba(23, 34, 26, 0.90);
   box-shadow: 0 0 0 2px rgba(196, 167, 125, 0.15);
+}
+
+.glass-input:focus-visible {
+  outline: 2px solid rgba(199, 173, 133, 0.7);
+  outline-offset: 1px;
 }
 
 .glass-input::placeholder {
@@ -223,6 +246,10 @@
 @media (prefers-reduced-motion: no-preference) {
   .bg-ambient-drift {
     animation: bgAmbientDrift 24s ease-in-out infinite alternate;
+  }
+
+  .bg-ambient-drift[data-paused="true"] {
+    animation-play-state: paused;
   }
 }
 
@@ -378,6 +405,16 @@
   background-color: #0F1724;
 }
 
+.atelier-btn-ivory:focus-visible,
+.atelier-btn-brass:focus-visible,
+.atelier-btn-ghost:focus-visible,
+.btn-forest:focus-visible,
+.btn-gold:focus-visible,
+.btn-ghost-glass:focus-visible {
+  outline: 2px solid #C7AD85;
+  outline-offset: 2px;
+}
+
 .atelier-btn-champagne {
   position: relative;
   overflow: hidden;
@@ -525,7 +562,8 @@
 }
 
 /* ─── Modern Native Modal Dialog & Tab Indicator Rules (Modern Web Guidance) ─── */
-dialog.aveora-dialog:modal {
+dialog.aveora-dialog:modal,
+dialog.aveora-sos-dialog:modal {
   overscroll-behavior: contain;
   margin: auto;
   max-width: min(44rem, calc(100vw - 1.5rem));
@@ -536,7 +574,12 @@ dialog.aveora-dialog:modal {
   color: inherit;
 }
 
-dialog.aveora-dialog::backdrop {
+dialog.aveora-sos-dialog:modal {
+  max-width: min(32rem, calc(100vw - 1.5rem));
+}
+
+dialog.aveora-dialog::backdrop,
+dialog.aveora-sos-dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
   background: rgba(5, 8, 13, 0.82);
@@ -568,4 +611,5 @@ input[type="date"].aveora-date-input::-webkit-calendar-picker-indicator {
 
 input[type="date"].aveora-date-input::-webkit-calendar-picker-indicator:hover {
   opacity: 1;
+}
 }

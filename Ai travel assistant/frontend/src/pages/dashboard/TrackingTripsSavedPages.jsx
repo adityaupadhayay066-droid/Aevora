@@ -204,7 +204,7 @@ export function DashboardTripsPage() {
     setLoading(true);
     setError('');
     try {
-      const res = await dashboardApi.getTrips({ page: 1, limit: 30, sortBy: sortField, order: 'DESC' });
+      const res = await dashboardApi.getTrips({ page: 1, limit: 30, sort: sortField, order: 'DESC' });
       setTrips(res?.trips || []);
     } catch (err) {
       setError(err?.response?.data?.message || 'Unable to load planned trips.');
@@ -352,7 +352,7 @@ export function DashboardSavedDestinationsPage() {
 
       <form
         onSubmit={handleAdd}
-        className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/16 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end"
+        className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/16 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 items-end"
       >
         <div>
           <label className="block text-[10px] font-mono uppercase text-[#8E9B90] mb-1">Source Code</label>

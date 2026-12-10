@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Bot,
@@ -33,6 +33,12 @@ export default function DestinationAIRouteAdvisor({
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState([]);
   const [isAsking, setIsAsking] = useState(false);
+
+  useEffect(() => {
+    setMessages([]);
+    setQuestion('');
+    setIsAsking(false);
+  }, [destination?.id]);
 
   const originLabel = cleanCity(originQuery || meta?.defaultOrigin);
   const advisor = useMemo(() => rankRoutesWithAIAdvisor(routes, meta), [routes, meta]);

@@ -218,18 +218,40 @@ export function AdminSosPage() {
             {sosAlerts.length === 0 ? (
               <p className="text-[#8A968C]">No SOS signals logged.</p>
             ) : (
-              sosAlerts.map((s) => (
-                <div key={s.id} className="p-4 rounded-[2px] bg-[#140B0D] border border-[#C81E32]/40 space-y-1">
-                  <div className="flex justify-between font-mono text-[#E4B8B8]">
-                    <span>{s.emergency_type || 'SOS Signal'}</span>
-                    <span>{s.status || 'Active'}</span>
+              sosAlerts.map((s) => {
+                const emType = s.emergency_type || s.details?.emergency_type || 'SOS Signal';
+                const locName = s.location_name || s.details?.location_name || s.location || 'Location unavailable';
+                const lat = s.latitude ?? s.details?.latitude;
+                const lng = s.longitude ?? s.details?.longitude;
+                return (
+                  <div key={s.id} className="p-4 rounded-[2px] bg-[#140B0D] border border-[#C81E32]/40 space-y-1">
+                    <div className="flex justify-between gap-2 font-mono text-[#E4B8B8]">
+                      <span>{emType}</span>
+                      <span>{s.status || 'Active'}</span>
+                    </div>
+                    <p className="text-white">{locName}</p>
+                    {lat != null && lng != null && (
+                      <p className="font-mono text-[10.5px] text-[#C4A77D]">GPS: {lat}, {lng}</p>
+                    )}
+                    {s.security_alert_id && s.status !== 'resolved' && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await adminApi.resolveSecurityAlert(s.security_alert_id);
+                            loadAlerts();
+                          } catch (err) {
+                            setError(err?.response?.data?.message || 'Unable to resolve SOS alert.');
+                          }
+                        }}
+                        className="mt-1 text-[10.5px] font-mono text-[#91B39A] hover:underline cursor-pointer"
+                      >
+                        Mark Resolved
+                      </button>
+                    )}
                   </div>
-                  <p className="text-white">{s.location_name || 'Location unavailable'}</p>
-                  {s.latitude && (
-                    <p className="font-mono text-[10.5px] text-[#C4A77D]">GPS: {s.latitude}, {s.longitude}</p>
-                  )}
-                </div>
-              ))
+                );
+              })
             )}
           </div>
 
@@ -364,11 +386,16 @@ export function AdminSecurityPage() {
                     type="checkbox"
                     checked={Boolean(secSettings.enforce_strong_password)}
                     onChange={async (e) => {
-                      const res = await adminApi.updateAdminSecuritySettings({
-                        enforce_strong_password: e.target.checked,
-                      });
-                      setSecSettings(res.settings);
-                      setMsg('Password policy saved.');
+                      setError('');
+                      try {
+                        const res = await adminApi.updateAdminSecuritySettings({
+                          enforce_strong_password: e.target.checked,
+                        });
+                        setSecSettings(res.settings);
+                        setMsg('Password policy saved.');
+                      } catch (err) {
+                        setError(err?.response?.data?.message || 'Failed to update security settings.');
+                      }
                     }}
                     className="accent-[#C4A77D]"
                   />
@@ -384,27 +411,39 @@ export function AdminSecurityPage() {
                 onSubmit={async (e) => {
                   e.preventDefault();
                   if (!unblockIp.trim()) return;
-                  const res = await adminApi.unblockScrapingIp(unblockIp.trim());
-                  setMsg(res?.message || 'IP unblock executed.');
-                  setUnblockIp('');
-                  loadSecurity();
+                  setError('');
+                  try {
+                    const res = await adminApi.unblockScrapingIp(unblockIp.trim());
+                    setMsg(res?.message || 'IP unblock executed.');
+                    setUnblockIp('');
+                    loadSecurity();
+                  } catch (err) {
+                    setError(err?.response?.data?.message || 'Failed to unblock IP.');
+                  }
                 }}
                 className="flex gap-2"
               >
-                <input value={unblockIp} onChange={(e) => setUnblockIp(e.target.value)} placeholder="IP to unblock..." className="atelier-input flex-1 h-9 px-3 font-mono" />
-                <button type="submit" className="atelier-btn-brass px-3 h-9 cursor-pointer">Unblock</button>
+                <input value={unblockIp} onChange={(e) => setUnblockIp(e.target.value)} placeholder="IP to unblock..." className="atelier-input flex-1 min-w-0 h-9 px-3 font-mono" />
+                <button type="submit" className="atelier-btn-brass px-3 h-9 cursor-pointer shrink-0">Unblock</button>
               </form>
             </div>
 
-            <div className="p-5 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 space-y-2 max-h-64 overflow-y-auto">
+            <div className="p-5 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 space-y-2 max-h-64 overflow-y-auto aveora-scroll">
               <h3 className="font-mono uppercase text-[10.5px] text-[#C4A77D]">Active Sessions ({sessions.length})</h3>
               {sessions.map((s) => (
-                <div key={s.session_id} className="p-2.5 rounded bg-[#080B09] flex justify-between items-center">
-                  <span className="truncate">{s.User?.email || `User #${s.user_id}`} ({s.ip_address})</span>
+                <div key={s.session_id} className="p-2.5 rounded bg-[#080B09] flex justify-between items-center gap-2">
+                  <span className="truncate min-w-0">{s.User?.email || `User #${s.user_id}`} ({s.ip_address})</span>
                   <button
                     type="button"
-                    onClick={() => adminApi.revokeSession(s.session_id).then(() => loadSecurity())}
-                    className="text-[#E4B8B8] cursor-pointer"
+                    onClick={async () => {
+                      try {
+                        await adminApi.revokeSession(s.session_id);
+                        loadSecurity();
+                      } catch (err) {
+                        setError(err?.response?.data?.message || 'Failed to revoke session.');
+                      }
+                    }}
+                    className="text-[#E4B8B8] cursor-pointer shrink-0"
                   >
                     Revoke
                   </button>
@@ -526,9 +565,14 @@ export function AdminSupportPage() {
                     <select
                       value={selected.status}
                       onChange={async (e) => {
-                        await adminApi.updateTicketStatus(selected.id, { status: e.target.value });
-                        inspectTicket(selected.id);
-                        loadAll();
+                        setError('');
+                        try {
+                          await adminApi.updateTicketStatus(selected.id, { status: e.target.value });
+                          inspectTicket(selected.id);
+                          loadAll();
+                        } catch (err) {
+                          setError(err?.response?.data?.message || 'Unable to update ticket status.');
+                        }
                       }}
                       className="atelier-input h-8 px-2 font-mono text-[11px]"
                     >
@@ -546,13 +590,17 @@ export function AdminSupportPage() {
                           key={att.id}
                           type="button"
                           onClick={async () => {
-                            const blob = await adminApi.downloadTicketAttachment(att.id);
-                            const url = URL.createObjectURL(blob);
-                            const a = document.createElement('a');
-                            a.href = url;
-                            a.download = att.file_name || `att-${att.id}`;
-                            a.click();
-                            URL.revokeObjectURL(url);
+                            try {
+                              const blob = await adminApi.downloadTicketAttachment(att.id);
+                              const url = URL.createObjectURL(blob);
+                              const a = document.createElement('a');
+                              a.href = url;
+                              a.download = att.file_name || `att-${att.id}`;
+                              a.click();
+                              URL.revokeObjectURL(url);
+                            } catch (err) {
+                              setError(err?.response?.data?.message || 'Unable to download attachment.');
+                            }
                           }}
                           className="atelier-btn-ghost px-3 py-1 inline-flex items-center gap-1 cursor-pointer"
                         >
@@ -573,8 +621,8 @@ export function AdminSupportPage() {
                   </div>
 
                   <form onSubmit={handleReply} className="flex gap-2">
-                    <input value={replyMsg} onChange={(e) => setReplyMsg(e.target.value)} placeholder="Send administrator response..." className="atelier-input flex-1 h-10 px-3" />
-                    <button type="submit" className="atelier-btn-brass px-4 h-10 inline-flex items-center gap-1.5 cursor-pointer">
+                    <input value={replyMsg} onChange={(e) => setReplyMsg(e.target.value)} placeholder="Send administrator response..." className="atelier-input flex-1 min-w-0 h-10 px-3" />
+                    <button type="submit" className="atelier-btn-brass px-4 h-10 inline-flex items-center gap-1.5 cursor-pointer shrink-0">
                       <Send className="w-3.5 h-3.5" />
                       <span>Reply</span>
                     </button>
@@ -591,35 +639,54 @@ export function AdminSupportPage() {
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  await adminApi.createAnnouncement({ title: annTitle, message: annMessage });
-                  setAnnTitle('');
-                  setAnnMessage('');
-                  loadAll();
+                  setError('');
+                  try {
+                    await adminApi.createAnnouncement({ title: annTitle, message: annMessage });
+                    setAnnTitle('');
+                    setAnnMessage('');
+                    loadAll();
+                  } catch (err) {
+                    setError(err?.response?.data?.message || 'Failed to publish announcement.');
+                  }
                 }}
                 className="flex flex-wrap gap-2"
               >
-                <input value={annTitle} onChange={(e) => setAnnTitle(e.target.value)} required placeholder="Title" className="atelier-input w-40 h-9 px-3" />
-                <input value={annMessage} onChange={(e) => setAnnMessage(e.target.value)} required placeholder="Announcement text..." className="atelier-input flex-1 h-9 px-3" />
-                <button type="submit" className="atelier-btn-brass px-4 h-9 cursor-pointer">Broadcast</button>
+                <input value={annTitle} onChange={(e) => setAnnTitle(e.target.value)} required placeholder="Title" className="atelier-input w-full sm:w-40 h-9 px-3" />
+                <input value={annMessage} onChange={(e) => setAnnMessage(e.target.value)} required placeholder="Announcement text..." className="atelier-input flex-1 min-w-[180px] h-9 px-3" />
+                <button type="submit" className="atelier-btn-brass px-4 h-9 cursor-pointer shrink-0">Broadcast</button>
               </form>
               <div className="space-y-2">
                 {announcements.map((ann) => (
                   <div key={ann.id} className="p-3 rounded bg-[#080B09] flex items-center justify-between gap-2">
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-white font-medium">{ann.title}</p>
-                      <p className="text-[#8A968C]">{ann.message}</p>
+                      <p className="text-[#8A968C] break-words">{ann.message}</p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => adminApi.toggleAnnouncement(ann.id).then(loadAll)}
+                        onClick={async () => {
+                          try {
+                            await adminApi.toggleAnnouncement(ann.id);
+                            loadAll();
+                          } catch (err) {
+                            setError(err?.response?.data?.message || 'Failed to toggle announcement.');
+                          }
+                        }}
                         className="font-mono text-[10px] text-[#C4A77D] cursor-pointer"
                       >
                         {ann.active ? 'Active' : 'Paused'}
                       </button>
                       <button
                         type="button"
-                        onClick={() => adminApi.deleteAnnouncement(ann.id).then(loadAll)}
+                        onClick={async () => {
+                          try {
+                            await adminApi.deleteAnnouncement(ann.id);
+                            loadAll();
+                          } catch (err) {
+                            setError(err?.response?.data?.message || 'Failed to delete announcement.');
+                          }
+                        }}
                         className="text-[#E4B8B8] cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />

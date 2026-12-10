@@ -549,7 +549,7 @@ export default function StayBookingPanel({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {filteredStays.map((stay) => {
                 const isHostel = isHostelStay(stay);
                 return (
@@ -600,7 +600,7 @@ export default function StayBookingPanel({
                       </div>
                     </div>
 
-                    <div className="pt-3 border-t border-white/[0.08] flex items-end justify-between gap-2">
+                    <div className="pt-3 border-t border-white/[0.08] flex flex-wrap items-end justify-between gap-2.5">
                       <div>
                         <span className="text-[10px] font-mono uppercase text-[#858D99] block">
                           {isHostel ? 'From / Bed / Night' : 'From / Night'}
@@ -610,7 +610,7 @@ export default function StayBookingPanel({
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() => setDetailStay(stay)}
@@ -645,7 +645,7 @@ export default function StayBookingPanel({
         ref={detailDialogRef}
         onClose={() => setDetailStay(null)}
         aria-labelledby="stay-details-heading"
-        className="m-auto w-[min(100%-2rem,48rem)] max-h-[90vh] overflow-y-auto rounded-xl bg-[#0B111A] text-white border border-white/[0.16] p-0 backdrop:bg-[#05080D]/80 backdrop:backdrop-blur-md"
+        className="aveora-dialog m-auto w-[min(100%-2rem,48rem)] max-h-[90dvh] overflow-y-auto aveora-scroll rounded-xl bg-[#0B111A] text-white border border-white/[0.16] p-0"
       >
         {detailStay && (
           <div className="divide-y divide-white/[0.08]">

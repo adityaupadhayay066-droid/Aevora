@@ -347,23 +347,30 @@ const APPROVED_STATION_ALIASES = {
 async function resolveStation(input) {
   if (!input || typeof input !== 'string') return null;
 
-  const rawClean = input.trim().toUpperCase();
-  const normalized = normalizeInput(input);
-  const core = cleanCoreName(input);
+  const parenMatch = input.match(/\(([A-Za-z0-9]{2,6})\)/);
+  const extractedCode = parenMatch ? parenMatch[1].trim().toUpperCase() : null;
+  const strippedInput = input.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
 
-  if (!rawClean) return null;
+  const rawClean = (strippedInput || input).trim().toUpperCase();
+  const normalized = normalizeInput(strippedInput || input);
+  const core = cleanCoreName(strippedInput || input);
+
+  if (!rawClean && !extractedCode) return null;
 
   // 1. Direct station code check against city cluster primary/station codes
-  for (const cluster of CITY_CLUSTERS) {
-    if (cluster.stationCodes.includes(rawClean)) {
-      return {
-        status: 'RESOLVED',
-        cityName: cluster.city,
-        primaryStationCode: cluster.primaryCode,
-        stationCodes: cluster.stationCodes,
-        matchedVia: 'cluster_code',
-        displayName: `${cluster.city} Area (${cluster.stationCodes.join(', ')})`
-      };
+  const codeCandidates = [extractedCode, rawClean].filter(Boolean);
+  for (const codeCandidate of codeCandidates) {
+    for (const cluster of CITY_CLUSTERS) {
+      if (cluster.stationCodes.includes(codeCandidate)) {
+        return {
+          status: 'RESOLVED',
+          cityName: cluster.city,
+          primaryStationCode: cluster.primaryCode,
+          stationCodes: cluster.stationCodes,
+          matchedVia: 'cluster_code',
+          displayName: `${cluster.city} Area (${cluster.stationCodes.join(', ')})`
+        };
+      }
     }
   }
 
@@ -409,7 +416,9 @@ async function resolveStation(input) {
   // 4. Database lookup in stations table (exact station_code or exact station_name)
   try {
     let dbStation = await Station.findOne({
-      where: { station_code: rawClean }
+      where: {
+        station_code: extractedCode ? { [Op.in]: [extractedCode, rawClean].filter(Boolean) } : rawClean
+      }
     });
 
     if (!dbStation) {

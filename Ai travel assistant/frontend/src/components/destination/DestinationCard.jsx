@@ -24,7 +24,7 @@ export default function DestinationCard({ destination, onSelect, className = '',
 
   return (
     <article
-      className={`group relative rounded-[6px] overflow-hidden bg-[#142019] border border-[rgba(200,173,128,0.18)] hover:border-[rgba(200,173,128,0.48)] flex flex-col justify-between select-none transition-colors duration-300 ${
+      className={`group relative h-full rounded-[6px] overflow-hidden bg-[#142019] border border-[rgba(200,173,128,0.18)] hover:border-[rgba(200,173,128,0.48)] flex flex-col justify-between select-none transition-colors duration-300 ${
         heightClass || 'min-h-[380px]'
       } ${className}`}
     >

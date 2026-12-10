@@ -115,7 +115,7 @@ export default function AgentsPage() {
       <form
         onSubmit={handleRunSimulation}
         data-atelier-row
-        className="p-5 rounded-lg bg-[#0B111A] border atelier-hairline grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end"
+        className="p-5 rounded-lg bg-[#0B111A] border atelier-hairline grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-end"
       >
         <div>
           <label className="atelier-kicker block mb-1.5">Origin Code</label>

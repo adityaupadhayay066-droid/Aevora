@@ -14,7 +14,7 @@ import {
  * Safely map backend searchRoutes result items (trains, flights, buses, ferries, connecting)
  * into unified RouteExplorer / Comparison route schemas.
  */
-function normalizeBackendTransport(item, idx, sourceMeta, destMeta) {
+function normalizeBackendTransport(item, idx, sourceMeta, destMeta, topLevelDistanceKm = null) {
   const modeRaw = String(item.mode || item.type || 'rail').toLowerCase();
   const mode =
     modeRaw.includes('flight') || modeRaw === 'air'
@@ -25,10 +25,10 @@ function normalizeBackendTransport(item, idx, sourceMeta, destMeta) {
       ? 'transit'
       : 'rail';
 
-  const sLat = Number(sourceMeta?.latitude ?? 28.6139);
-  const sLng = Number(sourceMeta?.longitude ?? 77.209);
-  const dLat = Number(destMeta?.latitude ?? 20.2666);
-  const dLng = Number(destMeta?.longitude ?? 85.8436);
+  const sLat = Number(sourceMeta?.latitude ?? 22.5);
+  const sLng = Number(sourceMeta?.longitude ?? 78.9);
+  const dLat = Number(destMeta?.latitude ?? sourceMeta?.latitude ?? 22.5);
+  const dLng = Number(destMeta?.longitude ?? sourceMeta?.longitude ?? 78.9);
 
   const srcCode = item.source_station_code || item.source_code || sourceMeta?.station_code || 'ORG';
   const dstCode = item.destination_station_code || item.destination_code || destMeta?.station_code || 'DST';
@@ -73,7 +73,7 @@ function normalizeBackendTransport(item, idx, sourceMeta, destMeta) {
               elevation: '—',
               arrival: l.arrival_time || l.arrival_time_clock || l.arrTime || '—',
             },
-            distanceKm: Math.round(Number(l.distance_km || item.distanceKm || 350) / item.legs.length),
+            distanceKm: Math.round(Number(l.distance_km || item.distanceKm || topLevelDistanceKm || 350) / item.legs.length),
             durationMin: Number(l.duration_minutes || Math.round(durationMin / item.legs.length)),
             costInr: Number(l.fare || Math.round(fare / item.legs.length)),
             tier: l.class || item.available_classes?.[0] || 'Standard',
@@ -104,7 +104,7 @@ function normalizeBackendTransport(item, idx, sourceMeta, destMeta) {
               elevation: '—',
               arrival: item.arrTime || '—',
             },
-            distanceKm: Math.round(Number(item.distanceKm || 480)),
+            distanceKm: Math.round(Number(item.distanceKm || topLevelDistanceKm || 480)),
             durationMin,
             costInr: fare,
             tier: item.available_classes?.[0] || 'Standard',
@@ -203,10 +203,15 @@ function matchesLocationEndpoint(endpoint, routeName, queryRaw) {
 export function useMultiModalSearch(initialParams = {}) {
   const { isAuthenticated } = useAuth();
   const initialModeParam = initialParams.mode || 'all';
-  const [routes, setRoutes] = useState(EXTENDED_MULTIMODAL_ROUTES);
+  const hasExplicitEndpoints = Boolean(initialParams.from && initialParams.to);
+  const [routes, setRoutes] = useState(() =>
+    hasExplicitEndpoints ? [] : EXTENDED_MULTIMODAL_ROUTES
+  );
   const [selectedRouteId, setSelectedRouteId] = useState(
     initialParams.corridor && EXTENDED_MULTIMODAL_ROUTES.some((r) => r.id === initialParams.corridor)
       ? initialParams.corridor
+      : hasExplicitEndpoints
+      ? null
       : EXTENDED_MULTIMODAL_ROUTES[0].id
   );
   const [activeLegIndex, setActiveLegIndex] = useState(0);
@@ -232,14 +237,37 @@ export function useMultiModalSearch(initialParams = {}) {
 
   // Network & intelligence state
   const [isLoading, setIsLoading] = useState(false);
-  const [dataSource, setDataSource] = useState('curated'); // 'live' | 'curated'
+  const [dataSource, setDataSource] = useState(hasExplicitEndpoints ? 'live' : 'curated'); // 'live' | 'curated'
   const [searchMessage, setSearchMessage] = useState('');
   const [searchError, setSearchError] = useState('');
-  const [hasSearched, setHasSearched] = useState(Boolean(initialParams.from && initialParams.to));
+  const [hasSearched, setHasSearched] = useState(hasExplicitEndpoints);
   const [forecasts, setForecasts] = useState(null);
   const [isForecastLoading, setIsForecastLoading] = useState(false);
   const [liveTrainStatus, setLiveTrainStatus] = useState(null);
   const [isLiveStatusLoading, setIsLiveStatusLoading] = useState(false);
+
+  // Sync hook state when URL / caller initialParams change across client-side navigation
+  useEffect(() => {
+    if (initialParams.from !== undefined) setOriginQuery(initialParams.from || '');
+    if (initialParams.to !== undefined) setDestinationQuery(initialParams.to || '');
+    if (initialParams.date) setDepartureDate(initialParams.date);
+    if (initialParams.passengers !== undefined) {
+      setPassengers(Math.min(9, Math.max(1, Number(initialParams.passengers) || 1)));
+    }
+    if (initialParams.mode && initialParams.mode !== 'all') {
+      setActiveModes([initialParams.mode]);
+    }
+    if (initialParams.corridor && EXTENDED_MULTIMODAL_ROUTES.some((r) => r.id === initialParams.corridor)) {
+      setSelectedRouteId(initialParams.corridor);
+    }
+  }, [
+    initialParams.from,
+    initialParams.to,
+    initialParams.date,
+    initialParams.passengers,
+    initialParams.mode,
+    initialParams.corridor,
+  ]);
 
   // Filter, deduplicate & sort routes cleanly
   const filteredRoutes = useMemo(() => {
@@ -247,11 +275,14 @@ export function useMultiModalSearch(initialParams = {}) {
     const list = routes.filter((route) => {
       if (!route?.id || seenIds.has(route.id)) return false;
       seenIds.add(route.id);
-      const matchesOrigin = matchesLocationEndpoint(route.origin, route.name, originQuery);
-      const matchesDest = matchesLocationEndpoint(route.destination, route.name, destinationQuery);
       const matchesMode =
         activeModes.length === 0 ||
         route.legs.some((leg) => activeModes.includes(leg.mode));
+      if (dataSource === 'live') {
+        return matchesMode;
+      }
+      const matchesOrigin = matchesLocationEndpoint(route.origin, route.name, originQuery);
+      const matchesDest = matchesLocationEndpoint(route.destination, route.name, destinationQuery);
       return matchesOrigin && matchesDest && matchesMode;
     });
 
@@ -497,21 +528,57 @@ export function useMultiModalSearch(initialParams = {}) {
 
       if (Array.isArray(items) && items.length > 0) {
         const normalized = items.map((item, idx) =>
-          normalizeBackendTransport(item, idx, data.sourceStation || data.source, data.destStation || data.destination)
+          normalizeBackendTransport(
+            item,
+            idx,
+            data.sourceStation || data.source,
+            data.destStation || data.destination,
+            data.distanceKm
+          )
         );
         setRoutes(normalized);
         setSelectedRouteId(normalized[0].id);
         setDataSource('live');
         setSearchMessage(`Synced ${normalized.length} verified routes from Aveora backend.`);
       } else {
-        setRoutes(EXTENDED_MULTIMODAL_ROUTES);
-        setDataSource('curated');
-        setSearchMessage('No live schedule match for this query; displaying curated corridors.');
+        const matchedCurated = EXTENDED_MULTIMODAL_ROUTES.filter(
+          (r) =>
+            matchesLocationEndpoint(r.origin, r.name, nextOrigin) &&
+            matchesLocationEndpoint(r.destination, r.name, nextDest)
+        );
+        setRoutes(matchedCurated);
+        setSelectedRouteId(matchedCurated[0]?.id || null);
+        setDataSource(matchedCurated.length > 0 ? 'curated' : 'live');
+        setSearchMessage(
+          matchedCurated.length > 0
+            ? `Showing ${matchedCurated.length} curated corridor(s) matching ${nextOrigin} → ${nextDest}.`
+            : `No direct or connecting schedules matched between ${nextOrigin} and ${nextDest} on ${nextDate}.`
+        );
       }
-    } catch {
-      setRoutes(EXTENDED_MULTIMODAL_ROUTES);
-      setDataSource('curated');
-      setSearchMessage('Backend route search unavailable — showing curated corridor dataset.');
+    } catch (err) {
+      const status = err?.response?.status;
+      const serverMsg = err?.response?.data?.message;
+      const matchedCurated = EXTENDED_MULTIMODAL_ROUTES.filter(
+        (r) =>
+          matchesLocationEndpoint(r.origin, r.name, nextOrigin) &&
+          matchesLocationEndpoint(r.destination, r.name, nextDest)
+      );
+      if (matchedCurated.length > 0) {
+        setRoutes(matchedCurated);
+        setSelectedRouteId(matchedCurated[0].id);
+        setDataSource('curated');
+        setSearchMessage(`Showing curated corridor for ${nextOrigin} → ${nextDest}.`);
+      } else if (status >= 400 && status < 500) {
+        setRoutes([]);
+        setSelectedRouteId(null);
+        setDataSource('live');
+        setSearchError(serverMsg || `No verified transit station resolved for "${nextOrigin}" or "${nextDest}".`);
+      } else {
+        setRoutes([]);
+        setSelectedRouteId(null);
+        setDataSource('curated');
+        setSearchError(serverMsg || 'Unable to reach route search service.');
+      }
     } finally {
       setIsLoading(false);
     }

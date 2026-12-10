@@ -438,7 +438,9 @@ export function DashboardActivityPage() {
     ])
       .then(([aRes, lRes]) => {
         if (cancelled) return;
-        if (aRes.status === 'fulfilled') setLogs(aRes.value?.logs || aRes.value?.activity || []);
+        if (aRes.status === 'fulfilled') {
+          setLogs(Array.isArray(aRes.value) ? aRes.value : aRes.value?.logs || aRes.value?.activity || []);
+        }
         if (lRes.status === 'fulfilled') setLogins(Array.isArray(lRes.value) ? lRes.value : lRes.value?.history || []);
       })
       .catch((err) => {

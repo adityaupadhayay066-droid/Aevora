@@ -222,16 +222,18 @@ export default function Navbar() {
     );
 
   return (
-    <header
-      aria-hidden={(!isWorkspaceHeader && isScrolled) || undefined}
-      className={
-        isWorkspaceHeader
-          ? 'fixed top-0 inset-x-0 z-50 w-full h-16 bg-[#060A10]/95 backdrop-blur-xl border-b border-white/[0.10] pointer-events-auto'
-          : `fixed top-0 inset-x-0 z-50 w-full px-3 sm:px-6 pt-3 sm:pt-4 transition-all duration-400 pointer-events-none ${
-              isScrolled ? '-translate-y-full opacity-0' : 'translate-y-0 opacity-100'
-            }`
-      }
-    >
+    <>
+      <header
+        aria-hidden={(!isWorkspaceHeader && isScrolled) || undefined}
+        inert={(!isWorkspaceHeader && isScrolled) ? '' : undefined}
+        className={
+          isWorkspaceHeader
+            ? 'fixed top-0 inset-x-0 z-50 w-full h-16 bg-[#060A10]/95 backdrop-blur-xl border-b border-white/[0.10] pointer-events-auto'
+            : `fixed top-0 inset-x-0 z-50 w-full px-3 sm:px-6 pt-3 sm:pt-4 transition-all duration-400 pointer-events-none ${
+                isScrolled ? '-translate-y-full opacity-0' : 'opacity-100'
+              }`
+        }
+      >
       <div
         ref={navShellRef}
         onPointerMove={isWorkspaceHeader ? undefined : handleShellPointerMove}
@@ -298,7 +300,7 @@ export default function Navbar() {
 
           {/* Center: Horizontal Navigation Links (ONLY rendered on non-sidebar public views) */}
           {!isWorkspaceHeader && (
-            <div className="hidden md:flex items-center justify-center gap-3 lg:gap-5 xl:gap-6 min-w-0">
+            <div className="hidden lg:flex items-center justify-center gap-4 xl:gap-6 min-w-0">
             {NAV_LINKS.map((link) => {
               const active = isActive(link);
               const LinkIcon = link.icon;
@@ -435,11 +437,11 @@ export default function Navbar() {
             </div>
           )}
 
-          {/* Right: Wallet, Profile / Auth & SOS Button (Always visible on SaaS workspace header, md+ on marketing bar) */}
+          {/* Right: Wallet, Profile / Auth & SOS Button (Always visible on SaaS workspace header, lg+ on marketing bar) */}
           <div
             className={`${
-              isWorkspaceHeader ? 'flex' : 'hidden md:flex'
-            } items-center gap-2 lg:gap-2.5 shrink-0`}
+              isWorkspaceHeader ? 'flex' : 'hidden lg:flex'
+            } items-center gap-1.5 sm:gap-2 lg:gap-2.5 shrink-0`}
           >
             {/* Wallet Pill & Popover */}
             <div className="relative" ref={walletMenuRef}>
@@ -463,7 +465,7 @@ export default function Navbar() {
                 }`}
               >
                 <Wallet className="w-3.5 h-3.5 text-[#C7AD85] shrink-0" />
-                <span>
+                <span className={isWorkspaceHeader && !isAuthenticated ? 'hidden sm:inline' : ''}>
                   {isAuthenticated && walletData
                     ? formatINR(walletData.balance)
                     : 'Wallet'}
@@ -599,16 +601,16 @@ export default function Navbar() {
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <Link
                   to="/login"
-                  className={`px-3 py-1.5 rounded-full font-sans text-[10.5px] uppercase tracking-[0.18em] text-[#B8BEC7] hover:text-white transition-colors whitespace-nowrap ${focusRing}`}
+                  className={`px-2 sm:px-3 py-1.5 rounded-full font-sans text-[10px] sm:text-[10.5px] uppercase tracking-[0.14em] sm:tracking-[0.18em] text-[#B8BEC7] hover:text-white transition-colors whitespace-nowrap ${focusRing}`}
                 >
                   Sign In
                 </Link>
                 <Link
                   to="/register"
-                  className={`px-4 py-1.5 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] font-sans text-[10.5px] font-semibold uppercase tracking-[0.18em] transition-colors whitespace-nowrap ${focusRing}`}
+                  className={`px-3 sm:px-4 py-1.5 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] font-sans text-[10px] sm:text-[10.5px] font-semibold uppercase tracking-[0.14em] sm:tracking-[0.18em] transition-colors whitespace-nowrap ${focusRing}`}
                 >
                   Join
                 </Link>
@@ -631,7 +633,7 @@ export default function Navbar() {
 
           {/* Mobile: Wallet, SOS Shortcut & Animated Hamburger (only on non-sidebar pages) */}
           {!isWorkspaceHeader && (
-            <div className="flex md:hidden items-center gap-1.5" ref={mobileWalletRef}>
+            <div className="flex lg:hidden items-center gap-1.5" ref={mobileWalletRef}>
             <button
               type="button"
               onClick={() => {
@@ -690,8 +692,9 @@ export default function Navbar() {
           )}
         </nav>
       </div>
+      </header>
 
-      {/* Mobile Wallet Popover (only when rendered by mobile non-workspace bar) */}
+      {/* Mobile Wallet Popover (outside header transform/backdrop containing block) */}
       <AnimatePresence>
         {!isWorkspaceHeader && walletMenuOpen && (
           <motion.div
@@ -700,7 +703,7 @@ export default function Navbar() {
             animate={{ opacity: 1, y: 0 }}
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
             transition={{ duration: 0.2 }}
-            className="pointer-events-auto fixed inset-x-3 top-20 z-50 flex justify-center md:hidden"
+            className="pointer-events-auto fixed inset-x-3 top-20 z-50 flex justify-center lg:hidden"
           >
             <WalletPopover
               isAuthenticated={isAuthenticated}
@@ -728,7 +731,7 @@ export default function Navbar() {
               aria-label="Close navigation menu"
               tabIndex={-1}
               onClick={() => setMobileMenuOpen(false)}
-              className="pointer-events-auto fixed inset-0 z-40 bg-black/65 md:hidden cursor-default"
+              className="pointer-events-auto fixed inset-0 z-40 bg-black/65 lg:hidden cursor-default"
             />
             <motion.div
               id="mobile-nav-drawer"
@@ -736,7 +739,7 @@ export default function Navbar() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.98 }}
               transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-              className="pointer-events-auto fixed inset-x-3 top-20 z-50 max-h-[calc(100vh-6rem)] overflow-y-auto bg-[#070C12]/95 backdrop-blur-[24px] border border-[#C7AD85]/28 rounded-2xl p-5 shadow-2xl md:hidden"
+              className="pointer-events-auto fixed inset-x-3 top-20 z-50 max-h-[calc(100dvh-6rem)] overflow-y-auto bg-[#070C12]/95 backdrop-blur-[24px] border border-[#C7AD85]/28 rounded-2xl p-5 shadow-2xl lg:hidden"
             >
               <div className="flex flex-col gap-1">
                 {isAuthenticated && user && (
@@ -833,6 +836,6 @@ export default function Navbar() {
           </>
         )}
       </AnimatePresence>
-    </header>
+    </>
   );
 }

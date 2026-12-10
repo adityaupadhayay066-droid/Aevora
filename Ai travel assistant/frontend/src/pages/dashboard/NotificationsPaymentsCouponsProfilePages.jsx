@@ -389,6 +389,8 @@ export function DashboardProfilePage() {
   const [locationStr, setLocationStr] = useState('');
   const [theme, setTheme] = useState('dark');
   const [loading, setLoading] = useState(true);
+  const [deactivateOpen, setDeactivateOpen] = useState(false);
+  const [deactivatePwd, setDeactivatePwd] = useState('');
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [error, setError] = useState('');
@@ -424,7 +426,7 @@ export function DashboardProfilePage() {
     try {
       await dashboardApi.updateProfile({
         name: name.trim(),
-        phone_number: phone.trim(),
+        phone: phone.trim(),
         bio: bio.trim(),
         location: locationStr.trim(),
       });
@@ -455,12 +457,15 @@ export function DashboardProfilePage() {
     }
   };
 
-  const handleDeactivate = async () => {
-    if (!window.confirm('Temporarily deactivate your Aveora account? You can reactivate upon logging back in.')) {
+  const handleDeactivate = async (e) => {
+    e?.preventDefault?.();
+    if (!deactivatePwd.trim()) {
+      setError('Enter your current password to confirm account deactivation.');
       return;
     }
+    setError('');
     try {
-      await dashboardApi.deactivateAccount();
+      await dashboardApi.deactivateAccount(deactivatePwd);
       await logout();
     } catch (err) {
       setError(err?.response?.data?.message || 'Account deactivation failed.');
@@ -544,9 +549,7 @@ export function DashboardProfilePage() {
               <div>
                 <label className="block font-mono uppercase text-[10px] text-[#8E9B90] mb-1">Theme Preference</label>
                 <select value={theme} onChange={(e) => setTheme(e.target.value)} className="atelier-input w-full h-10 px-3">
-                  <option value="dark">Obsidian Dark</option>
-                  <option value="system">System Match</option>
-                  <option value="light">Light Editorial</option>
+                  <option value="dark">Obsidian Dark (Platform Default)</option>
                 </select>
               </div>
             </div>
@@ -559,10 +562,41 @@ export function DashboardProfilePage() {
               <button type="submit" disabled={saving} className="atelier-btn-brass px-6 py-2.5 cursor-pointer">
                 {saving ? 'Saving...' : 'Save Dossier Changes'}
               </button>
-              <button type="button" onClick={handleDeactivate} className="text-[11px] font-mono text-[#E4B8B8] hover:underline cursor-pointer">
-                Deactivate Account
+              <button
+                type="button"
+                onClick={() => {
+                  setDeactivateOpen((v) => !v);
+                  setDeactivatePwd('');
+                }}
+                className="text-[11px] font-mono text-[#E4B8B8] hover:underline cursor-pointer"
+              >
+                {deactivateOpen ? 'Cancel Deactivation' : 'Deactivate Account'}
               </button>
             </div>
+            {deactivateOpen && (
+              <div className="mt-3 p-4 rounded-[2px] bg-[#1A0D10] border border-[#8B2635]/50 space-y-3">
+                <p className="text-xs text-[#E4B8B8]">
+                  Enter your account password to temporarily deactivate your Aveora account (you can reactivate on next login):
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="password"
+                    value={deactivatePwd}
+                    onChange={(e) => setDeactivatePwd(e.target.value)}
+                    placeholder="Current password"
+                    aria-label="Confirm password for deactivation"
+                    className="atelier-input flex-1 min-w-[180px] h-9 px-3 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleDeactivate}
+                    className="px-4 h-9 rounded-[2px] bg-[#8B2635] hover:bg-[#a12c3e] text-white text-[11px] font-mono uppercase tracking-[0.14em] cursor-pointer"
+                  >
+                    Confirm Deactivate
+                  </button>
+                </div>
+              </div>
+            )}
           </form>
         </div>
       )}

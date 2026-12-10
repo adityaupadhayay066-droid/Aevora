@@ -412,6 +412,7 @@ export const destinationsCollection = [
   },
   {
     id: 'andaman-islands',
+    aliases: ['andaman'],
     name: 'Andaman Islands',
     country: 'India',
     region: 'Andaman Archipelago',

@@ -216,12 +216,20 @@ export default function AdminLayout() {
     const onClick = (e) => {
       if (!sheet.contains(e.target)) closeDrawer();
     };
+    const onScroll = () => {
+      if (typeof CSS === 'undefined' || !CSS.supports('animation-timeline: scroll()')) {
+        const w = sheet.offsetWidth || 1;
+        dialog.style.setProperty('--drawer-backdrop', String(Math.max(0, Math.min(1, 1 - scroller.scrollLeft / w))));
+      }
+    };
     dialog.addEventListener('cancel', onCancel);
     dialog.addEventListener('click', onClick);
+    scroller.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       observer.disconnect();
       dialog.removeEventListener('cancel', onCancel);
       dialog.removeEventListener('click', onClick);
+      scroller.removeEventListener('scroll', onScroll);
     };
   }, [closeDrawer]);
 
@@ -467,7 +475,7 @@ export default function AdminLayout() {
         {ticker.activeSosCount > 0 && (
           <div
             role="alert"
-            className="px-4 sm:px-8 py-2 bg-[#1E0C10] border-b border-[#C81E32]/60 flex items-center justify-between gap-3 text-xs"
+            className="px-4 sm:px-8 py-2 bg-[#1E0C10] border-b border-[#C81E32]/60 flex flex-wrap items-center justify-between gap-3 text-xs"
           >
             <div className="flex items-center gap-2.5 text-[#F8F4F0]">
               <ShieldAlert className="w-4 h-4 text-[#DC2626] shrink-0" />
@@ -493,10 +501,15 @@ export default function AdminLayout() {
 
       {/* Global Ctrl/Cmd + K Command Palette */}
       {commandOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center pt-24 px-4 bg-black/75 backdrop-blur-sm">
+        <div
+          onClick={() => setCommandOpen(false)}
+          className="fixed inset-0 z-50 flex items-start justify-center pt-24 px-4 bg-black/75 backdrop-blur-sm"
+        >
           <div
             role="dialog"
+            aria-modal="true"
             aria-label="Admin Command Search"
+            onClick={(e) => e.stopPropagation()}
             className="w-full max-w-lg rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/35 shadow-2xl overflow-hidden"
           >
             <div className="px-4 py-3 border-b border-[#C4A77D]/18 flex items-center gap-3">

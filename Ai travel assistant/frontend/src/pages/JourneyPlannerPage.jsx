@@ -117,10 +117,19 @@ export default function JourneyPlannerPage() {
   const [bookedJourney, setBookedJourney] = useState(null);
 
   useEffect(() => {
+    setReturnDate(initialReturnDate);
+  }, [initialReturnDate]);
+
+  useEffect(() => {
     if (initialFrom && initialTo) {
-      searchMultiModalRoutes();
+      searchMultiModalRoutes({
+        origin: initialFrom,
+        destination: initialTo,
+        date: initialDate,
+        passengers: initialPassengers,
+      });
     }
-  }, [initialFrom, initialTo]);
+  }, [initialFrom, initialTo, initialDate, initialPassengers]);
 
   useEffect(() => {
     if (activeRoute?.availableClasses?.length) {
@@ -397,7 +406,7 @@ export default function JourneyPlannerPage() {
         {/* 2. DESTINATION EXPLORATION, TOURIST ATTRACTIONS, DAY-WISE PLANNER & AI GUIDE */}
         <DestinationGuidePanel
           originQuery={originQuery}
-          destinationQuery={destinationQuery || activeRoute?.destination?.city || 'Manali'}
+          destinationQuery={destinationQuery || activeRoute?.destination?.city || ''}
           departureDate={departureDate}
           returnDate={returnDate}
           onFocusCoordinate={focusWaypoint}
@@ -598,15 +607,15 @@ export default function JourneyPlannerPage() {
         <section id="planner-stays-section" aria-label="Hotels and Hostels Booking">
           {isStaysExpanded ? (
             <StayBookingPanel
-              destinationName={destinationQuery || initialTo || 'Jaipur'}
-              stayHubCity={destinationQuery || initialTo || 'Jaipur'}
+              destinationName={destinationQuery || initialTo || activeRoute?.destination?.city || ''}
+              stayHubCity={destinationQuery || initialTo || activeRoute?.destination?.city || ''}
               defaultCheckIn={departureDate}
               defaultCheckOut={returnDate || undefined}
               defaultGuests={passengers}
               bookedJourney={bookedJourney}
               allowCityInput
               variant="obsidian"
-              title={`Hotels, Hostels & Dorms in ${destinationQuery || 'Your Destination'}`}
+              title={`Hotels, Hostels & Dorms${destinationQuery ? ` in ${destinationQuery}` : ''}`}
             />
           ) : (
             <div className="p-5 rounded-xl bg-[#0B111A] border border-white/[0.12] flex flex-wrap items-center justify-between gap-4">

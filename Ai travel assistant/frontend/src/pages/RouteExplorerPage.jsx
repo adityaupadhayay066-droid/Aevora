@@ -90,9 +90,14 @@ export default function RouteExplorerPage() {
 
   useEffect(() => {
     if (initialFrom && initialTo) {
-      searchMultiModalRoutes();
+      searchMultiModalRoutes({
+        origin: initialFrom,
+        destination: initialTo,
+        date: initialDate,
+        passengers: initialPassengers,
+      });
     }
-  }, [initialFrom, initialTo]);
+  }, [initialFrom, initialTo, initialDate, initialPassengers]);
 
   const handleOpenLiveTrack = (trainNum) => {
     const num = trainNum || activeRoute?.serviceNumber || '12005';
@@ -108,7 +113,7 @@ export default function RouteExplorerPage() {
   };
 
   return (
-    <div className="relative min-h-screen lg:h-screen w-full bg-[#080C0A] text-[#F1F3ED] overflow-x-clip lg:overflow-hidden pt-16 sm:pt-[68px] font-atelier-sans">
+    <div className="relative min-h-screen w-full bg-[#080C0A] text-[#F1F3ED] overflow-x-clip pt-16 sm:pt-[68px] font-atelier-sans">
       {/* 3D Luxury Cartography Globe */}
       <div className="relative h-[46vh] min-h-[320px] lg:absolute lg:inset-0 lg:h-full w-full z-0">
         <GlobeCanvas
@@ -233,9 +238,13 @@ export default function RouteExplorerPage() {
         journeyDate={departureDate}
         defaultClass={bookingClass}
         defaultPassengers={passengers}
+        stayDestinationName={destinationQuery || activeRoute?.destination?.city}
         isSubmitting={isSubmitting}
         error={bookingError}
         onSubmitBooking={createBooking}
+        onBookingCompleted={() => {
+          setTrackerOpen(true);
+        }}
       />
 
       {/* Booking Lifecycle Overlay */}
@@ -245,16 +254,11 @@ export default function RouteExplorerPage() {
           role="dialog"
           aria-modal="true"
           aria-label="Booking Lifecycle Tracker"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setTrackerOpen(false);
+          }}
         >
-          <div className="w-full max-w-2xl max-h-[88vh] overflow-y-auto relative rounded-[2px]">
-            <button
-              type="button"
-              onClick={() => setTrackerOpen(false)}
-              aria-label="Close booking tracker"
-              className="absolute top-4 right-4 z-10 p-2 rounded-[2px] border border-[#C4A77D]/25 bg-[#0E1511] text-[#8E9B90] hover:text-[#F1F3ED] cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+          <div className="w-full max-w-2xl max-h-[88dvh] overflow-y-auto aveora-scroll relative rounded-[2px]">
             <BookingTrackerPanel
               bookings={bookings}
               isLoading={isBookingsLoading}
@@ -265,6 +269,7 @@ export default function RouteExplorerPage() {
                 setTrackerOpen(false);
                 handleOpenLiveTrack(num);
               }}
+              onClose={() => setTrackerOpen(false)}
             />
           </div>
         </div>

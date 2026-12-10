@@ -27,10 +27,10 @@ function mapVerifiedTransportToGlobeRoute(item, idx, srcMeta, dstMeta) {
     ? 'transit'
     : 'rail';
 
-  const sLat = Number(srcMeta?.latitude ?? 28.6139);
-  const sLng = Number(srcMeta?.longitude ?? 77.209);
-  const dLat = Number(dstMeta?.latitude ?? 20.2666);
-  const dLng = Number(dstMeta?.longitude ?? 85.8436);
+  const sLat = Number(srcMeta?.latitude ?? 22.5);
+  const sLng = Number(srcMeta?.longitude ?? 78.9);
+  const dLat = Number(dstMeta?.latitude ?? srcMeta?.latitude ?? 22.5);
+  const dLng = Number(dstMeta?.longitude ?? srcMeta?.longitude ?? 78.9);
 
   const srcCode = item.source_station_code || item.source_code || srcMeta?.station_code || 'SRC';
   const dstCode = item.destination_station_code || item.destination_code || dstMeta?.station_code || 'DST';
@@ -188,7 +188,7 @@ export default function RouteIntelligencePage() {
       <form
         onSubmit={handleSearch}
         data-atelier-row
-        className="p-5 rounded-lg bg-[#0B111A] border atelier-hairline grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.2fr_1.2fr_1fr_auto] gap-3 items-end"
+        className="p-5 rounded-lg bg-[#0B111A] border atelier-hairline grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1fr)_auto] gap-3 items-end"
       >
         <StationAutocompleteInput
           label="Origin Station / City"

@@ -7,6 +7,7 @@ export default function Button({
   size = 'md', // 'sm' | 'md' | 'lg'
   to,
   href,
+  type = 'button',
   onClick,
   className = '',
   disabled = false,
@@ -27,7 +28,7 @@ export default function Button({
     glass: 'bg-[#17221A]/80 hover:bg-[#1D2A21] text-[#F1F3ED] border border-white/10 hover:border-[#91B39A]/30 backdrop-blur-md shadow-sm transition-all',
   };
 
-  const combinedClasses = `inline-flex items-center justify-center transition-all duration-200 cursor-pointer select-none active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed ${sizeClasses[size] || sizeClasses.md} ${variantClasses[variant] || variantClasses.forest} ${className}`;
+  const combinedClasses = `inline-flex items-center justify-center transition-all duration-200 cursor-pointer select-none active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-[#C7AD85] focus-visible:outline-offset-2 ${sizeClasses[size] || sizeClasses.md} ${variantClasses[variant] || variantClasses.forest} ${className}`;
 
   if (to) {
     return (
@@ -40,8 +41,14 @@ export default function Button({
   }
 
   if (href) {
+    const isExternal = /^https?:\/\//i.test(href);
     return (
-      <a href={href} className={combinedClasses} target="_blank" rel="noopener noreferrer" {...props}>
+      <a
+        href={href}
+        className={combinedClasses}
+        {...(isExternal ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+        {...props}
+      >
         {Icon && iconPosition === 'left' && <Icon className="w-4 h-4 shrink-0" />}
         {children}
         {Icon && iconPosition === 'right' && <Icon className="w-4 h-4 shrink-0" />}
@@ -51,6 +58,7 @@ export default function Button({
 
   return (
     <button
+      type={type}
       onClick={onClick}
       disabled={disabled}
       className={combinedClasses}
