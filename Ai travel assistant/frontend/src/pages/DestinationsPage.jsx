@@ -1,48 +1,48 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Compass, MapPin, Search, X } from 'lucide-react';
+import { AlertCircle, ArrowRight, Compass, Loader2, MapPin, Search, X } from 'lucide-react';
 import Container from '../components/ui/Container';
 import FeaturedDestination3D from '../components/destination/FeaturedDestination3D';
 import DestinationCategories from '../components/destination/DestinationCategories';
 import DestinationGrid from '../components/destination/DestinationGrid';
 import DestinationCTA from '../components/destination/DestinationCTA';
-import {
-  escapeCategories,
-  featuredDestination,
-  destinationsCollection,
-} from '../data/destinationsData';
+import { dashboardApi } from '../services/api/dashboardApi';
+import { mapDbDestination } from '../data/mapDbDestination';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 
 const QUICK_SUGGESTIONS = [
+  'Srinagar',
   'Kashmir',
   'Ladakh',
   'Kerala',
   'Meghalaya',
   'Rajasthan',
   'Goa',
-  'Sikkim',
 ];
-
-// Map coastal/regional quick queries cleanly so Goan & Sikkim searches find related curated corridors too
-const REGION_ALIASES = {
-  kashmir: ['srinagar', 'pangong'],
-  ladakh: ['pangong-lake'],
-  kerala: ['munnar', 'alleppey'],
-  rajasthan: ['udaipur', 'jaipur'],
-  goa: ['andaman', 'alleppey'],
-  sikkim: ['darjeeling', 'tawang'],
-};
 
 export default function DestinationsPage() {
   const navigate = useNavigate();
   const reducedMotion = usePrefersReducedMotion();
   const [activeCategory, setActiveCategory] = useState('All Escapes');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [destinations, setDestinations] = useState([]);
+  const [allCategories, setAllCategories] = useState(['All Escapes']);
+  const [isLoading, setIsLoading] = useState(true);
+  const [apiError, setApiError] = useState('');
+  const [reloadToken, setReloadToken] = useState(0);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(-1);
 
   const searchBoxRef = useRef(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(searchQuery.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   useEffect(() => {
     const handleOutside = (e) => {
@@ -55,38 +55,53 @@ export default function DestinationsPage() {
     return () => document.removeEventListener('pointerdown', handleOutside);
   }, []);
 
-  const filteredDestinations = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    const aliasMatches = REGION_ALIASES[query] || [];
+  useEffect(() => {
+    let cancelled = false;
+    const loadDestinations = async () => {
+      setIsLoading(true);
+      setApiError('');
+      try {
+        const params = { limit: 50 };
+        if (debouncedQuery) params.search = debouncedQuery;
+        if (activeCategory && activeCategory !== 'All Escapes') params.category = activeCategory;
 
-    return destinationsCollection.filter((item) => {
-      const matchesCategory =
-        activeCategory === 'All Escapes' ||
-        (item.escapeCategories && item.escapeCategories.includes(activeCategory)) ||
-        (item.categories && item.categories.includes(activeCategory));
+        const res = await dashboardApi.getDestinations(params);
+        if (cancelled) return;
 
-      const matchesQuery =
-        !query ||
-        item.name.toLowerCase().includes(query) ||
-        (item.region && item.region.toLowerCase().includes(query)) ||
-        (item.location && item.location.toLowerCase().includes(query)) ||
-        (item.editorialTag && item.editorialTag.toLowerCase().includes(query)) ||
-        (item.escapeCategories &&
-          item.escapeCategories.some((c) => c.toLowerCase().includes(query))) ||
-        aliasMatches.some(
-          (alias) =>
-            item.id.includes(alias) || item.name.toLowerCase().includes(alias)
+        const mapped = (Array.isArray(res?.destinations) ? res.destinations : [])
+          .map(mapDbDestination)
+          .filter(Boolean);
+
+        setDestinations(mapped);
+
+        if (!debouncedQuery && activeCategory === 'All Escapes' && mapped.length > 0) {
+          const tags = new Set();
+          mapped.forEach((d) => d.tags?.forEach((t) => tags.add(t)) || d.escapeCategories?.forEach((t) => tags.add(t)));
+          setAllCategories(['All Escapes', ...Array.from(tags)]);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        setDestinations([]);
+        setApiError(
+          err?.response?.data?.message ||
+            'Unable to load destinations from the MySQL backend. Ensure the Express server is running.'
         );
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+    loadDestinations();
+    return () => {
+      cancelled = true;
+    };
+  }, [debouncedQuery, activeCategory, reloadToken]);
 
-      return matchesCategory && matchesQuery;
-    });
-  }, [activeCategory, searchQuery]);
+  const filteredDestinations = destinations;
+  const featuredDestination = destinations[0] || null;
 
   const matchingDestinations = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return destinationsCollection.slice(0, 5);
-    return filteredDestinations.slice(0, 6);
-  }, [searchQuery, filteredDestinations]);
+    return destinations.slice(0, 6);
+  }, [destinations]);
 
   const dropdownItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -302,13 +317,13 @@ export default function DestinationsPage() {
 
         {/* 3. Experience Category Filters */}
         <DestinationCategories
-          categories={escapeCategories}
+          categories={allCategories}
           activeCategory={activeCategory}
           onSelectCategory={setActiveCategory}
         />
 
-        {/* 4. Visually Dominant Featured Campaign: Pangong Lake, Ladakh */}
-        {!searchQuery && activeCategory === 'All Escapes' && (
+        {/* 4. Visually Dominant Featured Campaign */}
+        {!searchQuery && activeCategory === 'All Escapes' && featuredDestination && (
           <motion.section
             initial={reducedMotion ? false : { opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
@@ -328,11 +343,11 @@ export default function DestinationsPage() {
           <div className="flex flex-wrap items-baseline justify-between gap-4 mb-6">
             <div>
               <span className="text-[10.5px] font-sans uppercase tracking-[0.26em] text-[#C8AD80] font-medium">
-                Indian Collection
+                MySQL Destination Registry
               </span>
               <h2 className="font-atelier text-3xl text-[#F3F1E9] font-normal mt-1">
                 {activeCategory === 'All Escapes'
-                  ? 'All Curated Destinations'
+                  ? 'All Verified Destinations'
                   : activeCategory}
               </h2>
             </div>
@@ -343,7 +358,27 @@ export default function DestinationsPage() {
             </span>
           </div>
 
-          {filteredDestinations.length > 0 ? (
+          {isLoading ? (
+            <div className="py-16 text-center rounded-[6px] bg-[#101A14] border border-[rgba(200,173,128,0.18)] p-8 my-6">
+              <Loader2 className="w-8 h-8 text-[#C8AD80] mx-auto mb-3 animate-spin" />
+              <p className="text-sm text-[#A4ADA4]">Querying MySQL destination records...</p>
+            </div>
+          ) : apiError ? (
+            <div className="py-16 text-center rounded-[6px] bg-[#101A14] border border-red-400/30 p-8 my-6">
+              <AlertCircle className="w-8 h-8 text-red-400 mx-auto mb-3" />
+              <h3 className="text-lg font-medium text-[#F3F1E9] mb-2">
+                Unable to load destinations
+              </h3>
+              <p className="text-sm text-[#A4ADA4] max-w-md mx-auto mb-6">{apiError}</p>
+              <button
+                type="button"
+                onClick={() => setReloadToken((t) => t + 1)}
+                className="px-5 py-2.5 rounded-[4px] bg-[#C8AD80] hover:bg-[#d6be96] text-[#080E0B] text-xs font-semibold tracking-[0.18em] uppercase transition-colors cursor-pointer"
+              >
+                Retry Connection
+              </button>
+            </div>
+          ) : filteredDestinations.length > 0 ? (
             <DestinationGrid
               destinations={filteredDestinations}
               onSelectDestination={handleSelectDestination}
@@ -355,7 +390,7 @@ export default function DestinationsPage() {
                 No matching destinations found
               </h3>
               <p className="text-sm text-[#A4ADA4] max-w-md mx-auto mb-6">
-                No destinations matched &ldquo;{searchQuery}&rdquo; in {activeCategory}.
+                No destinations in MySQL matched &ldquo;{searchQuery}&rdquo; in {activeCategory}.
               </p>
               <button
                 type="button"

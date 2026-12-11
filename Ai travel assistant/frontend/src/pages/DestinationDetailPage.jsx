@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowUpRight,
   Bookmark,
@@ -10,6 +11,7 @@ import {
   Clock,
   Compass,
   Lightbulb,
+  Loader2,
   MapPin,
   Mountain,
   Navigation,
@@ -19,8 +21,8 @@ import {
 } from 'lucide-react';
 import Container from '../components/ui/Container';
 import DestinationBookingStudio from '../components/destination/DestinationBookingStudio';
-import { destinationsCollection } from '../data/destinationsData';
-import { ALL_DESTINATION_GUIDES } from '../data/destinationGuidesCatalog';
+import { dashboardApi } from '../services/api/dashboardApi';
+import { mapDbDestination } from '../data/mapDbDestination';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { useSavedDestinations } from '../hooks/useSavedDestinations';
 
@@ -29,71 +31,149 @@ export default function DestinationDetailPage() {
   const { isSaved: checkSaved, toggleSave } = useSavedDestinations();
   const reducedMotion = usePrefersReducedMotion();
 
-  const destination =
-    destinationsCollection.find(
-      (d) =>
-        d.id === id ||
-        d.slug === `/destinations/${id}` ||
-        (Array.isArray(d.aliases) && d.aliases.includes(id))
-    ) ||
-    ALL_DESTINATION_GUIDES.find(
-      (g) =>
-        g.id === id ||
-        (Array.isArray(g.aliases) && g.aliases.includes(id))
-    );
-  const isSaved = checkSaved(destination);
+  const [destination, setDestination] = useState(null);
+  const [relatedDestinations, setRelatedDestinations] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorState, setErrorState] = useState(null); // null | 'not_found' | 'network'
+  const [errorMessage, setErrorMessage] = useState('');
+  const [reloadToken, setReloadToken] = useState(0);
+
+  const isSaved = destination ? checkSaved(destination) : false;
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [id]);
 
-  if (!destination) {
+  useEffect(() => {
+    let cancelled = false;
+    const loadDestination = async () => {
+      setIsLoading(true);
+      setErrorState(null);
+      setErrorMessage('');
+      setDestination(null);
+
+      try {
+        const res = await dashboardApi.getDestinationById(id);
+        if (cancelled) return;
+        const mapped = mapDbDestination(res?.destination);
+        if (!mapped) {
+          setErrorState('not_found');
+          setErrorMessage('Destination record could not be parsed.');
+          return;
+        }
+        setDestination(mapped);
+
+        try {
+          const relRes = await dashboardApi.getDestinations({ limit: 5 });
+          if (cancelled) return;
+          const rel = (Array.isArray(relRes?.destinations) ? relRes.destinations : [])
+            .map(mapDbDestination)
+            .filter((d) => d && d.id !== mapped.id)
+            .slice(0, 3);
+          setRelatedDestinations(rel);
+        } catch {
+          if (!cancelled) setRelatedDestinations([]);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        const status = err?.response?.status;
+        if (status === 404) {
+          setErrorState('not_found');
+          setErrorMessage('This destination could not be located in the MySQL database.');
+        } else {
+          setErrorState('network');
+          setErrorMessage(
+            err?.response?.data?.message ||
+              'Unable to load destination details from the MySQL backend.'
+          );
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+
+    if (id) {
+      loadDestination();
+    } else {
+      setIsLoading(false);
+      setErrorState('not_found');
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, reloadToken]);
+
+  if (isLoading) {
     return (
       <div className="min-h-[80vh] pt-32 pb-20 flex items-center justify-center bg-[#080E0B] text-[#F3F1E9]">
         <Container>
-          <div className="max-w-lg mx-auto text-center">
-            <Compass className="w-10 h-10 text-[#C8AD80] mx-auto mb-4 opacity-85" />
-            <h1 className="font-atelier text-3xl text-[#F3F1E9] mb-2">
-              Destination Not Found
-            </h1>
-            <p className="text-sm text-[#A4ADA4] mb-7">
-              This Indian sanctuary could not be located in the current archive.
-            </p>
-            <Link
-              to="/destinations"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-[4px] bg-[#C8AD80] text-[#080E0B] text-xs font-semibold uppercase tracking-[0.2em]"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Return to Destinations</span>
-            </Link>
+          <div className="max-w-lg mx-auto text-center space-y-3">
+            <Loader2 className="w-10 h-10 text-[#C8AD80] mx-auto animate-spin" />
+            <p className="text-sm text-[#A4ADA4]">Loading destination details from MySQL...</p>
           </div>
         </Container>
       </div>
     );
   }
 
-  const relatedDestinations = destinationsCollection
-    .filter((d) => d.id !== destination.id)
-    .slice(0, 3);
+  if (errorState || !destination) {
+    return (
+      <div className="min-h-[80vh] pt-32 pb-20 flex items-center justify-center bg-[#080E0B] text-[#F3F1E9]">
+        <Container>
+          <div className="max-w-lg mx-auto text-center">
+            {errorState === 'network' ? (
+              <AlertCircle className="w-10 h-10 text-red-400 mx-auto mb-4" />
+            ) : (
+              <Compass className="w-10 h-10 text-[#C8AD80] mx-auto mb-4 opacity-85" />
+            )}
+            <h1 className="font-atelier text-3xl text-[#F3F1E9] mb-2">
+              {errorState === 'network' ? 'Backend Connection Error' : 'Destination Not Found'}
+            </h1>
+            <p className="text-sm text-[#A4ADA4] mb-7">
+              {errorMessage || 'This sanctuary could not be located in the MySQL database.'}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              {errorState === 'network' && (
+                <button
+                  type="button"
+                  onClick={() => setReloadToken((t) => t + 1)}
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-[4px] bg-[#142019] border border-[rgba(200,173,128,0.3)] text-[#F3F1E9] text-xs font-semibold uppercase tracking-[0.2em] cursor-pointer"
+                >
+                  Retry
+                </button>
+              )}
+              <Link
+                to="/destinations"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-[4px] bg-[#C8AD80] text-[#080E0B] text-xs font-semibold uppercase tracking-[0.2em]"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Return to Destinations</span>
+              </Link>
+            </div>
+          </div>
+        </Container>
+      </div>
+    );
+  }
 
-  const routeStops = destination.routeStops || [
+  const routeStops = [
     {
-      name: destination.startingStation || 'Regional Gateway',
-      elevation: 'Hub',
-      role: 'Transit Feeder',
+      name: destination.gatewayStation
+        ? `${destination.gatewayStation.station_name} (${destination.gatewayStation.station_code})`
+        : destination.startingStation || 'Regional Gateway',
+      elevation: destination.gatewayStation?.station_code || 'Hub',
+      role: 'Verified Railhead / Hub',
     },
     {
       name: destination.name,
-      elevation: destination.elevation || 'Sanctuary',
+      elevation: destination.state || destination.country || 'Sanctuary',
       role: 'Destination',
     },
   ];
 
-  const experiences = destination.experiences || destination.highlights || [];
-  const tips = destination.travelTips || [
-    `Best experienced during ${destination.bestSeason || 'clear seasonal weather'}.`,
-    `Verify local feeder transfers from ${destination.startingStation || 'the primary railhead'} before departure.`,
-  ];
+  const experiences = destination.experiences || [];
+  const tips = destination.travelTips || [];
 
   return (
     <div className="min-h-screen bg-[#080E0B] text-[#F3F1E9] pt-20 pb-20 selection:bg-[#C8AD80]/30 selection:text-white">
@@ -332,34 +412,48 @@ export default function DestinationDetailPage() {
                   <h3 className="text-base font-medium text-[#F3F1E9]">Top Attractions</h3>
                 </div>
                 <div className="space-y-3">
-                  {destination.highlights?.map((highlight, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-start gap-3 p-3 rounded-[4px] bg-[#101A14] border border-[rgba(200,173,128,0.14)]"
-                    >
-                      <Check className="w-4 h-4 text-[#C8AD80] shrink-0 mt-0.5" />
-                      <span className="text-xs sm:text-sm text-[#F3F1E9] font-light">
-                        {highlight}
-                      </span>
-                    </div>
-                  ))}
+                  {destination.highlights?.length > 0 ? (
+                    destination.highlights.map((highlight, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-start gap-3 p-3 rounded-[4px] bg-[#101A14] border border-[rgba(200,173,128,0.14)]"
+                      >
+                        <Check className="w-4 h-4 text-[#C8AD80] shrink-0 mt-0.5" />
+                        <span className="text-xs sm:text-sm text-[#F3F1E9] font-light">
+                          {highlight}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-xs text-[#809587]">
+                      No attractions recorded for this destination in the database yet.
+                    </p>
+                  )}
                 </div>
               </div>
 
               <div className="rounded-[6px] bg-[#101A14] border border-[rgba(200,173,128,0.18)] p-6 sm:p-8 space-y-5">
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-[#C8AD80]" />
-                  <h3 className="text-base font-medium text-[#F3F1E9]">Recommended Experiences</h3>
+                  <h3 className="text-base font-medium text-[#F3F1E9]">
+                    Culinary &amp; Local Highlights
+                  </h3>
                 </div>
                 <div className="space-y-3">
-                  {experiences.map((exp, idx) => (
-                    <div
-                      key={idx}
-                      className="p-3 rounded-[4px] bg-[#142019]/70 border border-white/[0.08] text-xs sm:text-sm text-[#A4ADA4] font-light"
-                    >
-                      {exp}
-                    </div>
-                  ))}
+                  {experiences.length > 0 ? (
+                    experiences.map((exp, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3 rounded-[4px] bg-[#142019]/70 border border-white/[0.08] text-xs sm:text-sm text-[#A4ADA4] font-light"
+                      >
+                        {exp}
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-xs text-[#809587]">
+                      No culinary recommendations recorded in the database for this destination yet.
+                    </p>
+                  )}
                 </div>
 
                 <div className="pt-4 border-t border-[rgba(200,173,128,0.16)] flex flex-col gap-2.5">

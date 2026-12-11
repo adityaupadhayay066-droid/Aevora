@@ -1,5 +1,29 @@
-const { Destination, sequelize } = require('../models');
+const { Destination, FoodRecommendation, Station } = require('../models');
 const { Op } = require('sequelize');
+const hotelService = require('../services/hotelService');
+
+const toSlug = (name = '') =>
+    String(name)
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+
+const SLUG_ALIASES = {
+    andaman: 'andaman-islands',
+    'new-delhi': 'delhi',
+};
+
+const serializePublicDestination = (dest) => {
+    const plain = typeof dest.toJSON === 'function' ? dest.toJSON() : { ...dest };
+    return {
+        ...plain,
+        slug: toSlug(plain.name),
+        attractions: Array.isArray(plain.attractions) ? plain.attractions : [],
+        food_recommendations: Array.isArray(plain.food_recommendations) ? plain.food_recommendations : [],
+        tags: Array.isArray(plain.tags) ? plain.tags : [],
+    };
+};
 
 // GET /api/admin/destinations
 const getDestinations = async (req, res) => {
@@ -152,30 +176,135 @@ const deleteDestination = async (req, res) => {
 
 const getPublicDestinations = async (req, res) => {
     try {
-        const { search = '', limit = 50 } = req.query || {};
+        const { search = '', category = '', limit = 50 } = req.query || {};
         const where = { status: 'active' };
         if (search && search.trim()) {
             const q = `%${search.trim()}%`;
             where[Op.or] = [
                 { name: { [Op.like]: q } },
                 { state: { [Op.like]: q } },
-                { description: { [Op.like]: q } }
+                { country: { [Op.like]: q } },
+                { description: { [Op.like]: q } },
+                { local_transport: { [Op.like]: q } }
             ];
         }
-        const destinations = await Destination.findAll({
+        const rows = await Destination.findAll({
             where,
             order: [['popularity', 'DESC']],
-            limit: Math.min(100, parseInt(limit) || 50)
+            limit: Math.min(100, parseInt(limit, 10) || 50)
         });
-        return res.json({ success: true, destinations });
+
+        let destinations = rows.map(serializePublicDestination);
+        if (category && category.trim() && !['all', 'all escapes'].includes(category.trim().toLowerCase())) {
+            const cat = category.trim().toLowerCase();
+            destinations = destinations.filter((d) =>
+                d.tags.some((t) => String(t).toLowerCase().includes(cat))
+            );
+        }
+
+        console.log(
+            `[MySQL Destinations Query] search="${String(search || '').trim()}" category="${String(category || '').trim()}" -> returned ${destinations.length} record(s)`
+        );
+        return res.json({ success: true, total: destinations.length, destinations });
     } catch (error) {
+        console.error('[PublicDestinations Error]:', error.message);
         return res.status(500).json({ success: false, message: 'Failed to retrieve public destinations.' });
+    }
+};
+
+// GET /api/destinations/:id
+const getPublicDestinationById = async (req, res) => {
+    try {
+        const rawParam = String(req.params.id || '').trim();
+        if (!rawParam) {
+            return res.status(400).json({ success: false, message: 'Destination identifier is required.' });
+        }
+
+        let destination = null;
+        if (/^\d+$/.test(rawParam)) {
+            destination = await Destination.findOne({
+                where: { id: parseInt(rawParam, 10), status: 'active' }
+            });
+        } else {
+            const normalizedParam = SLUG_ALIASES[toSlug(rawParam)] || toSlug(rawParam);
+            const activeRows = await Destination.findAll({ where: { status: 'active' } });
+            destination = activeRows.find((d) => {
+                const slug = toSlug(d.name);
+                return slug === normalizedParam || slug.includes(normalizedParam) || normalizedParam.includes(slug);
+            }) || null;
+        }
+
+        if (!destination) {
+            console.log(`[MySQL Destination Detail] lookup="${rawParam}" -> 0 matching records (404)`);
+            return res.status(404).json({ success: false, message: 'Destination not found.' });
+        }
+
+        const serialized = serializePublicDestination(destination);
+        const searchTerms = [serialized.name, serialized.state].filter(Boolean);
+
+        // Fetch related DB records (FoodRecommendation, Station, Hotel dataset summary)
+        let dbFood = [];
+        try {
+            dbFood = await FoodRecommendation.findAll({
+                where: {
+                    [Op.or]: searchTerms.map((term) => ({ city: { [Op.like]: `%${term}%` } }))
+                },
+                limit: 10
+            });
+        } catch {
+            dbFood = [];
+        }
+
+        let gatewayStation = null;
+        try {
+            const stateHint = serialized.state ? String(serialized.state).split('&')[0].trim() : '';
+            const stationWhere = {
+                [Op.or]: [
+                    { city: { [Op.like]: `%${serialized.name}%` } },
+                    { station_name: { [Op.like]: `%${serialized.name}%` } }
+                ]
+            };
+            if (stateHint) {
+                stationWhere.state = { [Op.like]: `%${stateHint}%` };
+            }
+            gatewayStation = await Station.findOne({
+                where: stationWhere,
+                attributes: ['station_code', 'station_name', 'city', 'state', 'latitude', 'longitude']
+            });
+        } catch {
+            gatewayStation = null;
+        }
+
+        const hotelStats = hotelService.isDataLoaded()
+            ? hotelService.searchHotels(serialized.name, { limit: 1 })
+            : { matchedCity: null, hotels: [] };
+
+        console.log(
+            `[MySQL Destination Detail] lookup="${rawParam}" -> id=${serialized.id} name="${serialized.name}" state="${serialized.state}" gateway=${gatewayStation ? gatewayStation.station_code : 'none'} foodRows=${dbFood.length} hotels=${hotelStats.hotels.length > 0}`
+        );
+
+        return res.json({
+            success: true,
+            destination: {
+                ...serialized,
+                gatewayStation: gatewayStation ? gatewayStation.toJSON() : null,
+                dbFoodRecommendations: dbFood.map((f) => (typeof f.toJSON === 'function' ? f.toJSON() : f)),
+                hotelSummary: {
+                    matchedCity: hotelStats.matchedCity || null,
+                    hasVerifiedStays: Boolean(hotelStats.matchedCity && hotelStats.hotels.length > 0),
+                },
+            }
+        });
+    } catch (error) {
+        console.error('[PublicDestinationById Error]:', error.message);
+        return res.status(500).json({ success: false, message: 'Failed to retrieve destination details.' });
     }
 };
 
 module.exports = {
     getDestinations,
     getPublicDestinations,
+    getPublicDestinationById,
     getDestinationById,
     createDestination,
     updateDestination,

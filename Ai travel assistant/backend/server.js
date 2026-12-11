@@ -24,7 +24,10 @@ const travelRoutes = require('./routes/travelRoutes');
 const profileRoutes = require('./routes/profileRoutes');
 const deviceRoutes = require('./routes/deviceRoutes');
 const adminRoutes = require('./routes/adminRoutes');
-const { getPublicDestinations } = require('./controllers/adminDestinationController');
+const {
+    getPublicDestinations,
+    getPublicDestinationById,
+} = require('./controllers/adminDestinationController');
 const foodRoutes = require('./routes/foodRoutes');
 const carbonRoutes = require('./routes/carbonRoutes');
 const securityRoutes = require('./routes/securityRoutes');
@@ -288,6 +291,7 @@ app.use('/api/activity', activityRoutes);
 app.use('/api/hotels', hotelRoutes);
 app.use('/api/n8n', n8nRoutes);
 app.get('/api/destinations', getPublicDestinations);
+app.get('/api/destinations/:id', getPublicDestinationById);
 
 // B2B & Developer Platform Routes
 app.use('/api/developer', apiKeyRoutes);

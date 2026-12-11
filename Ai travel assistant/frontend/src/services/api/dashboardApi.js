@@ -118,7 +118,12 @@ export const dashboardApi = {
       format === 'html' ? 'html' : 'pdf'
     }`,
 
-  // 04. Live Tracking
+  // 04. Public Destinations (MySQL-Backed)
+  getDestinations: async (params = {}) => (await api.get('/destinations', { params })).data,
+  getDestinationById: async (idOrSlug) =>
+    (await api.get(`/destinations/${encodeURIComponent(idOrSlug)}`)).data,
+
+  // 04b. Live Tracking
   searchTrains: async (q) => (await api.get('/travel/trains/search', { params: { q } })).data,
   searchStations: async (q) => (await api.get('/travel/stations/search', { params: { q } })).data,
   getLiveTrainStatus: async (trainNumber, params = {}) =>

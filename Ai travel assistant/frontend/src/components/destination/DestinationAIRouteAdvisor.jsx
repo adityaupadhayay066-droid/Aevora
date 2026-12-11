@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
   Bot,
   Clock,
@@ -77,12 +78,19 @@ export default function DestinationAIRouteAdvisor({
     ].filter(Boolean);
 
     if (q.includes('hostel') || q.includes('last-mile') || q.includes('transfer')) {
-      return `${meta.recommendedLabel} is advised for reaching ${destination.name}.\n\n${meta.lastMileNote}\n\nAfter reserving your journey seat above, use Step 03 (Hotels & Hostels) right below to lock in a dorm bed or heritage stay synced to your arrival date.`;
+      const localNote = destination.local_transport || meta.lastMileNote;
+      return `${meta.recommendedLabel} is advised for reaching ${destination.name}.\n\nLocal Transit (DB): ${localNote}\n\nAfter reserving your journey seat above, use Step 03 (Hotels & Hostels) right below to compare verified stays.`;
     }
 
-    return `${meta.summary}\n\nVerified corridor analysis from ${originLabel}:\n${
-      routeLines.length ? routeLines.join('\n') : `• Primary Gateway: ${destination.transitGateway}`
-    }\n\nEco Insight: ${meta.ecoNote}`;
+    if (!routeLines.length) {
+      return `No verified direct or connecting routes were returned from ${originLabel} to ${destination.name} in the current schedule database.\n\n• Gateway Station: ${
+        destination.gatewayStation
+          ? `${destination.gatewayStation.station_name} (${destination.gatewayStation.station_code})`
+          : destination.transitGateway || 'Check regional railhead'
+      }\n• Local Transport: ${destination.local_transport || meta.lastMileNote}\n\nNote: Live airline GDS/bus inventory requires external carrier APIs when not present in MySQL schedules.`;
+    }
+
+    return `${meta.summary}\n\nVerified corridor analysis from ${originLabel}:\n${routeLines.join('\n')}\n\nEco Insight: ${meta.ecoNote}`;
   };
 
   const handleAsk = async (rawText) => {
@@ -197,7 +205,7 @@ export default function DestinationAIRouteAdvisor({
         {isLoadingRoutes ? (
           <div className="flex items-center gap-2 text-xs font-mono text-[#C8AD80]">
             <Loader2 className="w-4 h-4 animate-spin" />
-            <span>Evaluating multi-modal rail, air &amp; coach options...</span>
+            <span>Evaluating verified database routes from {originLabel}...</span>
           </div>
         ) : (
           <>
@@ -208,21 +216,38 @@ export default function DestinationAIRouteAdvisor({
               <div className="flex items-start gap-2">
                 <Compass className="w-3.5 h-3.5 text-[#C8AD80] shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-[#F3F1E9] font-medium">Last Mile:</strong>{' '}
-                  {meta.lastMileNote}
+                  <strong className="text-[#F3F1E9] font-medium">Local Transit:</strong>{' '}
+                  {destination.local_transport || meta.lastMileNote}
                 </span>
               </div>
               <div className="flex items-start gap-2">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#91B39A] shrink-0 mt-0.5" />
                 <span>
-                  <strong className="text-[#F3F1E9] font-medium">Efficiency:</strong>{' '}
-                  {meta.ecoNote}
+                  <strong className="text-[#F3F1E9] font-medium">Gateway:</strong>{' '}
+                  {destination.gatewayStation
+                    ? `${destination.gatewayStation.station_name} (${destination.gatewayStation.station_code})`
+                    : destination.transitGateway || meta.stationQuery}
                 </span>
               </div>
             </div>
           </>
         )}
       </div>
+
+      {/* Honest Empty State when no verified backend route exists */}
+      {!isLoadingRoutes && quickPicks.length === 0 && (
+        <div className="p-4 rounded-lg bg-[#101A14] border border-white/[0.08] flex items-start gap-3 text-xs text-[#A4ADA4]">
+          <AlertCircle className="w-4 h-4 text-[#C8AD80] shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="text-[#F3F1E9] font-medium">
+              No verified direct or connecting routes found from {originLabel} to {destination.name}
+            </p>
+            <p className="leading-relaxed">
+              The MySQL schedule &amp; multi-modal registry currently has no matching corridor for this origin-destination pair. Try another railhead above, or note that live airline/roadway availability requires external carrier APIs.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* 4 Ranked AI Route Cards */}
       {quickPicks.length > 0 && (
