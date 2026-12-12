@@ -245,9 +245,7 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const isAdmin = Boolean(
-    user && (user.role === 'admin' || Boolean(user.admin_role))
-  );
+  const isAdmin = Boolean(user && user.role === 'admin');
 
   const value = {
     user,
