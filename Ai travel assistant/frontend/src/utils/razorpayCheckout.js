@@ -68,6 +68,7 @@ export async function initiateBookingCheckout({
 
     const statusRes = await bookingApi.getPaymentStatus(bookingId);
     const paymentStatus = statusRes?.data || statusRes;
+    window.dispatchEvent(new CustomEvent('aveora:data-changed'));
     return {
       verified: false,
       pending: true,
@@ -133,6 +134,7 @@ export async function initiateBookingCheckout({
             details: `Verified Razorpay checkout for ${order.booking_reference || bookingId}`,
           });
           const statusRes = await bookingApi.getPaymentStatus(bookingId);
+          window.dispatchEvent(new CustomEvent('aveora:data-changed'));
           resolve({
             verified: true,
             pending: false,

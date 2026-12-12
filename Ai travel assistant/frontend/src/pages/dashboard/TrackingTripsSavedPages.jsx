@@ -2,12 +2,15 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Bookmark,
+  Building2,
+  Calendar,
   Compass,
   MapPin,
   Plus,
   Radio,
   Search,
   Sun,
+  Ticket,
   Train,
   Trash2,
 } from 'lucide-react';
@@ -193,9 +196,13 @@ export function DashboardTrackingPage() {
 
 /**
  * 05 / My Trips (/dashboard/trips)
+ * Combines persisted Planned Trips (`trips`), Rail Bookings (`bookings`),
+ * and Hotel/Hostel Reservations (`hotel_reservations`) from MySQL.
  */
 export function DashboardTripsPage() {
   const [trips, setTrips] = useState([]);
+  const [hotelReservations, setHotelReservations] = useState([]);
+  const [bookings, setBookings] = useState([]);
   const [sortBy, setSortBy] = useState('departure_date');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -204,8 +211,22 @@ export function DashboardTripsPage() {
     setLoading(true);
     setError('');
     try {
-      const res = await dashboardApi.getTrips({ page: 1, limit: 30, sort: sortField, order: 'DESC' });
-      setTrips(res?.trips || []);
+      const [tRes, hRes, bRes] = await Promise.allSettled([
+        dashboardApi.getTrips({ page: 1, limit: 30, sort: sortField, order: 'DESC' }),
+        dashboardApi.getHotelReservations({ page: 1, limit: 30, scope: 'mine' }),
+        dashboardApi.getBookings({ page: 1, limit: 20 }),
+      ]);
+      setTrips(tRes.status === 'fulfilled' ? tRes.value?.trips || [] : []);
+      setHotelReservations(
+        hRes.status === 'fulfilled'
+          ? hRes.value?.reservations || hRes.value?.bookings || []
+          : []
+      );
+      setBookings(bRes.status === 'fulfilled' ? bRes.value?.bookings || [] : []);
+
+      if (tRes.status === 'rejected' && hRes.status === 'rejected' && bRes.status === 'rejected') {
+        setError('Unable to load trips and bookings from MySQL.');
+      }
     } catch (err) {
       setError(err?.response?.data?.message || 'Unable to load planned trips.');
     } finally {
@@ -215,17 +236,36 @@ export function DashboardTripsPage() {
 
   useEffect(() => {
     loadTrips(sortBy);
-  }, [sortBy]);
+  }, [sortBy, loadTrips]);
+
+  useEffect(() => {
+    const onSync = () => loadTrips(sortBy);
+    window.addEventListener('aveora:data-changed', onSync);
+    return () => window.removeEventListener('aveora:data-changed', onSync);
+  }, [loadTrips, sortBy]);
+
+  const handleCancelHotel = async (resCode) => {
+    setError('');
+    try {
+      await dashboardApi.cancelHotelReservation(resCode, 'Cancelled from My Trips');
+      window.dispatchEvent(new CustomEvent('aveora:data-changed'));
+      loadTrips(sortBy);
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Unable to cancel stay reservation.');
+    }
+  };
+
+  const hasAny = trips.length > 0 || hotelReservations.length > 0 || bookings.length > 0;
 
   return (
     <div className="space-y-6">
       <DashboardSectionHeader
         indexLabel="05"
         category="Travel & Bookings"
-        title="My Planned Trips"
-        subtitle="Saved journeys created through the AI Destination Guide and AI Studio Itinerary Atelier."
+        title="My Trips & Stay Reservations"
+        subtitle="All hotel stays, booked rail journeys, and saved itineraries synced directly from MySQL."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
@@ -237,6 +277,9 @@ export function DashboardTripsPage() {
               <option value="budget">Sort by Budget</option>
               <option value="destination">Sort by Destination</option>
             </select>
+            <Link to="/dashboard/hotels" className="atelier-btn-ghost px-3.5 py-2 text-xs">
+              + Book Hotel
+            </Link>
             <Link to="/plan" className="atelier-btn-brass px-4 py-2 text-xs">
               + Plan Trip
             </Link>
@@ -248,50 +291,168 @@ export function DashboardTripsPage() {
 
       {loading ? (
         <DashboardLoadingState rows={3} />
-      ) : trips.length === 0 ? (
+      ) : !hasAny ? (
         <CapabilityNotice
           mode="empty"
-          title="No Saved Trips Yet"
-          description="Use the AI Destination Guide or Trip Planner to compose and persist itineraries."
+          title="No Trips or Hotel Bookings Yet"
+          description="Book a hotel, hostel, rail ticket, or save an AI corridor itinerary to see it here across any device."
           action={
-            <Link to="/plan" className="atelier-btn-brass px-5 py-2">
-              Open Journey Planner
+            <Link to="/destinations" className="atelier-btn-brass px-5 py-2">
+              Explore Destinations
             </Link>
           }
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {trips.map((trip) => (
-            <div
-              key={trip.id}
-              className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/18 space-y-2"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase text-[#C4A77D]">
-                  <Compass className="w-3.5 h-3.5" />
-                  <span>{trip.travel_mode || 'Multi-Modal'}</span>
-                </span>
-                <span className="font-mono text-[11px] text-[#91B39A]">
-                  {trip.departure_date ? String(trip.departure_date).slice(0, 10) : 'Flexible'}
-                </span>
+        <div className="space-y-8">
+          {/* Hotel & Hostel Stays from MySQL */}
+          {hotelReservations.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="text-[10.5px] font-mono uppercase tracking-[0.22em] text-[#C4A77D] flex items-center gap-2">
+                <Building2 className="w-3.5 h-3.5" />
+                <span>Hotel &amp; Hostel Bookings ({hotelReservations.length})</span>
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {hotelReservations.map((h) => {
+                  const refCode = h.reservation_code || h.bookingReference || h.id;
+                  const hName = h.hotel_name || h.hotelName;
+                  const checkIn = h.check_in_date || h.checkInDate;
+                  const checkOut = h.check_out_date || h.checkOutDate;
+                  const room = h.room_type || h.roomType || 'Standard';
+                  const totalAmt = h.grand_total ?? h.pricing?.grandTotal ?? 0;
+                  const statusStr = String(h.status || 'CONFIRMED').toUpperCase();
+                  return (
+                    <div
+                      key={refCode}
+                      className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/18 space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] text-[#C4A77D]">{refCode}</span>
+                        <span
+                          className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded-[2px] border ${
+                            statusStr === 'CANCELLED'
+                              ? 'border-red-400/35 text-red-300'
+                              : 'border-[#91B39A]/40 text-[#91B39A]'
+                          }`}
+                        >
+                          {statusStr}
+                        </span>
+                      </div>
+                      <h3 className="font-atelier text-2xl text-[#F1F3ED]">{hName}</h3>
+                      <p className="text-xs text-[#8E9B90]">
+                        {h.city} &bull; {room} &bull; {checkIn} &rarr; {checkOut}
+                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#C4A77D]/12 text-xs">
+                        <span className="font-mono text-white">
+                          ₹{Number(totalAmt).toLocaleString('en-IN')}{' '}
+                          <span className="text-[#8E9B90]">({h.payment_status || h.paymentStatus || 'PENDING'})</span>
+                        </span>
+                        <div className="flex items-center gap-3">
+                          <Link
+                            to="/dashboard/hotels"
+                            className="text-[11px] font-mono text-[#C4A77D] hover:underline"
+                          >
+                            Manage Stays
+                          </Link>
+                          {statusStr !== 'CANCELLED' && statusStr !== 'REFUNDED' && (
+                            <button
+                              type="button"
+                              onClick={() => handleCancelHotel(refCode)}
+                              className="text-[11px] font-mono text-red-300 hover:underline cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-              <h3 className="font-atelier text-2xl text-[#F1F3ED]">
-                {trip.source || 'Origin'} &rarr; {trip.destination}
-              </h3>
-              <p className="text-xs font-mono text-[#8E9B90]">
-                Est. Budget: ₹{Number(trip.budget || 0).toLocaleString('en-IN')}
-                {trip.predicted_time ? ` • Duration: ${trip.predicted_time} days` : ''}
-              </p>
-              <div className="pt-2">
-                <Link
-                  to={`/plan?from=${encodeURIComponent(trip.source || '')}&to=${encodeURIComponent(trip.destination || '')}`}
-                  className="text-[11px] font-mono text-[#C4A77D] hover:underline"
-                >
-                  Open in Guide &amp; Planner &rarr;
-                </Link>
+            </section>
+          )}
+
+          {/* Rail Bookings from MySQL */}
+          {bookings.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="text-[10.5px] font-mono uppercase tracking-[0.22em] text-[#C4A77D] flex items-center gap-2">
+                <Ticket className="w-3.5 h-3.5" />
+                <span>Booked Rail Journeys ({bookings.length})</span>
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {bookings.map((bk) => (
+                  <div
+                    key={bk.id}
+                    className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/18 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                      <span className="text-[#C4A77D]">{bk.booking_reference || `#${bk.id}`}</span>
+                      <span className="text-[#91B39A] uppercase">{bk.booking_status}</span>
+                    </div>
+                    <h3 className="font-atelier text-2xl text-[#F1F3ED]">
+                      {bk.source_station_code} &rarr; {bk.destination_station_code}
+                    </h3>
+                    <p className="text-xs font-mono text-[#8E9B90] flex items-center gap-2">
+                      <Calendar className="w-3.5 h-3.5 text-[#C4A77D]" />
+                      <span>
+                        {bk.journey_date || 'Scheduled'} &bull; Train #{bk.train_number || 'RAIL'}
+                      </span>
+                    </p>
+                    <div className="pt-2">
+                      <Link
+                        to={`/dashboard/bookings/${bk.id}`}
+                        className="text-[11px] font-mono text-[#C4A77D] hover:underline"
+                      >
+                        Inspect Ticket &amp; Itinerary &rarr;
+                      </Link>
+                    </div>
+                  </div>
+                ))}
               </div>
-            </div>
-          ))}
+            </section>
+          )}
+
+          {/* Planned Itineraries from MySQL `trips` */}
+          {trips.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="text-[10.5px] font-mono uppercase tracking-[0.22em] text-[#C4A77D] flex items-center gap-2">
+                <Compass className="w-3.5 h-3.5" />
+                <span>Saved Itineraries ({trips.length})</span>
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {trips.map((trip) => (
+                  <div
+                    key={trip.id}
+                    className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/18 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase text-[#C4A77D]">
+                        <Compass className="w-3.5 h-3.5" />
+                        <span>{trip.travel_mode || 'Multi-Modal'}</span>
+                      </span>
+                      <span className="font-mono text-[11px] text-[#91B39A]">
+                        {trip.departure_date ? String(trip.departure_date).slice(0, 10) : 'Flexible'}
+                      </span>
+                    </div>
+                    <h3 className="font-atelier text-2xl text-[#F1F3ED]">
+                      {trip.source || 'Origin'} &rarr; {trip.destination}
+                    </h3>
+                    <p className="text-xs font-mono text-[#8E9B90]">
+                      Est. Budget: ₹{Number(trip.budget || 0).toLocaleString('en-IN')}
+                      {trip.predicted_time ? ` • Duration: ${trip.predicted_time} days` : ''}
+                    </p>
+                    <div className="pt-2">
+                      <Link
+                        to={`/plan?from=${encodeURIComponent(trip.source || '')}&to=${encodeURIComponent(trip.destination || '')}`}
+                        className="text-[11px] font-mono text-[#C4A77D] hover:underline"
+                      >
+                        Open in Guide &amp; Planner &rarr;
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       )}
     </div>

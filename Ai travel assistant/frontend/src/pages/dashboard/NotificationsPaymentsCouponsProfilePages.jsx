@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { dashboardApi } from '../../services/api/dashboardApi';
-import { resolveMediaUrl } from '../../services/api';
+import { resolveMediaUrl, walletApi } from '../../services/api';
 import {
   CapabilityNotice,
   DashboardLoadingState,
@@ -164,27 +164,40 @@ export function DashboardNotificationsPage() {
  */
 export function DashboardPaymentsPage() {
   const [transactions, setTransactions] = useState([]);
+  const [wallet, setWallet] = useState(null);
+  const [walletTxns, setWalletTxns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadLedger = useCallback(async () => {
     setLoading(true);
-    dashboardApi
-      .getTransactions()
-      .then((res) => {
-        if (!cancelled) setTransactions(res?.transactions || []);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err?.response?.data?.message || 'Unable to load payment transactions.');
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+    setError('');
+    try {
+      const [txnRes, walRes] = await Promise.allSettled([
+        dashboardApi.getTransactions(),
+        walletApi.getWallet(),
+      ]);
+      if (txnRes.status === 'fulfilled') {
+        setTransactions(txnRes.value?.transactions || []);
+      } else {
+        setError(txnRes.reason?.response?.data?.message || 'Unable to load payment transactions.');
+      }
+      if (walRes.status === 'fulfilled') {
+        setWallet(walRes.value?.data?.wallet || null);
+        setWalletTxns(walRes.value?.data?.transactions || []);
+      }
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Unable to load payment transactions.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadLedger();
+    window.addEventListener('aveora:data-changed', loadLedger);
+    return () => window.removeEventListener('aveora:data-changed', loadLedger);
+  }, [loadLedger]);
 
   const handleReceipt = async (bookingId) => {
     try {
@@ -205,11 +218,27 @@ export function DashboardPaymentsPage() {
       <DashboardSectionHeader
         indexLabel="12"
         category="Account & Billing"
-        title="Payment Ledger"
-        subtitle="Real-time settlement records and downloadable invoices from your MySQL Transactions ledger."
+        title="Payment Ledger & Wallet"
+        subtitle="Real-time settlement records and wallet balance from MySQL Wallets and Transactions."
       />
 
       {error && <CapabilityNotice mode="error" title="Ledger Error" description={error} />}
+
+      {!loading && wallet && (
+        <div className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/25 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C4A77D] block">
+              Verified Aveora Wallet Balance
+            </span>
+            <p className="font-atelier text-3xl text-[#F1F3ED] mt-1">
+              ₹{Number(wallet.balance || 0).toLocaleString('en-IN')}
+            </p>
+          </div>
+          <span className="text-[11px] font-mono text-[#91B39A] uppercase">
+            Status: {wallet.status || 'ACTIVE'} &bull; {walletTxns.length} Wallet Entries
+          </span>
+        </div>
+      )}
 
       {loading ? (
         <DashboardLoadingState rows={3} />

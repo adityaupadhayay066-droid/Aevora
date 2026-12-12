@@ -26,6 +26,10 @@ export function DashboardSecurityPage() {
   const [secState, setSecState] = useState(null);
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [recoveryPhone, setRecoveryPhone] = useState('');
+  const [emergencyContacts, setEmergencyContacts] = useState([]);
+  const [newContactName, setNewContactName] = useState('');
+  const [newContactPhone, setNewContactPhone] = useState('');
+  const [newContactRelation, setNewContactRelation] = useState('Family');
   const [backupCodes, setBackupCodes] = useState([]);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -42,6 +46,48 @@ export function DashboardSecurityPage() {
       setSecState(res);
       setRecoveryEmail(res?.settings?.recovery_email || '');
       setRecoveryPhone(res?.settings?.recovery_phone || '');
+
+      let dbContacts = Array.isArray(res?.settings?.emergency_contacts)
+        ? res.settings.emergency_contacts
+        : [];
+
+      // Safe one-time migration of legacy browser `aveora_sos_contacts` into MySQL UserSecurity
+      try {
+        const rawLegacy = localStorage.getItem('aveora_sos_contacts');
+        if (rawLegacy) {
+          const parsed = JSON.parse(rawLegacy);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const existingPhones = new Set(dbContacts.map((c) => String(c?.phone || '').trim()));
+            const toMigrate = parsed
+              .map((item) => {
+                if (typeof item === 'string') {
+                  return { name: 'Emergency Contact', phone: item.trim(), relation: 'Trusted Contact' };
+                }
+                const phone = String(item?.phone || item?.number || '').trim();
+                return phone
+                  ? { name: item?.name || 'Emergency Contact', phone, relation: item?.relation || 'Trusted Contact' }
+                  : null;
+              })
+              .filter((c) => c && !existingPhones.has(c.phone));
+
+            if (toMigrate.length > 0) {
+              const merged = [...dbContacts, ...toMigrate].slice(0, 5);
+              const syncRes = await dashboardApi.updateRecoveryOptions({
+                emergency_contacts: merged,
+              });
+              dbContacts = Array.isArray(syncRes?.settings?.emergency_contacts)
+                ? syncRes.settings.emergency_contacts
+                : merged;
+            }
+          }
+          // Only remove legacy localStorage key once verified with backend
+          localStorage.removeItem('aveora_sos_contacts');
+        }
+      } catch {
+        // Leave legacy localStorage intact if backend sync fails
+      }
+
+      setEmergencyContacts(dbContacts);
     } catch (err) {
       setError(err?.response?.data?.message || 'Unable to fetch security settings.');
     } finally {
@@ -216,8 +262,9 @@ export function DashboardSecurityPage() {
                   const res = await dashboardApi.updateRecoveryOptions({
                     recovery_email: recoveryEmail,
                     recovery_phone: recoveryPhone,
+                    emergency_contacts: emergencyContacts,
                   });
-                  setMsg(res?.message || 'Recovery contacts saved.');
+                  setMsg(res?.message || 'Recovery & SOS contacts saved.');
                   loadSettings();
                 } catch (err) {
                   setError(err?.response?.data?.message || 'Recovery save failed.');
@@ -227,7 +274,9 @@ export function DashboardSecurityPage() {
               }}
               className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/16 space-y-3"
             >
-              <h3 className="font-mono uppercase text-[10.5px] text-[#C4A77D]">Recovery Options</h3>
+              <h3 className="font-mono uppercase text-[10.5px] text-[#C4A77D]">
+                Recovery &amp; Emergency SOS Contacts (MySQL)
+              </h3>
               <input
                 type="email"
                 value={recoveryEmail}
@@ -239,9 +288,86 @@ export function DashboardSecurityPage() {
                 type="tel"
                 value={recoveryPhone}
                 onChange={(e) => setRecoveryPhone(e.target.value)}
-                placeholder="Recovery phone (+91...)"
+                placeholder="Primary SOS / recovery phone (+91...)"
                 className="atelier-input w-full h-10 px-3"
               />
+
+              <div className="pt-2 border-t border-white/10 space-y-2">
+                <p className="text-[10px] font-mono uppercase text-[#8E9B90]">
+                  Saved Emergency Contacts ({emergencyContacts.length}/5)
+                </p>
+                {emergencyContacts.length > 0 && (
+                  <div className="space-y-1.5">
+                    {emergencyContacts.map((c, idx) => (
+                      <div
+                        key={`${c.phone}-${idx}`}
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-[2px] bg-[#0B100D] border border-white/10"
+                      >
+                        <span className="text-[#F1F3ED] truncate">
+                          {c.name} ({c.relation}) &bull; <span className="font-mono text-[#C4A77D]">{c.phone}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const next = emergencyContacts.filter((_, i) => i !== idx);
+                            setEmergencyContacts(next);
+                            await dashboardApi.updateRecoveryOptions({ emergency_contacts: next });
+                          }}
+                          className="text-red-300 hover:underline text-[10.5px] font-mono shrink-0 cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    value={newContactName}
+                    onChange={(e) => setNewContactName(e.target.value)}
+                    placeholder="Contact name"
+                    className="atelier-input h-9 px-2.5"
+                  />
+                  <input
+                    type="tel"
+                    value={newContactPhone}
+                    onChange={(e) => setNewContactPhone(e.target.value)}
+                    placeholder="Phone (+91...)"
+                    className="atelier-input h-9 px-2.5"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy || !newContactPhone.trim()}
+                    onClick={async () => {
+                      const next = [
+                        ...emergencyContacts,
+                        {
+                          name: newContactName.trim() || 'Emergency Contact',
+                          phone: newContactPhone.trim(),
+                          relation: newContactRelation,
+                        },
+                      ].slice(0, 5);
+                      setBusy(true);
+                      try {
+                        await dashboardApi.updateRecoveryOptions({ emergency_contacts: next });
+                        setEmergencyContacts(next);
+                        setNewContactName('');
+                        setNewContactPhone('');
+                        setMsg('Emergency SOS contact saved to MySQL.');
+                      } catch (err) {
+                        setError(err?.response?.data?.message || 'Unable to save SOS contact.');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className="atelier-btn-brass h-9 px-3 text-[10.5px] cursor-pointer disabled:opacity-50"
+                  >
+                    + Add Contact
+                  </button>
+                </div>
+              </div>
+
               <button type="submit" disabled={busy} className="atelier-btn-ghost px-4 py-2 cursor-pointer">
                 Save Recovery Contacts
               </button>

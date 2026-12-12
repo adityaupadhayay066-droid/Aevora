@@ -989,10 +989,12 @@ function createReservation(userId, data) {
 
   reservationsCache.unshift(reservation);
 
-  // Persist asynchronously to MySQL
+  // Persist to MySQL (attached via non-enumerable _persistPromise so HTTP controllers await DB commit
+  // while keeping synchronous unit-test compatibility)
   const HotelReservation = getHotelReservationModel();
+  let persistPromise = null;
   if (HotelReservation && HotelReservation.create) {
-    HotelReservation.create({
+    persistPromise = HotelReservation.create({
       reservation_code: bookingId,
       user_id: parseInt(userId) || 1,
       hotel_name: data.hotelName,
@@ -1027,6 +1029,7 @@ function createReservation(userId, data) {
       qr_checkin_code: reservation.qrCheckInCode
     }).catch(err => {
       console.error('[HotelService] Error persisting reservation to DB:', err.message);
+      throw err;
     });
   }
 
@@ -1034,6 +1037,12 @@ function createReservation(userId, data) {
   reservation.then = function (resolve) {
     resolve(reservation);
   };
+  if (persistPromise) {
+    Object.defineProperty(reservation, '_persistPromise', {
+      value: persistPromise,
+      enumerable: false
+    });
+  }
 
   return reservation;
 }

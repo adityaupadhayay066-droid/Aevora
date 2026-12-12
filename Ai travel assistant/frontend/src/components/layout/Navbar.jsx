@@ -98,6 +98,9 @@ export default function Navbar() {
 
   useEffect(() => {
     fetchWallet();
+    const onSync = () => fetchWallet();
+    window.addEventListener('aveora:data-changed', onSync);
+    return () => window.removeEventListener('aveora:data-changed', onSync);
   }, [fetchWallet]);
 
   const handleWalletUpdated = useCallback((updatedWallet, newTx) => {
@@ -105,6 +108,7 @@ export default function Navbar() {
     if (newTx) {
       setWalletTransactions((prev) => [newTx, ...prev].slice(0, 25));
     }
+    window.dispatchEvent(new CustomEvent('aveora:data-changed'));
   }, []);
 
   // Close open popovers when scrolling hides the floating landing navbar

@@ -125,6 +125,10 @@ exports.reserveStay = async (req, res) => {
             promoCode
         });
 
+        if (reservation._persistPromise) {
+            await reservation._persistPromise;
+        }
+
         res.status(201).json({
             success: true,
             message: 'Reservation confirmed successfully!',

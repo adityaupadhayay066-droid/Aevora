@@ -268,7 +268,7 @@ const getUserSecuritySettings = async (req, res) => {
             score += 25;
             checklist.passkey = true;
         }
-        if (sec.recovery_email || sec.recovery_phone) {
+        if (sec.recovery_email || sec.recovery_phone || (Array.isArray(sec.emergency_contacts) && sec.emergency_contacts.length > 0)) {
             score += 20;
             checklist.recovery_options = true;
         }
@@ -293,14 +293,41 @@ const getUserSecuritySettings = async (req, res) => {
  * Update recovery options
  */
 const updateRecoveryOptions = async (req, res) => {
-    const { recovery_email, recovery_phone } = req.body;
+    const { recovery_email, recovery_phone, emergency_contacts } = req.body;
     try {
         let sec = await UserSecurity.findOne({ where: { user_id: req.user.id } });
         if (!sec) {
             sec = await UserSecurity.create({ user_id: req.user.id });
         }
-        sec.recovery_email = recovery_email || sec.recovery_email;
-        sec.recovery_phone = recovery_phone || sec.recovery_phone;
+        if (recovery_email !== undefined) {
+            sec.recovery_email = String(recovery_email || '').trim().slice(0, 255) || null;
+        }
+        if (recovery_phone !== undefined) {
+            sec.recovery_phone = String(recovery_phone || '').trim().slice(0, 50) || null;
+        }
+        if (Array.isArray(emergency_contacts)) {
+            const sanitized = emergency_contacts
+                .map((c) => {
+                    if (typeof c === 'string') {
+                        const phone = c.trim().slice(0, 50);
+                        return phone ? { name: 'Emergency Contact', phone, relation: 'Family / Trusted' } : null;
+                    }
+                    if (!c || typeof c !== 'object') return null;
+                    const phone = String(c.phone || c.number || '').trim().slice(0, 50);
+                    if (!phone) return null;
+                    return {
+                        name: String(c.name || 'Emergency Contact').trim().slice(0, 100),
+                        phone,
+                        relation: String(c.relation || 'Trusted Contact').trim().slice(0, 60)
+                    };
+                })
+                .filter(Boolean)
+                .slice(0, 5);
+            sec.emergency_contacts = sanitized;
+            if (!sec.recovery_phone && sanitized[0]?.phone) {
+                sec.recovery_phone = sanitized[0].phone;
+            }
+        }
         await sec.save();
 
         await SecurityAlert.create({
@@ -308,7 +335,7 @@ const updateRecoveryOptions = async (req, res) => {
             alert_type: 'security_settings_changed',
             ip_address: req.ip || '127.0.0.1',
             location: 'Account Settings',
-            details: { message: 'Recovery options updated.' }
+            details: { message: 'Recovery and SOS contact options updated.' }
         });
 
         res.json({ message: 'Recovery options updated successfully.', settings: sec });
@@ -558,6 +585,17 @@ const triggerSOS = async (req, res) => {
     } = req.body;
     try {
         const user = req.user?.id ? await User.findByPk(req.user.id) : null;
+        const userSec = user ? await UserSecurity.findOne({ where: { user_id: user.id } }) : null;
+        const storedContacts = Array.isArray(userSec?.emergency_contacts)
+            ? userSec.emergency_contacts.map((c) => c?.phone).filter(Boolean)
+            : [];
+        if (userSec?.recovery_phone && !storedContacts.includes(userSec.recovery_phone)) {
+            storedContacts.unshift(userSec.recovery_phone);
+        }
+        const effectiveContacts =
+            Array.isArray(emergency_contacts) && emergency_contacts.length > 0
+                ? emergency_contacts
+                : storedContacts;
         const passengerName = user?.name || 'Guest Passenger';
         const passengerEmail = user?.email || 'unregistered_guest@transit.aevora';
         const passengerPhone = user?.phone_number || user?.phone || null;
@@ -577,7 +615,7 @@ const triggerSOS = async (req, res) => {
             maps_link: mapsLink,
             blood_group: blood_group || null,
             medical_conditions: medical_conditions || null,
-            emergency_contacts: Array.isArray(emergency_contacts) ? emergency_contacts : [],
+            emergency_contacts: effectiveContacts,
             responder_status: 'Dispatched',
             rp_helpline: '182 / 139 / 112',
             timestamp: new Date()

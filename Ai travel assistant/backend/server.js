@@ -357,6 +357,18 @@ sequelize.query('SET FOREIGN_KEY_CHECKS = 0')
       }
     }
 
+    // Ensure user_security.emergency_contacts column exists
+    try {
+      await sequelize.query('ALTER TABLE user_security ADD COLUMN emergency_contacts JSON NULL');
+    } catch (secColErr) {
+      const isExpected = secColErr.original?.code === 'ER_DUP_FIELDNAME' ||
+                         secColErr.parent?.code === 'ER_DUP_FIELDNAME' ||
+                         (secColErr.message && /duplicate column/i.test(secColErr.message));
+      if (!isExpected) {
+        console.warn('[DB Init] user_security column notice:', secColErr.message);
+      }
+    }
+
     // Ensure train_stops view is created for deterministic routing
     try {
       await sequelize.query(`

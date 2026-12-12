@@ -240,6 +240,7 @@ export default function StayReservationModal({
       const created = res?.reservation || res;
       setConfirmedReservation(created);
       onReservationCreated?.(created);
+      window.dispatchEvent(new CustomEvent('aveora:data-changed'));
     } catch (err) {
       setErrorMsg(
         err?.response?.data?.message ||

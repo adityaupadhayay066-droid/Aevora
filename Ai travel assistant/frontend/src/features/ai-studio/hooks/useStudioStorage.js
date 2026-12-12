@@ -1,7 +1,8 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useAuth } from '../../../context/AuthContext';
 
-const SAVED_RESULTS_KEY = 'aveora_ai_studio_saved_v1';
-const LOCAL_HISTORY_KEY = 'aveora_ai_studio_history_v1';
+const SAVED_RESULTS_PREFIX = 'aveora_ai_studio_saved_v1';
+const LOCAL_HISTORY_PREFIX = 'aveora_ai_studio_history_v1';
 
 function readJson(key, fallback = []) {
   try {
@@ -21,61 +22,86 @@ function writeJson(key, value) {
 }
 
 /**
- * Local session storage helper for AI Studio saved responses & local chat transcripts.
- * Explicitly separated from backend-persisted records (/api/travel/history, /api/users/favorites).
+ * User-scoped browser session cache for temporary AI Studio UI notes.
+ * Isolated by user ID so accounts sharing a browser never leak each other's prompts/results.
+ * Authoritative persisted AI history lives in MySQL (`/api/chatbot/history`, `/api/travel/history`).
  */
 export function useStudioStorage() {
-  const [savedResults, setSavedResults] = useState(() => readJson(SAVED_RESULTS_KEY, []));
-  const [sessionHistory, setSessionHistory] = useState(() => readJson(LOCAL_HISTORY_KEY, []));
+  const { user, isAuthenticated } = useAuth();
+  const scopeSuffix = isAuthenticated && user?.id ? `:user_${user.id}` : ':guest';
 
-  const saveResult = useCallback((item) => {
-    const entry = {
-      id: `saved-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      createdAt: new Date().toISOString(),
-      ...item,
-    };
-    setSavedResults((prev) => {
-      const next = [entry, ...prev].slice(0, 50);
-      writeJson(SAVED_RESULTS_KEY, next);
-      return next;
-    });
-    return entry;
-  }, []);
+  const savedKey = useMemo(() => `${SAVED_RESULTS_PREFIX}${scopeSuffix}`, [scopeSuffix]);
+  const historyKey = useMemo(() => `${LOCAL_HISTORY_PREFIX}${scopeSuffix}`, [scopeSuffix]);
 
-  const removeSavedResult = useCallback((id) => {
-    setSavedResults((prev) => {
-      const next = prev.filter((item) => item.id !== id);
-      writeJson(SAVED_RESULTS_KEY, next);
-      return next;
-    });
-  }, []);
+  const [savedResults, setSavedResults] = useState(() => readJson(savedKey, []));
+  const [sessionHistory, setSessionHistory] = useState(() => readJson(historyKey, []));
 
-  const appendSessionHistory = useCallback((entry) => {
-    const record = {
-      id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      createdAt: new Date().toISOString(),
-      ...entry,
-    };
-    setSessionHistory((prev) => {
-      const next = [record, ...prev].slice(0, 100);
-      writeJson(LOCAL_HISTORY_KEY, next);
-      return next;
-    });
-    return record;
-  }, []);
+  // Sync state cleanly whenever active user changes (no cross-user cache leak)
+  useEffect(() => {
+    setSavedResults(readJson(savedKey, []));
+    setSessionHistory(readJson(historyKey, []));
+  }, [savedKey, historyKey]);
 
-  const removeHistoryEntry = useCallback((id) => {
-    setSessionHistory((prev) => {
-      const next = prev.filter((item) => item.id !== id);
-      writeJson(LOCAL_HISTORY_KEY, next);
-      return next;
-    });
-  }, []);
+  const saveResult = useCallback(
+    (item) => {
+      const entry = {
+        id: `saved-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: new Date().toISOString(),
+        ...item,
+      };
+      setSavedResults((prev) => {
+        const next = [entry, ...prev].slice(0, 50);
+        writeJson(savedKey, next);
+        return next;
+      });
+      return entry;
+    },
+    [savedKey]
+  );
+
+  const removeSavedResult = useCallback(
+    (id) => {
+      setSavedResults((prev) => {
+        const next = prev.filter((item) => item.id !== id);
+        writeJson(savedKey, next);
+        return next;
+      });
+    },
+    [savedKey]
+  );
+
+  const appendSessionHistory = useCallback(
+    (entry) => {
+      const record = {
+        id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: new Date().toISOString(),
+        ...entry,
+      };
+      setSessionHistory((prev) => {
+        const next = [record, ...prev].slice(0, 100);
+        writeJson(historyKey, next);
+        return next;
+      });
+      return record;
+    },
+    [historyKey]
+  );
+
+  const removeHistoryEntry = useCallback(
+    (id) => {
+      setSessionHistory((prev) => {
+        const next = prev.filter((item) => item.id !== id);
+        writeJson(historyKey, next);
+        return next;
+      });
+    },
+    [historyKey]
+  );
 
   const clearSessionHistory = useCallback(() => {
-    writeJson(LOCAL_HISTORY_KEY, []);
+    writeJson(historyKey, []);
     setSessionHistory([]);
-  }, []);
+  }, [historyKey]);
 
   return {
     savedResults,

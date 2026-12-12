@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Send, Copy, Check, Bookmark, BookOpen } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
 import { useStudioStorage } from '../../features/ai-studio/hooks/useStudioStorage';
 import { useAtelierReveal } from '../../features/ai-studio/hooks/useAtelierReveal';
@@ -16,6 +17,7 @@ import {
  * Grounded strictly in POST /api/chatbot/message (JSON response) & GET /api/chatbot/questions.
  */
 export default function AssistantPage() {
+  const { isAuthenticated } = useAuth();
   const [searchParams] = useSearchParams();
   const initialQuery = searchParams.get('q') || '';
 
@@ -53,10 +55,42 @@ export default function AssistantPage() {
         }
       })
       .catch(() => {});
+
+    if (isAuthenticated) {
+      aiStudioApi
+        .getChatHistory()
+        .then((res) => {
+          if (cancelled) return;
+          const rows = Array.isArray(res?.history) ? res.history : Array.isArray(res) ? res : [];
+          if (rows.length > 0) {
+            const hydrated = rows
+              .slice(0, 10)
+              .reverse()
+              .flatMap((entry) => [
+                {
+                  id: `db-u-${entry.id}`,
+                  role: 'user',
+                  content: entry.message,
+                  createdAt: entry.created_at,
+                },
+                {
+                  id: `db-a-${entry.id}`,
+                  role: 'assistant',
+                  content: entry.response,
+                  confidence: null,
+                  createdAt: entry.created_at,
+                },
+              ]);
+            setMessages((prev) => [prev[0], ...hydrated]);
+          }
+        })
+        .catch(() => {});
+    }
+
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAuthenticated]);
 
   const sendMessageText = async (rawText) => {
     const text = String(rawText || '').trim();

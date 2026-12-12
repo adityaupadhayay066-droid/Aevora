@@ -55,6 +55,7 @@ export default function EmergencySOSPopover({
   const [telemetryLoading, setTelemetryLoading] = useState(false);
   const [activeBooking, setActiveBooking] = useState(null);
   const [recoveryPhone, setRecoveryPhone] = useState('');
+  const [savedSosContacts, setSavedSosContacts] = useState([]);
 
   // GPS state
   const [gpsStatus, setGpsStatus] = useState('idle'); // idle | locating | locked | denied
@@ -190,7 +191,11 @@ export default function EmergencySOSPopover({
         }
         if (secRes.status === 'fulfilled') {
           const phone = secRes.value?.settings?.recovery_phone || '';
+          const contacts = Array.isArray(secRes.value?.settings?.emergency_contacts)
+            ? secRes.value.settings.emergency_contacts
+            : [];
           setRecoveryPhone(phone);
+          setSavedSosContacts(contacts);
         }
       })
       .finally(() => {
@@ -230,8 +235,17 @@ export default function EmergencySOSPopover({
   }, [isOpen, phase, onClose, anchorEl]);
 
   const emergencyContact = useMemo(() => {
-    return user?.phone || user?.phone_number || recoveryPhone || '';
-  }, [user, recoveryPhone]);
+    const primaryPhone = user?.phone || user?.phone_number || recoveryPhone || '';
+    const extraNumbers = savedSosContacts.map((c) => c?.phone).filter(Boolean);
+    const merged = Array.from(new Set([primaryPhone, ...extraNumbers].filter(Boolean)));
+    return merged.join(', ');
+  }, [user, recoveryPhone, savedSosContacts]);
+
+  const emergencyContactArray = useMemo(() => {
+    const primaryPhone = user?.phone || user?.phone_number || recoveryPhone || '';
+    const extraNumbers = savedSosContacts.map((c) => c?.phone).filter(Boolean);
+    return Array.from(new Set([primaryPhone, ...extraNumbers].filter(Boolean)));
+  }, [user, recoveryPhone, savedSosContacts]);
 
   const handleLocateMe = () => {
     if (!navigator.geolocation) {
@@ -280,7 +294,7 @@ export default function EmergencySOSPopover({
       latitude: coords?.latitude ?? undefined,
       longitude: coords?.longitude ?? undefined,
       note: note.trim() || undefined,
-      emergency_contacts: emergencyContact ? [emergencyContact] : [],
+      emergency_contacts: emergencyContactArray,
     };
 
     try {

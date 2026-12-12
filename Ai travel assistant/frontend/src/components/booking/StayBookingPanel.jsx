@@ -247,6 +247,7 @@ export default function StayBookingPanel({
     try {
       await dashboardApi.cancelHotelReservation(resId, 'User requested cancellation');
       loadReservations();
+      window.dispatchEvent(new CustomEvent('aveora:data-changed'));
     } catch (err) {
       setErrorMsg(err?.response?.data?.message || 'Failed to cancel stay reservation.');
     }
