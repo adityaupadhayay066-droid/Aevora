@@ -404,6 +404,16 @@ export default function DashboardLayout() {
     </div>
   );
 
+  if (location.pathname === '/dashboard') {
+    return (
+      <div className="min-h-screen bg-[#080B10] text-[#F5F2EC] flex flex-col">
+        <main className="flex-1 w-full">
+          <Outlet />
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#0B100D] atelier-grain text-[#F1F3ED] pt-16 flex font-atelier-sans">
       {/* Desktop Fixed-Width Collapsible Sidebar (250px -> 68px) */}

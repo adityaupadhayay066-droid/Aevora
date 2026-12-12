@@ -21,13 +21,21 @@ import { destinationsCollection } from '../../data/destinationsData';
 import { AtelierEmblem } from '../../features/ai-studio/components/StudioPrimitives';
 import WalletPopover, { formatINR } from '../wallet/WalletPopover';
 
-const NAV_LINKS = [
+const PUBLIC_NAV_LINKS = [
   { name: 'Home', path: '/' },
   { name: 'Destinations', path: '/destinations', hasDropdown: true },
   { name: 'AI Planner', path: '/plan' },
   { name: 'Experiences', path: '/explore' },
   { name: 'AI Studio', path: '/ai-studio', icon: AtelierEmblem },
   { name: 'About', path: '/about' },
+];
+
+const DASHBOARD_NAV_LINKS = [
+  { name: 'Home', path: '/' },
+  { name: 'Destinations', path: '/destinations', hasDropdown: true },
+  { name: 'My Trips', path: '/dashboard/trips' },
+  { name: 'AI Planner', path: '/plan' },
+  { name: 'Experiences', path: '/explore' },
 ];
 
 const focusRing =
@@ -61,11 +69,12 @@ export default function Navbar() {
 
   const previewDestinations = useMemo(() => destinationsCollection.slice(0, 6), []);
 
+  const isDashboardRoute = location.pathname.startsWith('/dashboard');
   const isWorkspaceHeader =
-    location.pathname.startsWith('/dashboard') ||
     location.pathname.startsWith('/ai-studio') ||
     location.pathname.startsWith('/admin');
-  const brandTarget = isAuthenticated && isWorkspaceHeader ? '/dashboard' : '/';
+  const NAV_LINKS = isDashboardRoute ? DASHBOARD_NAV_LINKS : PUBLIC_NAV_LINKS;
+  const brandTarget = isAuthenticated && (isWorkspaceHeader || isDashboardRoute) ? '/dashboard' : '/';
 
   const fetchWallet = useCallback(async () => {
     if (!isAuthenticated) {
