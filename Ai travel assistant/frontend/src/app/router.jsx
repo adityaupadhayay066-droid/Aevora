@@ -53,6 +53,7 @@ const AdminSecurityPage = lazy(() =>
 const AdminSupportPage = lazy(() =>
   import('../pages/admin/AdminIntelligenceSafetyPages').then((m) => ({ default: m.AdminSupportPage }))
 );
+const AdminDeveloperPage = lazy(() => import('../pages/admin/AdminDeveloperPage'));
 
 const DashboardLayout = lazy(() => import('./layouts/DashboardLayout'));
 const DashboardOverviewPage = lazy(() => import('../pages/dashboard/DashboardOverviewPage'));
@@ -349,6 +350,10 @@ export const router = createBrowserRouter([
           {
             path: 'support',
             element: withSuspense(<AdminSupportPage />),
+          },
+          {
+            path: 'developer',
+            element: withSuspense(<AdminDeveloperPage />),
           },
         ],
       },

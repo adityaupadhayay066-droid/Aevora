@@ -39,6 +39,10 @@ export const adminApi = {
   updateBooking: async (id, payload) =>
     (await api.put(`/admin/bookings/${encodeURIComponent(id)}`, payload)).data,
   getRevenueAnalytics: async () => (await api.get('/admin/revenue-analytics')).data,
+  getHotelReservations: async (params = { page: 1, limit: 25 }) =>
+    (await api.get('/hotels/reservations', { params })).data,
+  verifyHotelKyc: async (id, payload = {}) =>
+    (await api.post(`/hotels/reservations/${encodeURIComponent(id)}/verify-kyc`, payload)).data,
   getCoupons: async () => (await api.get('/admin/coupons')).data,
   createCoupon: async (payload) => (await api.post('/admin/coupons', payload)).data,
   updateCoupon: async (id, payload) =>
@@ -74,11 +78,28 @@ export const adminApi = {
       })
     ).data,
   getSourcesHealth: async () => (await api.get('/travel/sources/health')).data,
+  getRoutesManagement: async () => (await api.get('/admin/routes-management')).data,
+  getSearchAnalytics: async () => (await api.get('/admin/searches')).data,
 
-  // Phase 3: AI Ops, SOS, Security, Announcements & Support
+  // Phase 3: AI Ops, RAG, Chatbot Knowledge, SOS, Security, Announcements & Support
   getRagDocuments: async () => (await api.get('/rag/documents')).data,
+  uploadRagDocument: async (formData) =>
+    (
+      await api.post('/rag/upload', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+    ).data,
+  deleteRagDocument: async (id) =>
+    (await api.delete(`/rag/documents/${encodeURIComponent(id)}`)).data,
   rebuildRagIndex: async () => (await api.post('/rag/rebuild')).data,
   retrainMlModels: async () => (await api.post('/admin/ml/retrain')).data,
+  getChatbotKnowledge: async () => (await api.get('/admin/chatbot/knowledge')).data,
+  addChatbotKnowledge: async (payload) =>
+    (await api.post('/admin/chatbot/knowledge', payload)).data,
+  updateChatbotKnowledge: async (id, payload) =>
+    (await api.put(`/admin/chatbot/knowledge/${encodeURIComponent(id)}`, payload)).data,
+  deleteChatbotKnowledge: async (id) =>
+    (await api.delete(`/admin/chatbot/knowledge/${encodeURIComponent(id)}`)).data,
   testN8nWebhook: async (type = 'all') => (await api.post('/n8n/test', { type })).data,
   getSecurityAlerts: async () => (await api.get('/admin/security-alerts')).data,
   resolveSecurityAlert: async (id) =>
@@ -118,6 +139,26 @@ export const adminApi = {
         responseType: 'blob',
       })
     ).data,
+
+  // Reports & Admin Notifications
+  getReports: async (params = {}) => (await api.get('/admin/reports', { params })).data,
+  createReport: async (payload) => (await api.post('/admin/reports', payload)).data,
+  updateReport: async (id, payload) =>
+    (await api.put(`/admin/reports/${encodeURIComponent(id)}`, payload)).data,
+  getNotifications: async (params = {}) => (await api.get('/admin/notifications', { params })).data,
+  markNotificationRead: async (id) =>
+    (await api.put(`/admin/notifications/${encodeURIComponent(id)}/read`)).data,
+  markAllNotificationsRead: async () => (await api.put('/admin/notifications/mark-all-read')).data,
+  deleteNotification: async (id) =>
+    (await api.delete(`/admin/notifications/${encodeURIComponent(id)}`)).data,
+
+  // Phase 4: Developer & B2B Governance
+  getDeveloperKeys: async () => (await api.get('/admin/developer/keys')).data,
+  updateDeveloperKey: async (keyId, payload) =>
+    (await api.put(`/admin/developer/keys/${encodeURIComponent(keyId)}`, payload)).data,
+  getDeveloperOrganizations: async () => (await api.get('/admin/developer/organizations')).data,
+  updateDeveloperOrganization: async (orgId, payload) =>
+    (await api.put(`/admin/developer/organizations/${encodeURIComponent(orgId)}`, payload)).data,
 };
 
 export default adminApi;

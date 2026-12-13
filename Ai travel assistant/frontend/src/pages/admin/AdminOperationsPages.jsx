@@ -40,6 +40,7 @@ export function AdminUsersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [confirmDialog, setConfirmDialog] = useState(null);
 
   const loadData = useCallback(async (q = search) => {
     setLoading(true);
@@ -168,7 +169,19 @@ export function AdminUsersPage() {
             <button type="button" onClick={() => handleBulkAction('enable')} className="atelier-btn-ghost px-3 py-1.5 cursor-pointer">
               Activate
             </button>
-            <button type="button" onClick={() => handleBulkAction('disable')} className="px-3 py-1.5 rounded-[2px] border border-[#8B2635]/60 text-[#E4B8B8] cursor-pointer">
+            <button
+              type="button"
+              onClick={() =>
+                setConfirmDialog({
+                  title: 'Suspend Selected Members?',
+                  message: `Suspend ${selectedIds.length} selected user account(s)? They will be unable to sign in until reactivated.`,
+                  onConfirm: async () => {
+                    await handleBulkAction('disable');
+                  },
+                })
+              }
+              className="px-3 py-1.5 rounded-[2px] border border-[#8B2635]/60 text-[#E4B8B8] cursor-pointer"
+            >
               Suspend
             </button>
           </div>
@@ -215,7 +228,15 @@ export function AdminUsersPage() {
                   {u.account_status !== 'suspended' ? (
                     <button
                       type="button"
-                      onClick={() => handleStatusChange(u.id, 'suspended')}
+                      onClick={() =>
+                        setConfirmDialog({
+                          title: `Suspend ${u.name}?`,
+                          message: `Immediately suspend account ${u.email}?`,
+                          onConfirm: async () => {
+                            await handleStatusChange(u.id, 'suspended');
+                          },
+                        })
+                      }
                       className="px-2.5 py-1.5 rounded-[2px] border border-[#8B2635]/55 text-[#E4B8B8] cursor-pointer"
                     >
                       Suspend
@@ -314,6 +335,35 @@ export function AdminUsersPage() {
           </div>
         </div>
       )}
+
+      {confirmDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-[2px] border border-[#C4A77D]/40 bg-[#0F1612] p-5 space-y-4">
+            <h3 className="font-mono uppercase text-xs text-[#C4A77D]">{confirmDialog.title}</h3>
+            <p className="text-xs text-[#D4DDD6]">{confirmDialog.message}</p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDialog(null)}
+                className="atelier-btn-ghost px-3 py-1.5 text-xs cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const fn = confirmDialog.onConfirm;
+                  setConfirmDialog(null);
+                  await fn();
+                }}
+                className="px-3 py-1.5 rounded-[2px] bg-[#8B2635] text-white text-xs cursor-pointer"
+              >
+                Confirm
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -323,26 +373,46 @@ export function AdminUsersPage() {
  */
 export function AdminBookingsPage() {
   const [bookings, setBookings] = useState([]);
+  const [bookingStatusFilter, setBookingStatusFilter] = useState('all');
   const [revenue, setRevenue] = useState(null);
   const [coupons, setCoupons] = useState([]);
+  const [hotelReservations, setHotelReservations] = useState([]);
+  const [announcements, setAnnouncements] = useState([]);
+  const [annTitle, setAnnTitle] = useState('');
+  const [annMessage, setAnnMessage] = useState('');
   const [code, setCode] = useState('');
   const [discountPct, setDiscountPct] = useState(15);
   const [maxDisc, setMaxDisc] = useState(500);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [bRes, rRes, cRes] = await Promise.allSettled([
+      const [bRes, rRes, cRes, hRes, aRes] = await Promise.allSettled([
         adminApi.getBookings({ page: 1, limit: 25 }),
         adminApi.getRevenueAnalytics(),
         adminApi.getCoupons(),
+        adminApi.getHotelReservations(),
+        adminApi.getAnnouncements(),
       ]);
       if (bRes.status === 'fulfilled') setBookings(bRes.value?.bookings || []);
       if (rRes.status === 'fulfilled') setRevenue(rRes.value?.revenue || rRes.value);
       if (cRes.status === 'fulfilled') setCoupons(cRes.value?.coupons || []);
+      if (hRes.status === 'fulfilled') {
+        const list = Array.isArray(hRes.value)
+          ? hRes.value
+          : hRes.value?.reservations || hRes.value?.data || [];
+        setHotelReservations(list);
+      }
+      if (aRes.status === 'fulfilled') {
+        const annList = Array.isArray(aRes.value)
+          ? aRes.value
+          : aRes.value?.announcements || [];
+        setAnnouncements(annList);
+      }
     } catch (err) {
       setError(err?.response?.data?.message || 'Failed to load bookings ledger.');
     } finally {
@@ -400,6 +470,11 @@ export function AdminBookingsPage() {
       />
 
       {error && <CapabilityNotice mode="error" title="Error" description={error} />}
+      {notice && (
+        <div className="p-3.5 rounded-[2px] bg-[#0F1D18] border border-[#4E8B63]/45 text-xs text-[#91B39A]">
+          {notice}
+        </div>
+      )}
 
       {loading ? (
         <DashboardLoadingState rows={4} />
@@ -430,11 +505,26 @@ export function AdminBookingsPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div className="lg:col-span-7 space-y-2.5">
-              <h3 className="font-mono uppercase text-[10.5px] text-[#C4A77D] flex items-center gap-1.5">
-                <Ticket className="w-3.5 h-3.5" />
-                Recent Bookings ({bookings.length})
-              </h3>
-              {bookings.map((bk) => (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-mono uppercase text-[10.5px] text-[#C4A77D] flex items-center gap-1.5">
+                  <Ticket className="w-3.5 h-3.5" />
+                  Recent Bookings ({bookings.filter((b) => bookingStatusFilter === 'all' || b.booking_status === bookingStatusFilter).length})
+                </h3>
+                <select
+                  value={bookingStatusFilter}
+                  onChange={(e) => setBookingStatusFilter(e.target.value)}
+                  className="atelier-input h-8 px-2 font-mono text-[10.5px]"
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Confirmed">Confirmed</option>
+                  <option value="Cancelled">Cancelled</option>
+                  <option value="Completed">Completed</option>
+                </select>
+              </div>
+              {bookings
+                .filter((b) => bookingStatusFilter === 'all' || b.booking_status === bookingStatusFilter)
+                .map((bk) => (
                 <div key={bk.id} className="p-4 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/16 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="font-medium text-white">
@@ -489,13 +579,109 @@ export function AdminBookingsPage() {
                     <button
                       type="button"
                       onClick={async () => {
+                        if (!window.confirm(`Delete coupon ${cp.code}?`)) return;
                         await adminApi.deleteCoupon(cp.id);
+                        setNotice(`Coupon ${cp.code} deleted.`);
                         loadData();
                       }}
                       className="text-[#E4B8B8] p-1 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Hotel Reservation KYC Queue & Announcements */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div className="lg:col-span-7 p-5 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 space-y-3">
+              <h3 className="font-mono uppercase text-[10.5px] text-[#C4A77D]">
+                Hotel Reservations & KYC Verification ({hotelReservations.length})
+              </h3>
+              {hotelReservations.length === 0 ? (
+                <p className="text-[#8A968C]">No hotel reservations pending KYC verification.</p>
+              ) : (
+                <div className="space-y-2 max-h-64 overflow-y-auto aveora-scroll">
+                  {hotelReservations.map((hr) => (
+                    <div
+                      key={hr.id}
+                      className="p-3 rounded-[2px] bg-[#080B09] border border-white/10 flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <div>
+                        <p className="text-[#F1F3ED] font-medium">
+                          {hr.hotel_name || `Reservation #${hr.id}`}
+                        </p>
+                        <p className="font-mono text-[10.5px] text-[#8A968C]">
+                          Guest: {hr.guest_name || hr.User?.email || `User #${hr.user_id}`} &bull; KYC:{' '}
+                          <span className="text-[#C4A77D]">{hr.kyc_status || 'pending'}</span>
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await adminApi.verifyHotelKyc(hr.id, { kyc_status: 'verified', status: 'verified' });
+                              setNotice(`KYC verified for reservation #${hr.id}.`);
+                              loadData();
+                            } catch (err) {
+                              setError(err?.response?.data?.message || 'KYC verification failed.');
+                            }
+                          }}
+                          className="atelier-btn-brass px-2.5 py-1 text-[10.5px] cursor-pointer"
+                        >
+                          Verify KYC
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-5 p-5 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 space-y-3">
+              <h3 className="font-mono uppercase text-[10.5px] text-[#C4A77D]">
+                Platform Announcements ({announcements.length})
+              </h3>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!annTitle.trim() || !annMessage.trim()) return;
+                  try {
+                    await adminApi.createAnnouncement({ title: annTitle.trim(), message: annMessage.trim() });
+                    setAnnTitle('');
+                    setAnnMessage('');
+                    setNotice('Announcement published.');
+                    loadData();
+                  } catch (err) {
+                    setError(err?.response?.data?.message || 'Failed to publish announcement.');
+                  }
+                }}
+                className="space-y-2"
+              >
+                <input
+                  value={annTitle}
+                  onChange={(e) => setAnnTitle(e.target.value)}
+                  placeholder="Announcement title..."
+                  className="atelier-input w-full h-8 px-3"
+                />
+                <input
+                  value={annMessage}
+                  onChange={(e) => setAnnMessage(e.target.value)}
+                  placeholder="Broadcast message..."
+                  className="atelier-input w-full h-8 px-3"
+                />
+                <button type="submit" className="atelier-btn-brass w-full h-8 cursor-pointer">
+                  Publish Announcement
+                </button>
+              </form>
+              <div className="space-y-1.5 max-h-40 overflow-y-auto aveora-scroll">
+                {announcements.slice(0, 5).map((a) => (
+                  <div key={a.id} className="p-2 rounded bg-[#080B09]">
+                    <p className="text-[#F1F3ED] font-medium">{a.title}</p>
+                    <p className="text-[11px] text-[#8A968C] line-clamp-2">{a.message}</p>
                   </div>
                 ))}
               </div>
@@ -514,13 +700,17 @@ export function AdminCorridorsPage() {
   const [trains, setTrains] = useState([]);
   const [stations, setStations] = useState([]);
   const [destinations, setDestinations] = useState([]);
+  const [routesList, setRoutesList] = useState([]);
   const [sourcesHealth, setSourcesHealth] = useState(null);
   const [trainNum, setTrainNum] = useState('');
   const [trainName, setTrainName] = useState('');
+  const [liveTrainQuery, setLiveTrainQuery] = useState('');
+  const [liveTrainResult, setLiveTrainResult] = useState(null);
   const [stationCode, setStationCode] = useState('');
   const [stationName, setStationName] = useState('');
   const [destName, setDestName] = useState('');
   const [destState, setDestState] = useState('');
+  const [editingDest, setEditingDest] = useState(null);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -529,16 +719,23 @@ export function AdminCorridorsPage() {
     setLoading(true);
     setError('');
     try {
-      const [tRes, sRes, dRes, hRes] = await Promise.allSettled([
+      const [tRes, sRes, dRes, hRes, rRes] = await Promise.allSettled([
         adminApi.getTrains({ page: 1, limit: 15 }),
         adminApi.getStations({ page: 1, limit: 15 }),
         adminApi.getDestinations(),
         adminApi.getSourcesHealth(),
+        adminApi.getRoutesManagement(),
       ]);
       if (tRes.status === 'fulfilled') setTrains(tRes.value?.trains || []);
       if (sRes.status === 'fulfilled') setStations(sRes.value?.stations || []);
       if (dRes.status === 'fulfilled') setDestinations(dRes.value?.destinations || []);
       if (hRes.status === 'fulfilled') setSourcesHealth(hRes.value);
+      if (rRes.status === 'fulfilled') {
+        const list = Array.isArray(rRes.value)
+          ? rRes.value
+          : rRes.value?.routes || rRes.value?.corridors || [];
+        setRoutesList(list);
+      }
     } catch (err) {
       setError(err?.response?.data?.message || 'Failed to load fleet inventory.');
     } finally {
@@ -634,6 +831,7 @@ export function AdminCorridorsPage() {
                   <button
                     type="button"
                     onClick={async () => {
+                      if (!window.confirm(`Delete train ${t.train_number}?`)) return;
                       try {
                         await adminApi.deleteTrain(t.train_number);
                         loadCorridors();
@@ -683,6 +881,7 @@ export function AdminCorridorsPage() {
                   <button
                     type="button"
                     onClick={async () => {
+                      if (!window.confirm(`Delete station ${s.station_code}?`)) return;
                       try {
                         await adminApi.deleteStation(s.station_code);
                         loadCorridors();
@@ -729,22 +928,156 @@ export function AdminCorridorsPage() {
               {destinations.map((d) => (
                 <div key={d.id} className="p-2 rounded bg-[#080B09] flex justify-between items-center gap-2">
                   <span className="min-w-0 truncate">{d.name} <span className="text-[#8A968C]">({d.state})</span></span>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        await adminApi.deleteDestination(d.id);
-                        loadCorridors();
-                      } catch (err) {
-                        setError(err?.response?.data?.message || 'Failed to remove destination.');
-                      }
-                    }}
-                    className="text-[#E4B8B8] cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setEditingDest({ ...d })}
+                      className="text-[10.5px] font-mono text-[#C4A77D] hover:underline cursor-pointer"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!window.confirm(`Delete destination ${d.name}?`)) return;
+                        try {
+                          await adminApi.deleteDestination(d.id);
+                          loadCorridors();
+                        } catch (err) {
+                          setError(err?.response?.data?.message || 'Failed to remove destination.');
+                        }
+                      }}
+                      className="text-[#E4B8B8] cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!loading && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 text-xs">
+          {/* Live Train Status */}
+          <div className="p-5 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 space-y-3">
+            <h3 className="font-mono uppercase text-[10.5px] text-[#C4A77D]">
+              Live Train Telemetry Lookup
+            </h3>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!liveTrainQuery.trim()) return;
+                setError('');
+                try {
+                  const res = await adminApi.updateLiveTrainStatus({
+                    trainNumber: liveTrainQuery.trim(),
+                  });
+                  setLiveTrainResult(res?.data || res);
+                } catch (err) {
+                  setError(err?.response?.data?.message || 'Live status check failed.');
+                }
+              }}
+              className="flex gap-2"
+            >
+              <input
+                value={liveTrainQuery}
+                onChange={(e) => setLiveTrainQuery(e.target.value)}
+                placeholder="Enter train number (e.g. 12801)"
+                className="atelier-input flex-1 h-8 px-3 font-mono"
+              />
+              <button type="submit" className="atelier-btn-brass px-3 h-8 cursor-pointer">
+                Check Status
+              </button>
+            </form>
+            {liveTrainResult && (
+              <div className="p-3 rounded bg-[#080B09] border border-white/10 space-y-1 font-mono text-[11px]">
+                <p className="text-[#C4A77D]">
+                  Train {liveTrainResult.train_number || liveTrainQuery} &bull;{' '}
+                  {liveTrainResult.status || liveTrainResult.running_status || 'Updated'}
+                </p>
+                {liveTrainResult.message && <p className="text-[#8A968C]">{liveTrainResult.message}</p>}
+              </div>
+            )}
+          </div>
+
+          {/* Routes Management */}
+          <div className="p-5 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 space-y-3">
+            <h3 className="font-mono uppercase text-[10.5px] text-[#C4A77D]">
+              Verified Corridors & Routes ({routesList.length})
+            </h3>
+            {routesList.length === 0 ? (
+              <p className="text-[#8A968C]">No route telemetry records returned.</p>
+            ) : (
+              <div className="space-y-1.5 max-h-48 overflow-y-auto aveora-scroll">
+                {routesList.slice(0, 12).map((rt, idx) => (
+                  <div key={rt.id || idx} className="p-2 rounded bg-[#080B09] flex justify-between gap-2">
+                    <span className="truncate text-[#F1F3ED]">
+                      {rt.source || rt.origin || rt.source_station_code} &rarr;{' '}
+                      {rt.destination || rt.destination_station_code}
+                    </span>
+                    <span className="font-mono text-[#C4A77D] shrink-0">
+                      {rt.mode || rt.transport_mode || 'rail'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {editingDest && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-[2px] border border-[#C4A77D]/40 bg-[#0F1612] p-5 space-y-4 text-xs">
+            <h3 className="font-mono uppercase text-[#C4A77D]">Edit Destination: {editingDest.name}</h3>
+            <div className="space-y-2.5">
+              <input
+                value={editingDest.name || ''}
+                onChange={(e) => setEditingDest((d) => ({ ...d, name: e.target.value }))}
+                placeholder="Destination Name"
+                className="atelier-input w-full h-9 px-3"
+              />
+              <input
+                value={editingDest.state || ''}
+                onChange={(e) => setEditingDest((d) => ({ ...d, state: e.target.value }))}
+                placeholder="State"
+                className="atelier-input w-full h-9 px-3"
+              />
+              <textarea
+                rows={3}
+                value={editingDest.description || ''}
+                onChange={(e) => setEditingDest((d) => ({ ...d, description: e.target.value }))}
+                placeholder="Description"
+                className="atelier-input w-full p-2.5"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditingDest(null)} className="atelier-btn-ghost px-3 py-1.5 cursor-pointer">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await adminApi.updateDestination(editingDest.id, {
+                      name: editingDest.name,
+                      state: editingDest.state,
+                      description: editingDest.description,
+                    });
+                    setMsg(`Destination "${editingDest.name}" updated.`);
+                    setEditingDest(null);
+                    loadCorridors();
+                  } catch (err) {
+                    setError(err?.response?.data?.message || 'Failed to update destination.');
+                  }
+                }}
+                className="atelier-btn-brass px-3 py-1.5 cursor-pointer"
+              >
+                Save Destination
+              </button>
             </div>
           </div>
         </div>

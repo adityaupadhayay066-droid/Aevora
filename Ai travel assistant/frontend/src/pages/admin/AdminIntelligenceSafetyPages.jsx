@@ -38,7 +38,13 @@ export function AdminAiOpsPage() {
   const [metrics, setMetrics] = useState(null);
   const [ragStats, setRagStats] = useState(null);
   const [docs, setDocs] = useState([]);
+  const [knowledge, setKnowledge] = useState([]);
   const [n8n, setN8n] = useState(null);
+  const [faqQuestion, setFaqQuestion] = useState('');
+  const [faqAnswer, setFaqAnswer] = useState('');
+  const [faqCategory, setFaqCategory] = useState('general');
+  const [editingFaq, setEditingFaq] = useState(null);
+  const [confirmOp, setConfirmOp] = useState(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
@@ -48,15 +54,22 @@ export function AdminAiOpsPage() {
     setLoading(true);
     setError('');
     try {
-      const [mRes, rStats, rDocs, nRes] = await Promise.allSettled([
+      const [mRes, rStats, rDocs, kRes, nRes] = await Promise.allSettled([
         adminApi.getAiModelMetrics(),
         adminApi.getRagStats(),
         adminApi.getRagDocuments(),
+        adminApi.getChatbotKnowledge(),
         adminApi.getN8nStatus(),
       ]);
       if (mRes.status === 'fulfilled') setMetrics(mRes.value);
       if (rStats.status === 'fulfilled') setRagStats(rStats.value);
       if (rDocs.status === 'fulfilled') setDocs(rDocs.value?.documents || rDocs.value || []);
+      if (kRes.status === 'fulfilled') {
+        const kList = Array.isArray(kRes.value)
+          ? kRes.value
+          : kRes.value?.knowledge || kRes.value?.faqs || kRes.value?.data || [];
+        setKnowledge(kList);
+      }
       if (nRes.status === 'fulfilled') setN8n(nRes.value);
     } catch (err) {
       setError(err?.response?.data?.message || 'Failed to load AI Ops telemetry.');
@@ -155,7 +168,14 @@ export function AdminAiOpsPage() {
             <button
               type="button"
               disabled={busy}
-              onClick={handleRetrain}
+              onClick={() =>
+                setConfirmOp({
+                  title: 'Trigger PyTorch Model Retraining?',
+                  message:
+                    'This queues a full ML retraining job on the FastAPI engine using current MySQL data.',
+                  onConfirm: handleRetrain,
+                })
+              }
               className="atelier-btn-brass px-4 py-2 text-xs cursor-pointer disabled:opacity-50"
             >
               Trigger ML Retrain
@@ -163,7 +183,14 @@ export function AdminAiOpsPage() {
             <button
               type="button"
               disabled={busy}
-              onClick={handleRebuildRag}
+              onClick={() =>
+                setConfirmOp({
+                  title: 'Rebuild RAG Vector Index?',
+                  message:
+                    'Re-indexing all RAG documents will recompute embeddings in the vector store.',
+                  onConfirm: handleRebuildRag,
+                })
+              }
               className="atelier-btn-ghost px-4 py-2 text-xs cursor-pointer disabled:opacity-50"
             >
               Rebuild RAG Index
@@ -394,14 +421,41 @@ export function AdminAiOpsPage() {
           {/* 4. RAG Knowledge Corpus & n8n Automation */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 text-xs">
             <div className="lg:col-span-7 p-5 rounded bg-[#141A22] border border-[#30343A] space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-mono uppercase text-[10.5px] tracking-[0.18em] text-[#C9AD7C] flex items-center gap-1.5">
                   <Database className="w-3.5 h-3.5" />
                   <span>RAG Knowledge Corpus ({docs.length} documents)</span>
                 </h3>
-                <span className="text-[11px] font-mono text-[#A4A6AA]">
-                  {ragSummary.embeddings} embeddings
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-[11px] font-mono text-[#A4A6AA]">
+                    {ragSummary.embeddings} embeddings
+                  </span>
+                  <label className="atelier-btn-brass px-3 py-1 text-[10.5px] cursor-pointer">
+                    Upload Doc
+                    <input
+                      type="file"
+                      accept=".pdf,.txt,.md,.csv,.json"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setBusy(true);
+                        setError('');
+                        try {
+                          const fd = new FormData();
+                          fd.append('file', file);
+                          const res = await adminApi.uploadRagDocument(fd);
+                          setMsg(res?.message || `Uploaded "${file.name}" to RAG corpus.`);
+                          loadAiOps();
+                        } catch (err) {
+                          setError(err?.response?.data?.message || 'RAG document upload failed.');
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
               </div>
 
               {docs.length === 0 ? (
@@ -418,9 +472,31 @@ export function AdminAiOpsPage() {
                           {d.filename || d.title || d.source || `Document #${i + 1}`}
                         </span>
                       </div>
-                      <span className="px-2 py-0.5 rounded bg-[#10151D] border border-[#30343A] font-mono text-[10px] uppercase text-[#91B39A] shrink-0">
-                        {d.status || 'indexed'}
-                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="px-2 py-0.5 rounded bg-[#10151D] border border-[#30343A] font-mono text-[10px] uppercase text-[#91B39A]">
+                          {d.status || 'indexed'}
+                        </span>
+                        {d.id && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmOp({
+                                title: 'Delete RAG Document?',
+                                message: `Remove "${d.filename || d.title || d.id}" from the RAG corpus?`,
+                                onConfirm: async () => {
+                                  await adminApi.deleteRagDocument(d.id);
+                                  setMsg('RAG document removed.');
+                                  loadAiOps();
+                                },
+                              })
+                            }
+                            className="text-rose-300 hover:text-rose-200 p-1 cursor-pointer"
+                            title="Delete document"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -471,6 +547,151 @@ export function AdminAiOpsPage() {
                 className="atelier-btn-ghost w-full py-2.5 cursor-pointer disabled:opacity-50"
               >
                 Test n8n Integration
+              </button>
+            </div>
+          </div>
+
+          {/* 5. Chatbot Knowledge FAQ CRUD */}
+          <section className="p-5 rounded bg-[#141A22] border border-[#30343A] space-y-4 text-xs">
+            <div className="flex items-center justify-between">
+              <h3 className="font-mono uppercase text-[10.5px] tracking-[0.18em] text-[#C9AD7C]">
+                Chatbot FAQ Knowledge Base ({knowledge.length})
+              </h3>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!faqQuestion.trim() || !faqAnswer.trim()) return;
+                setError('');
+                try {
+                  if (editingFaq) {
+                    await adminApi.updateChatbotKnowledge(editingFaq.id, {
+                      question: faqQuestion.trim(),
+                      answer: faqAnswer.trim(),
+                      category: faqCategory.trim() || 'general',
+                    });
+                    setMsg('FAQ entry updated.');
+                    setEditingFaq(null);
+                  } else {
+                    await adminApi.addChatbotKnowledge({
+                      question: faqQuestion.trim(),
+                      answer: faqAnswer.trim(),
+                      category: faqCategory.trim() || 'general',
+                    });
+                    setMsg('FAQ entry added.');
+                  }
+                  setFaqQuestion('');
+                  setFaqAnswer('');
+                  loadAiOps();
+                } catch (err) {
+                  setError(err?.response?.data?.message || 'Failed to save FAQ knowledge.');
+                }
+              }}
+              className="grid grid-cols-1 md:grid-cols-12 gap-2"
+            >
+              <input
+                value={faqQuestion}
+                onChange={(e) => setFaqQuestion(e.target.value)}
+                placeholder="Question / Trigger phrase..."
+                className="atelier-input md:col-span-4 h-9 px-3"
+              />
+              <input
+                value={faqAnswer}
+                onChange={(e) => setFaqAnswer(e.target.value)}
+                placeholder="Verified concierge answer..."
+                className="atelier-input md:col-span-5 h-9 px-3"
+              />
+              <input
+                value={faqCategory}
+                onChange={(e) => setFaqCategory(e.target.value)}
+                placeholder="Category"
+                className="atelier-input md:col-span-1 h-9 px-2"
+              />
+              <button type="submit" className="atelier-btn-brass md:col-span-2 h-9 cursor-pointer">
+                {editingFaq ? 'Update FAQ' : 'Add FAQ'}
+              </button>
+            </form>
+
+            {knowledge.length === 0 ? (
+              <p className="text-[#A4A6AA]">No custom chatbot FAQ entries configured yet.</p>
+            ) : (
+              <div className="space-y-2 max-h-60 overflow-y-auto aveora-scroll">
+                {knowledge.map((item) => (
+                  <div
+                    key={item.id}
+                    className="p-3 rounded bg-[#0A0E14] border border-[#30343A] flex items-start justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-[#F5F2EC]">
+                        {item.question}{' '}
+                        <span className="font-mono text-[10px] text-[#C9AD7C] ml-1">
+                          [{item.category || 'general'}]
+                        </span>
+                      </p>
+                      <p className="text-[#A4A6AA] mt-1 break-words">{item.answer}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingFaq(item);
+                          setFaqQuestion(item.question || '');
+                          setFaqAnswer(item.answer || '');
+                          setFaqCategory(item.category || 'general');
+                        }}
+                        className="text-[10.5px] font-mono text-[#C9AD7C] hover:underline cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfirmOp({
+                            title: 'Delete FAQ Entry?',
+                            message: `Remove "${item.question}" from chatbot knowledge?`,
+                            onConfirm: async () => {
+                              await adminApi.deleteChatbotKnowledge(item.id);
+                              setMsg('FAQ entry deleted.');
+                              loadAiOps();
+                            },
+                          })
+                        }
+                        className="text-rose-300 hover:text-rose-200 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {confirmOp && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded border border-[#C9AD7C]/40 bg-[#141A22] p-5 space-y-4">
+            <h3 className="font-mono uppercase text-xs text-[#C9AD7C]">{confirmOp.title}</h3>
+            <p className="text-xs text-[#D1D5DB]">{confirmOp.message}</p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmOp(null)}
+                className="atelier-btn-ghost px-3 py-1.5 text-xs cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const fn = confirmOp.onConfirm;
+                  setConfirmOp(null);
+                  await fn();
+                }}
+                className="atelier-btn-brass px-3 py-1.5 text-xs cursor-pointer"
+              >
+                Confirm
               </button>
             </div>
           </div>
@@ -786,6 +1007,8 @@ export function AdminSupportPage() {
   const [selected, setSelected] = useState(null);
   const [replyMsg, setReplyMsg] = useState('');
   const [announcements, setAnnouncements] = useState([]);
+  const [reports, setReports] = useState([]);
+  const [notifications, setNotifications] = useState([]);
   const [annTitle, setAnnTitle] = useState('');
   const [annMessage, setAnnMessage] = useState('');
   const [loading, setLoading] = useState(true);
@@ -795,12 +1018,26 @@ export function AdminSupportPage() {
     setLoading(true);
     setError('');
     try {
-      const [tRes, aRes] = await Promise.allSettled([
+      const [tRes, aRes, rRes, nRes] = await Promise.allSettled([
         adminApi.getTickets(),
         adminApi.getAnnouncements(),
+        adminApi.getReports(),
+        adminApi.getNotifications(),
       ]);
       if (tRes.status === 'fulfilled') setTickets(tRes.value?.tickets || []);
       if (aRes.status === 'fulfilled') setAnnouncements(aRes.value?.announcements || []);
+      if (rRes.status === 'fulfilled') {
+        const repList = Array.isArray(rRes.value)
+          ? rRes.value
+          : rRes.value?.reports || rRes.value?.data || [];
+        setReports(repList);
+      }
+      if (nRes.status === 'fulfilled') {
+        const notifs = Array.isArray(nRes.value)
+          ? nRes.value
+          : nRes.value?.notifications || nRes.value?.data || [];
+        setNotifications(notifs);
+      }
     } catch (err) {
       setError(err?.response?.data?.message || 'Failed to load support desk.');
     } finally {
@@ -1016,6 +1253,112 @@ export function AdminSupportPage() {
                   </div>
                 ))}
               </div>
+            </div>
+
+            {/* User & Data Discrepancy Reports */}
+            <div className="p-5 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 space-y-3">
+              <h3 className="font-mono uppercase text-[10.5px] text-[#C4A77D]">
+                User & Data Discrepancy Reports ({reports.length})
+              </h3>
+              {reports.length === 0 ? (
+                <p className="text-[#8A968C]">No user or data discrepancy reports logged.</p>
+              ) : (
+                <div className="space-y-2 max-h-52 overflow-y-auto aveora-scroll">
+                  {reports.map((rep) => (
+                    <div
+                      key={rep.id}
+                      className="p-3 rounded bg-[#080B09] border border-white/10 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-white font-medium truncate">
+                          {rep.title || rep.type || `Report #${rep.id}`}
+                        </p>
+                        <p className="text-[#8A968C] line-clamp-2">{rep.description || rep.message || '—'}</p>
+                      </div>
+                      <select
+                        value={rep.status || 'open'}
+                        onChange={async (e) => {
+                          try {
+                            await adminApi.updateReport(rep.id, { status: e.target.value });
+                            loadAll();
+                          } catch (err) {
+                            setError(err?.response?.data?.message || 'Failed to update report.');
+                          }
+                        }}
+                        className="atelier-input h-8 px-2 font-mono text-[10.5px] shrink-0"
+                      >
+                        <option value="open">Open</option>
+                        <option value="investigating">Investigating</option>
+                        <option value="resolved">Resolved</option>
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Admin Notification Inbox */}
+            <div className="p-5 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="font-mono uppercase text-[10.5px] text-[#C4A77D]">
+                  Admin Notification Inbox ({notifications.length})
+                </h3>
+                {notifications.some((n) => !n.is_read) && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await adminApi.markAllNotificationsRead().catch(() => {});
+                      loadAll();
+                    }}
+                    className="font-mono text-[10px] text-[#C4A77D] hover:underline cursor-pointer"
+                  >
+                    Mark All Read
+                  </button>
+                )}
+              </div>
+              {notifications.length === 0 ? (
+                <p className="text-[#8A968C]">Notification inbox is empty.</p>
+              ) : (
+                <div className="space-y-2 max-h-52 overflow-y-auto aveora-scroll">
+                  {notifications.map((n) => (
+                    <div
+                      key={n.id}
+                      className={`p-3 rounded bg-[#080B09] border border-white/10 flex items-center justify-between gap-2 ${
+                        n.is_read ? 'opacity-65' : ''
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-white font-medium truncate">{n.title || 'System Notification'}</p>
+                        <p className="text-[#8A968C] line-clamp-2">{n.message}</p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {!n.is_read && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await adminApi.markNotificationRead(n.id).catch(() => {});
+                              loadAll();
+                            }}
+                            className="font-mono text-[10px] text-[#C4A77D] hover:underline cursor-pointer"
+                          >
+                            Read
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await adminApi.deleteNotification(n.id).catch(() => {});
+                            loadAll();
+                          }}
+                          className="text-[#E4B8B8] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>

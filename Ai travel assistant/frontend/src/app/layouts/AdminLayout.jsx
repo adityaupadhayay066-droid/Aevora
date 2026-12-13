@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import gsap from 'gsap';
 import {
+  Bell,
+  ChevronDown,
   ChevronRight,
+  Code2,
   Compass,
   Cpu,
   LayoutDashboard,
@@ -24,15 +27,81 @@ import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 import { AtelierEmblem } from '../../components/admin/AdminPrimitives';
 
 export const ADMIN_NAV_ITEMS = [
-  { code: '01', name: 'Command Overview', to: '/admin', end: true, icon: LayoutDashboard },
-  { code: '02', name: 'Members & RBAC', to: '/admin/users', icon: Users },
-  { code: '03', name: 'Bookings & Revenue', to: '/admin/bookings', icon: Ticket },
-  { code: '04', name: 'Corridors & Fleet', to: '/admin/corridors', icon: Compass },
-  { code: '05', name: 'AI & Model Ops', to: '/admin/ai-ops', icon: Cpu },
-  { code: '06', name: 'SOS Command', to: '/admin/sos', icon: ShieldAlert, isSos: true },
-  { code: '07', name: 'Security & Audit', to: '/admin/security', icon: Shield },
-  { code: '08', name: 'Support Desk', to: '/admin/support', icon: LifeBuoy },
+  {
+    code: '01',
+    name: 'Command Overview',
+    to: '/admin',
+    end: true,
+    icon: LayoutDashboard,
+    roles: ['super_admin', 'admin', 'data_manager', 'support_admin'],
+  },
+  {
+    code: '02',
+    name: 'People & Access',
+    to: '/admin/users',
+    icon: Users,
+    roles: ['super_admin', 'admin'],
+  },
+  {
+    code: '03',
+    name: 'Bookings & Revenue',
+    to: '/admin/bookings',
+    icon: Ticket,
+    roles: ['super_admin', 'admin', 'support_admin'],
+  },
+  {
+    code: '04',
+    name: 'Travel Infrastructure',
+    to: '/admin/corridors',
+    icon: Compass,
+    roles: ['super_admin', 'admin', 'data_manager'],
+  },
+  {
+    code: '05',
+    name: 'AI & Intelligence',
+    to: '/admin/ai-ops',
+    icon: Cpu,
+    roles: ['super_admin', 'admin', 'data_manager'],
+  },
+  {
+    code: '06',
+    name: 'SOS Command',
+    to: '/admin/sos',
+    icon: ShieldAlert,
+    isSos: true,
+    roles: ['super_admin', 'admin'],
+  },
+  {
+    code: '07',
+    name: 'Security & Audit',
+    to: '/admin/security',
+    icon: Shield,
+    roles: ['super_admin', 'admin'],
+  },
+  {
+    code: '08',
+    name: 'Support Center',
+    to: '/admin/support',
+    icon: LifeBuoy,
+    roles: ['super_admin', 'admin', 'support_admin'],
+  },
+  {
+    code: '09',
+    name: 'Developer & B2B',
+    to: '/admin/developer',
+    icon: Code2,
+    roles: ['super_admin', 'admin'],
+  },
 ];
+
+function getEffectiveAdminRole(user) {
+  if (!user) return 'admin';
+  const role = String(user.role || '').toLowerCase();
+  const adminRole = String(user.admin_role || '').toLowerCase();
+  if (role === 'super_admin' || adminRole === 'super_admin') return 'super_admin';
+  if (adminRole) return adminRole;
+  return role || 'admin';
+}
 
 /**
  * Executive Admin Command Atelier Shell (/admin/*).
@@ -51,6 +120,23 @@ export default function AdminLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState('');
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+
+  const effectiveRole = useMemo(() => getEffectiveAdminRole(user), [user]);
+  const visibleNavItems = useMemo(
+    () =>
+      ADMIN_NAV_ITEMS.filter(
+        (item) => !item.roles || item.roles.includes(effectiveRole) || effectiveRole === 'super_admin'
+      ),
+    [effectiveRole]
+  );
+  const canAccessSafety = effectiveRole === 'super_admin' || effectiveRole === 'admin';
+  const canAccessNotifications =
+    effectiveRole === 'super_admin' ||
+    effectiveRole === 'admin' ||
+    effectiveRole === 'support_admin';
 
   const [ticker, setTicker] = useState({
     checking: true,
@@ -71,20 +157,23 @@ export default function AdminLayout() {
 
   const activeItem = useMemo(() => {
     return (
-      ADMIN_NAV_ITEMS.find((item) =>
+      visibleNavItems.find((item) =>
         item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)
-      ) || ADMIN_NAV_ITEMS[0]
+      ) ||
+      visibleNavItems[0] ||
+      ADMIN_NAV_ITEMS[0]
     );
-  }, [location.pathname]);
+  }, [location.pathname, visibleNavItems]);
 
   // Live system status ticker & active SOS check
   useEffect(() => {
     let cancelled = false;
     const pollTelemetry = async () => {
-      const [healthRes, sosRes, alertsRes] = await Promise.allSettled([
+      const [healthRes, sosRes, alertsRes, notifRes] = await Promise.allSettled([
         adminApi.getSystemHealth(),
-        adminApi.getSosAlerts(),
-        adminApi.getSecurityAlerts(),
+        canAccessSafety ? adminApi.getSosAlerts() : Promise.resolve([]),
+        canAccessSafety ? adminApi.getSecurityAlerts() : Promise.resolve({ alerts: [] }),
+        canAccessNotifications ? adminApi.getNotifications() : Promise.resolve({ notifications: [] }),
       ]);
       if (cancelled) return;
 
@@ -97,6 +186,13 @@ export default function AdminLayout() {
           : [];
       const secAlerts =
         alertsRes.status === 'fulfilled' ? alertsRes.value?.alerts || [] : [];
+      const notifList =
+        notifRes.status === 'fulfilled'
+          ? Array.isArray(notifRes.value)
+            ? notifRes.value
+            : notifRes.value?.notifications || notifRes.value?.data || []
+          : [];
+      setNotifications(notifList);
 
       const activeSos = sosList.filter((s) => (s.status || 'active') === 'active').length;
       const openSec = secAlerts.filter((a) => !(a.resolved || a.is_resolved)).length;
@@ -242,7 +338,7 @@ export default function AdminLayout() {
       { code: 'EXT', name: 'RAG Knowledge Explorer', to: '/ai-studio/knowledge', group: 'AI Studio' },
     ];
     const all = [
-      ...ADMIN_NAV_ITEMS.map((i) => ({ ...i, group: 'Admin Command' })),
+      ...visibleNavItems.map((i) => ({ ...i, group: 'Admin Command' })),
       ...extraLinks,
     ];
     if (!q) return all;
@@ -252,7 +348,7 @@ export default function AdminLayout() {
         item.code.toLowerCase().includes(q) ||
         item.group.toLowerCase().includes(q)
     );
-  }, [commandQuery]);
+  }, [commandQuery, visibleNavItems]);
 
   const renderRailItems = (compact = false, registerRefs = false) => (
     <div ref={registerRefs ? railListRef : undefined} className="relative space-y-1 px-2.5 py-4">
@@ -265,7 +361,7 @@ export default function AdminLayout() {
         />
       )}
 
-      {ADMIN_NAV_ITEMS.map((item) => {
+      {visibleNavItems.map((item) => {
         const Icon = item.icon;
         return (
           <NavLink
@@ -488,22 +584,113 @@ export default function AdminLayout() {
               </kbd>
             </button>
 
-            <span className="px-2.5 py-1 rounded bg-[#141A22] border border-[#C9AD7C]/30 text-[9.5px] font-mono uppercase tracking-[0.18em] text-[#C9AD7C] hidden sm:inline">
-              {String(user?.admin_role || user?.role || 'admin').toUpperCase()}
-            </span>
+            {canAccessNotifications && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotifOpen((v) => !v);
+                    setAccountOpen(false);
+                  }}
+                  aria-label="Admin Notifications"
+                  className="relative p-1.5 rounded bg-[#141A22] border border-[#30343A] hover:border-[#C9AD7C]/50 text-[#A4A6AA] hover:text-[#F5F2EC] transition-colors cursor-pointer"
+                >
+                  <Bell className="w-3.5 h-3.5" />
+                  {notifications.some((n) => !n.is_read) && (
+                    <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-1 rounded-full bg-[#C9AD7C] text-[#080B10] text-[9px] font-bold flex items-center justify-center">
+                      {notifications.filter((n) => !n.is_read).length}
+                    </span>
+                  )}
+                </button>
+                {notifOpen && (
+                  <div className="absolute right-0 mt-2 w-80 rounded-xl border border-[#30343A] bg-[#10151D] shadow-2xl z-50 overflow-hidden">
+                    <div className="px-3.5 py-2.5 border-b border-white/10 flex items-center justify-between">
+                      <span className="text-[11px] font-mono uppercase tracking-[0.16em] text-[#C9AD7C]">
+                        Notifications
+                      </span>
+                      {notifications.some((n) => !n.is_read) && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await adminApi.markAllNotificationsRead().catch(() => {});
+                            setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+                          }}
+                          className="text-[10px] text-[#A4A6AA] hover:text-[#F5F2EC] cursor-pointer"
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+                    <div className="max-h-64 overflow-y-auto divide-y divide-white/[0.06]">
+                      {notifications.length === 0 ? (
+                        <p className="p-4 text-center text-xs text-[#A4A6AA]">No notifications.</p>
+                      ) : (
+                        notifications.slice(0, 6).map((n) => (
+                          <div
+                            key={n.id}
+                            className={`px-3.5 py-2.5 text-xs ${n.is_read ? 'opacity-65' : 'bg-white/[0.02]'}`}
+                          >
+                            <p className="font-medium text-[#F5F2EC] truncate">{n.title || 'Alert'}</p>
+                            <p className="text-[11px] text-[#A4A6AA] line-clamp-2 mt-0.5">{n.message}</p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                    <Link
+                      to="/admin/support"
+                      onClick={() => setNotifOpen(false)}
+                      className="block text-center py-2 text-[10px] font-mono uppercase tracking-[0.16em] text-[#C9AD7C] border-t border-white/10 hover:bg-white/[0.03]"
+                    >
+                      Open Support & Inbox →
+                    </Link>
+                  </div>
+                )}
+              </div>
+            )}
 
-            <button
-              type="button"
-              onClick={async () => {
-                await logout();
-                navigate('/login', { replace: true });
-              }}
-              aria-label="Sign out of Admin Console"
-              title="Sign out"
-              className="p-1.5 rounded bg-[#141A22] border border-[#30343A] hover:border-red-400/50 text-[#A4A6AA] hover:text-red-300 transition-colors cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountOpen((v) => !v);
+                  setNotifOpen(false);
+                }}
+                className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-[#141A22] border border-[#C9AD7C]/30 text-[10px] font-mono uppercase tracking-[0.14em] text-[#C9AD7C] hover:border-[#C9AD7C]/60 transition-colors cursor-pointer"
+              >
+                <span className="hidden sm:inline max-w-[120px] truncate text-[#F5F2EC]">
+                  {user?.name || 'Admin'}
+                </span>
+                <span className="text-[#C9AD7C]">{effectiveRole.toUpperCase()}</span>
+                <ChevronDown className="w-3 h-3 text-[#A4A6AA]" />
+              </button>
+              {accountOpen && (
+                <div className="absolute right-0 mt-2 w-56 rounded-xl border border-[#30343A] bg-[#10151D] shadow-2xl z-50 p-2">
+                  <div className="px-2.5 py-2 border-b border-white/10">
+                    <p className="text-xs font-medium text-[#F5F2EC] truncate">{user?.name || 'Administrator'}</p>
+                    <p className="text-[11px] text-[#A4A6AA] truncate">{user?.email || ''}</p>
+                  </div>
+                  <Link
+                    to="/dashboard"
+                    onClick={() => setAccountOpen(false)}
+                    className="block px-2.5 py-2 mt-1 rounded-lg text-xs text-[#D1D5DB] hover:bg-white/[0.05]"
+                  >
+                    Traveler Dashboard
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setAccountOpen(false);
+                      await logout();
+                      navigate('/login', { replace: true });
+                    }}
+                    className="w-full text-left px-2.5 py-2 rounded-lg text-xs text-rose-300 hover:bg-rose-500/10 flex items-center gap-2 cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    Sign Out
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
