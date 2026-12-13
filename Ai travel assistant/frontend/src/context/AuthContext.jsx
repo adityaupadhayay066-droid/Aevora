@@ -11,7 +11,7 @@ export function extractAuthError(err, fallback) {
   if (Array.isArray(data?.errors) && data.errors.length > 0) {
     return data.errors.map((item) => String(item).replace(/^[^:]+:\s*/, '')).join(' · ');
   }
-  return data?.message || fallback;
+  return data?.error || data?.message || fallback;
 }
 
 export function AuthProvider({ children }) {
@@ -35,6 +35,7 @@ export function AuthProvider({ children }) {
             : '/dashboard';
         setUser(null);
         setPendingChallenge(null);
+        try { localStorage.removeItem('traveliq_token'); } catch {}
         if (!currentPath.startsWith('/login') && !currentPath.startsWith('/session-expired')) {
           setSessionExpiredRedirect(currentPath);
         }
@@ -112,6 +113,8 @@ export function AuthProvider({ children }) {
 
       if (userData?.token) {
         localStorage.setItem('traveliq_token', userData.token);
+      } else {
+        try { localStorage.removeItem('traveliq_token'); } catch {}
       }
       setPendingChallenge(null);
       setUser(userData);
@@ -131,6 +134,8 @@ export function AuthProvider({ children }) {
       const userData = response.data;
       if (userData?.token) {
         localStorage.setItem('traveliq_token', userData.token);
+      } else {
+        try { localStorage.removeItem('traveliq_token'); } catch {}
       }
       setPendingChallenge(null);
       setUser(userData);
@@ -155,6 +160,8 @@ export function AuthProvider({ children }) {
       const userData = response.data;
       if (userData?.token) {
         localStorage.setItem('traveliq_token', userData.token);
+      } else {
+        try { localStorage.removeItem('traveliq_token'); } catch {}
       }
       setPendingChallenge(null);
       setUser(userData);
@@ -186,6 +193,8 @@ export function AuthProvider({ children }) {
       const userData = res.data;
       if (userData?.token) {
         localStorage.setItem('traveliq_token', userData.token);
+      } else {
+        try { localStorage.removeItem('traveliq_token'); } catch {}
       }
       setPendingChallenge(null);
       setUser(userData);

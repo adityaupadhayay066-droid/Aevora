@@ -139,23 +139,27 @@ export const router = createBrowserRouter([
     children: [
       {
         index: true,
-        element: <HomePage />,
+        element: (
+          <RequireAuth>
+            <HomePage />
+          </RequireAuth>
+        ),
       },
       {
         path: 'explore',
-        element: withSuspense(<RouteExplorerPage />),
+        element: <RequireAuth>{withSuspense(<RouteExplorerPage />)}</RequireAuth>,
       },
       {
         path: 'destinations',
-        element: withSuspense(<DestinationsPage />),
+        element: <RequireAuth>{withSuspense(<DestinationsPage />)}</RequireAuth>,
       },
       {
         path: 'destinations/:id',
-        element: withSuspense(<DestinationDetailPage />),
+        element: <RequireAuth>{withSuspense(<DestinationDetailPage />)}</RequireAuth>,
       },
       {
         path: 'plan',
-        element: withSuspense(<JourneyPlannerPage />),
+        element: <RequireAuth>{withSuspense(<JourneyPlannerPage />)}</RequireAuth>,
       },
 
       // ─── Authentication Suite (7 Core Routes inside <AuthLayout />) ───
@@ -311,7 +315,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'profile',
-        element: withSuspense(<ProfilePage />),
+        element: <RequireAuth>{withSuspense(<ProfilePage />)}</RequireAuth>,
       },
       {
         path: 'admin',
@@ -359,11 +363,11 @@ export const router = createBrowserRouter([
       },
       {
         path: 'sos',
-        element: withSuspense(<SosPage />),
+        element: <RequireAuth>{withSuspense(<SosPage />)}</RequireAuth>,
       },
       {
         path: 'about',
-        element: withSuspense(<AboutPage />),
+        element: <RequireAuth>{withSuspense(<AboutPage />)}</RequireAuth>,
       },
       {
         path: 'ai-assistant',

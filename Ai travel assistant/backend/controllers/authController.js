@@ -493,8 +493,9 @@ const loginUser = async (req, res) => {
                 attempts: 0
             });
 
-            // Send Email OTP
-            await sendEmail({
+            // Send Email OTP (non-blocking if SMTP is unconfigured in local dev)
+            try {
+                await sendEmail({
                 to: user.email,
                 subject: '🔒 TravelIQ Two-Factor Verification Code',
                 otpCode,
@@ -511,7 +512,10 @@ const loginUser = async (req, res) => {
                             <p style="font-size: 12px; color: #64748b;">This code is valid for 5 minutes. If you did not initiate this request, please change your password immediately.</p>
                         </div>
                     `
-            });
+                });
+            } catch (mailErr) {
+                console.warn('[Login 2FA Email Warning]:', mailErr?.message || mailErr);
+            }
 
             const challengeToken = jwt.sign(
                 { userId: user.id, email: user.email, purpose: '2fa_challenge' },
@@ -661,8 +665,9 @@ const adminLogin = async (req, res) => {
                 attempts: 0
             });
 
-            // Send Email OTP
-            await sendEmail({
+            // Send Email OTP (non-blocking if SMTP is unconfigured in local dev)
+            try {
+                await sendEmail({
                 to: user.email,
                 subject: '🔒 TravelIQ Admin Two-Factor Verification Code',
                 otpCode,
@@ -679,7 +684,10 @@ const adminLogin = async (req, res) => {
                             <p style="font-size: 12px; color: #64748b;">This code is valid for 5 minutes.</p>
                         </div>
                     `
-            });
+                });
+            } catch (mailErr) {
+                console.warn('[Login 2FA Email Warning]:', mailErr?.message || mailErr);
+            }
 
             const challengeToken = jwt.sign(
                 { userId: user.id, email: user.email, role: 'admin', purpose: 'admin_2fa_challenge' },

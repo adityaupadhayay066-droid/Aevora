@@ -231,10 +231,15 @@ export default function LoginPage({ defaultMode } = {}) {
       });
 
       if (res.success) {
+        const isAdminUser =
+          res.user?.role === 'admin' ||
+          res.user?.role === 'super_admin' ||
+          Boolean(res.user?.admin_role);
+        const target = isAdminUser && redirectTarget === '/' ? '/admin' : redirectTarget;
         authLayout?.completeVerification({
           mode: 'mfa',
           name: res.user?.name || res.user?.email || '',
-          onComplete: () => navigate(redirectTarget, { replace: true }),
+          onComplete: () => navigate(target, { replace: true }),
         });
       } else {
         authLayout?.resetVerification();
@@ -308,10 +313,15 @@ export default function LoginPage({ defaultMode } = {}) {
         }
 
         if (res.success) {
+          const isAdminUser =
+            res.user?.role === 'admin' ||
+            res.user?.role === 'super_admin' ||
+            Boolean(res.user?.admin_role);
+          const target = isAdminUser && redirectTarget === '/' ? '/admin' : redirectTarget;
           authLayout?.completeVerification({
             mode: 'login',
             name: res.user?.name || res.user?.email || '',
-            onComplete: () => navigate(redirectTarget, { replace: true }),
+            onComplete: () => navigate(target, { replace: true }),
           });
         } else {
           authLayout?.resetVerification();
