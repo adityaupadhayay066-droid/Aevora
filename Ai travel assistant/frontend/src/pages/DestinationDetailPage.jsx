@@ -513,23 +513,30 @@ export default function DestinationDetailPage() {
                 <Link
                   key={rel.id}
                   to={rel.slug}
-                  className="group relative rounded-[6px] overflow-hidden bg-[#142019] border border-[rgba(200,173,128,0.18)] hover:border-[#C8AD80]/55 p-6 flex flex-col justify-end min-h-[280px] transition-colors"
+                  className="group rounded-xl overflow-hidden bg-[#101A14] border border-[rgba(200,173,128,0.18)] hover:border-[#C8AD80]/55 flex flex-col justify-between transition-colors"
                 >
-                  <img
-                    src={rel.image}
-                    alt={rel.name}
-                    loading="lazy"
-                    className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#080E0B] via-[#080E0B]/55 to-transparent" />
-                  <div className="relative z-10">
-                    <span className="text-[10px] font-sans uppercase tracking-[0.2em] text-[#C8AD80] mb-1 block">
+                  <div className="relative h-40 bg-[#080E0B] overflow-hidden">
+                    <img
+                      src={rel.image}
+                      alt={rel.name}
+                      loading="lazy"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    />
+                    <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-[#080E0B]/80 backdrop-blur-sm border border-white/10 text-[10px] font-sans uppercase tracking-[0.16em] text-[#C8AD80]">
                       {rel.region}
                     </span>
-                    <h4 className="font-atelier text-2xl text-[#F3F1E9] group-hover:text-[#C8AD80] transition-colors mb-1">
-                      {rel.name}
-                    </h4>
-                    <p className="text-xs text-[#A4ADA4] line-clamp-1">{rel.elevation}</p>
+                  </div>
+                  <div className="p-4 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <h4 className="font-atelier text-xl text-[#F3F1E9] group-hover:text-[#C8AD80] transition-colors truncate">
+                        {rel.name}
+                      </h4>
+                      <p className="text-xs text-[#A4ADA4] truncate">{rel.elevation}</p>
+                    </div>
+                    <ArrowUpRight className="w-4 h-4 text-[#C8AD80] shrink-0" />
                   </div>
                 </Link>
               ))}

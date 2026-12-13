@@ -1,10 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Bookmark, Check, MapPin } from 'lucide-react';
+import { ArrowRight, Bookmark, Calendar, Check, Compass, MapPin } from 'lucide-react';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 import { useSavedDestinations } from '../../hooks/useSavedDestinations';
 
-export default function DestinationCard({ destination, onSelect, className = '', heightClass = '' }) {
+export default function DestinationCard({ destination, onSelect, className = '' }) {
   const { isSaved: checkSaved, toggleSave: toggleSavedDest } = useSavedDestinations();
   const isSaved = checkSaved(destination);
   const reducedMotion = usePrefersReducedMotion();
@@ -24,82 +24,101 @@ export default function DestinationCard({ destination, onSelect, className = '',
 
   return (
     <article
-      className={`group relative h-full rounded-[6px] overflow-hidden bg-[#142019] border border-[rgba(200,173,128,0.18)] hover:border-[rgba(200,173,128,0.48)] flex flex-col justify-between select-none transition-colors duration-300 ${
-        heightClass || 'min-h-[380px]'
-      } ${className}`}
+      className={`group h-full rounded-xl overflow-hidden bg-[#0B111A] border border-white/[0.10] hover:border-[#C8AD80]/55 flex flex-col justify-between select-none transition-colors duration-300 shadow-lg ${className}`}
     >
-      <Link
-        to={destination.slug}
-        onClick={() => onSelect && onSelect(destination)}
-        className="relative flex-1 flex flex-col justify-between p-6 sm:p-7 h-full w-full"
-      >
-        {/* Full-Bleed Photograph with Subtle Hover Zoom */}
-        <img
-          src={destination.image}
-          alt={`${destination.name} — ${destination.region}`}
-          loading="lazy"
-          onError={(e) => {
-            e.currentTarget.style.display = 'none';
-          }}
-          className={`absolute inset-0 w-full h-full object-cover ${
-            reducedMotion
-              ? ''
-              : 'transition-transform duration-1000 ease-out group-hover:scale-105'
-          }`}
-        />
-
-        {/* Editorial Scrim */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-[#080E0B] via-[#080E0B]/48 to-black/25 opacity-95 group-hover:opacity-85 transition-opacity duration-300"
-        />
-
-        {/* Top Bar: State/Region & Bookmark */}
-        <div className="relative z-10 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-[#080E0B]/70 backdrop-blur-sm border border-[rgba(200,173,128,0.2)] text-[11px] text-[#F3F1E9]">
-            <MapPin className="w-3 h-3 text-[#C8AD80] shrink-0" />
-            <span>{destination.region}</span>
-          </span>
-
-          <button
-            type="button"
-            onClick={toggleSave}
-            aria-label={isSaved ? 'Saved destination' : 'Save destination'}
-            className={`w-8 h-8 rounded-[4px] backdrop-blur-sm border flex items-center justify-center transition-colors cursor-pointer ${
-              isSaved
-                ? 'bg-[#C8AD80] text-[#080E0B] border-[#C8AD80]'
-                : 'bg-[#080E0B]/60 text-[#F3F1E9]/85 hover:text-[#F3F1E9] border-white/15 hover:border-[#C8AD80]/60'
+      {/* Clean Framed Destination Photograph */}
+      <div className="relative h-52 bg-[#070A10] overflow-hidden">
+        <Link
+          to={destination.slug}
+          onClick={() => onSelect && onSelect(destination)}
+          className="block w-full h-full"
+        >
+          <img
+            src={destination.image}
+            alt={`${destination.name} — ${destination.region}`}
+            loading="lazy"
+            onError={(e) => {
+              e.currentTarget.style.display = 'none';
+            }}
+            className={`w-full h-full object-cover ${
+              reducedMotion
+                ? ''
+                : 'transition-transform duration-700 ease-out group-hover:scale-105'
             }`}
-          >
-            {isSaved ? <Check className="w-3.5 h-3.5" /> : <Bookmark className="w-3.5 h-3.5 text-[#C8AD80]" />}
-          </button>
-        </div>
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-[#0B111A] via-transparent to-black/30"
+          />
+        </Link>
 
-        {/* Bottom Text Overlay */}
-        <div className="relative z-10 pt-20 flex flex-col">
-          <span className="text-[10px] font-sans uppercase tracking-[0.22em] text-[#C8AD80] mb-1.5">
+        <span className="pointer-events-none absolute top-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#05080D]/80 backdrop-blur-sm border border-white/15 text-[10px] uppercase tracking-[0.15em] text-[#F3F1E9]">
+          <MapPin className="w-3 h-3 text-[#C8AD80] shrink-0" />
+          <span>{destination.region}</span>
+        </span>
+
+        <button
+          type="button"
+          onClick={toggleSave}
+          aria-label={isSaved ? 'Saved destination' : 'Save destination'}
+          className={`absolute top-3 right-3 w-8 h-8 rounded-full backdrop-blur-sm border flex items-center justify-center transition-colors cursor-pointer ${
+            isSaved
+              ? 'bg-[#C8AD80] text-[#080E0B] border-[#C8AD80]'
+              : 'bg-[#05080D]/75 text-[#F3F1E9] border-white/15 hover:border-[#C8AD80]'
+          }`}
+        >
+          {isSaved ? (
+            <Check className="w-3.5 h-3.5" />
+          ) : (
+            <Bookmark className="w-3.5 h-3.5 text-[#C8AD80]" />
+          )}
+        </button>
+      </div>
+
+      {/* Structured High-Contrast Editorial Card Body */}
+      <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+        <div className="space-y-2">
+          <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#C8AD80] block">
             {primaryCategory}
           </span>
 
-          <h3 className="font-atelier text-3xl sm:text-[34px] text-[#F3F1E9] font-normal leading-tight mb-2 group-hover:text-white transition-colors">
-            {destination.name}
-          </h3>
+          <Link
+            to={destination.slug}
+            onClick={() => onSelect && onSelect(destination)}
+            className="block"
+          >
+            <h3 className="font-atelier text-2xl text-[#F3F1E9] font-normal leading-tight group-hover:text-[#C8AD80] transition-colors">
+              {destination.name}
+            </h3>
+          </Link>
 
-          <p className="text-xs sm:text-sm text-[#A4ADA4] font-light leading-relaxed line-clamp-2 mb-5">
+          <p className="text-xs text-[#A4A6AA] font-light leading-relaxed line-clamp-2">
             {destination.description}
           </p>
+        </div>
 
-          <div className="pt-3.5 border-t border-[rgba(200,173,128,0.18)] flex items-center justify-between">
-            <span className="text-[11px] text-[#809587] truncate pr-2">
-              {destination.bestSeason}
+        <div className="space-y-3 pt-3 border-t border-white/[0.08]">
+          <div className="flex items-center justify-between gap-2 text-[11px] text-[#8E95A2]">
+            <span className="inline-flex items-center gap-1.5 truncate">
+              <Calendar className="w-3.5 h-3.5 text-[#C8AD80] shrink-0" />
+              <span className="truncate">{destination.bestSeason}</span>
             </span>
-            <span className="inline-flex items-center gap-1.5 text-[10.5px] font-sans uppercase tracking-[0.2em] text-[#C8AD80] group-hover:text-[#F3F1E9] transition-colors shrink-0">
-              <span>Explore &amp; Book</span>
-              <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+            <span className="inline-flex items-center gap-1.5 truncate max-w-[46%]">
+              <Compass className="w-3.5 h-3.5 text-[#C8AD80] shrink-0" />
+              <span className="truncate">{destination.duration}</span>
             </span>
           </div>
+
+          <Link
+            to={destination.slug}
+            onClick={() => onSelect && onSelect(destination)}
+            className="w-full py-2.5 px-3 rounded-lg bg-[#070B11] hover:bg-[#C8AD80] border border-white/[0.10] hover:border-[#C8AD80] text-[#F3F1E9] hover:text-[#080E0B] text-[10.5px] font-sans font-medium uppercase tracking-[0.18em] inline-flex items-center justify-between transition-colors"
+          >
+            <span>Explore &amp; Book</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
-      </Link>
+      </div>
     </article>
   );
 }

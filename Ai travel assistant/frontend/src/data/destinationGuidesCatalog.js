@@ -525,7 +525,7 @@ const SUPPLEMENTAL_DESTINATION_GUIDES = [
     lat: 20.2961,
     lng: 85.8245,
     image:
-      'https://images.unsplash.com/photo-1599661046289-e31897846e41?auto=format&fit=crop&w=1600&q=85',
+      'https://images.unsplash.com/photo-1608958435020-e8a7109ba809?auto=format&fit=crop&w=1600&q=85',
     shortIntro:
       'Ancient Kalinga sandstone temple spires, 2nd-century BCE Jain rock-cut caves, and Raghurajpur artisan villages frame India’s eastern temple triangle.',
     whyVisit:
@@ -587,6 +587,55 @@ const SUPPLEMENTAL_DESTINATION_GUIDES = [
   },
 ];
 
+function resolveRegionalBackdrop(dest, idx, kind = 'attr') {
+  const catText = `${(dest.categories || []).join(' ')} ${(dest.region || '')}`.toLowerCase();
+  const isMountain =
+    catText.includes('mountain') ||
+    catText.includes('ladakh') ||
+    catText.includes('kashmir') ||
+    catText.includes('spiti') ||
+    catText.includes('himachal') ||
+    catText.includes('tawang') ||
+    catText.includes('uttarakhand');
+  const isCoast =
+    catText.includes('beach') ||
+    catText.includes('andaman') ||
+    catText.includes('goa') ||
+    catText.includes('alleppey');
+
+  const mountainPool = [
+    dest.image,
+    'https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1200&q=80',
+    'https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=1200&q=80',
+  ];
+  const coastPool = [
+    dest.image,
+    'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80',
+    'https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?auto=format&fit=crop&w=1200&q=80',
+  ];
+  const heritagePool = [
+    dest.image,
+    'https://images.unsplash.com/photo-1561361513-2d000a50f0dc?auto=format&fit=crop&w=1200&q=80',
+    'https://images.unsplash.com/photo-1600100397608-f010f423b971?auto=format&fit=crop&w=1200&q=80',
+  ];
+  const naturePool = [
+    dest.image,
+    'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1200&q=80',
+    'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1200&q=80',
+  ];
+
+  const pool = isMountain
+    ? mountainPool
+    : isCoast
+    ? coastPool
+    : catText.includes('heritage') || catText.includes('cultural')
+    ? heritagePool
+    : naturePool;
+
+  const offset = kind === 'act' ? idx + 1 : idx;
+  return pool[offset % pool.length] || dest.image;
+}
+
 function enrichCuratedDestination(dest) {
   const highlights = dest.highlights || [];
   const experiences = dest.experiences || [];
@@ -600,7 +649,7 @@ function enrichCuratedDestination(dest) {
     whyWorthVisiting: dest.description || `Defining scenic and cultural anchor in ${dest.region}.`,
     duration: idx === 0 ? '2 – 3 hrs (est.)' : '1.5 – 2.5 hrs (est.)',
     location: dest.location || `${dest.name}, ${dest.region}`,
-    image: dest.image,
+    image: resolveRegionalBackdrop(dest, idx, 'attr'),
   }));
 
   const categories = ['Nature', 'Cultural Experiences', 'Adventure', 'Photography'];
@@ -610,7 +659,7 @@ function enrichCuratedDestination(dest) {
     category: categories[idx % categories.length],
     duration: '2 – 3 hrs',
     detail: exp,
-    image: dest.image,
+    image: resolveRegionalBackdrop(dest, idx, 'act'),
   }));
 
   return {
