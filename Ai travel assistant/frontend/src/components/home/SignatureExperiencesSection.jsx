@@ -26,8 +26,7 @@ const EXPERIENCES = [
     subtitle: 'Riverfront Ghats & Sandstone Courtyards',
     description:
       'Guided architectural walks across ancient Ganga ghats, carved stepwells, royal courtyards, and timeless Indian craft precincts.',
-    image:
-      'https://images.unsplash.com/photo-1561361513-2d000a50f0dc?auto=format&fit=crop&w=1400&q=85',
+    image: '/images/varanasi-ganga-aarti.webp',
     to: '/destinations/varanasi',
   },
   {

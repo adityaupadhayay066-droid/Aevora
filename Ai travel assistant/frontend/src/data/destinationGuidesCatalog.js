@@ -615,7 +615,7 @@ function resolveRegionalBackdrop(dest, idx, kind = 'attr') {
   ];
   const heritagePool = [
     dest.image,
-    'https://images.unsplash.com/photo-1561361513-2d000a50f0dc?auto=format&fit=crop&w=1200&q=80',
+    '/images/varanasi-ganga-aarti.webp',
     'https://images.unsplash.com/photo-1600100397608-f010f423b971?auto=format&fit=crop&w=1200&q=80',
   ];
   const naturePool = [

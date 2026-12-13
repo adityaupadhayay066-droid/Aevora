@@ -15,7 +15,7 @@ const seedAdminPanelData = async () => {
                 state: 'Uttar Pradesh',
                 country: 'India',
                 description: 'The spiritual capital of India, known for holy ghats along the sacred Ganges river and centuries-old temples.',
-                image_url: 'https://images.unsplash.com/photo-1561361513-2d000a50f0dc?q=80&w=1200',
+                image_url: '/images/varanasi-ganga-aarti.webp',
                 popularity: 96,
                 best_time_to_visit: 'October to March',
                 estimated_budget: 8500,

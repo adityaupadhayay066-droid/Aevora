@@ -381,8 +381,7 @@ export const destinationsCollection = [
       'Century-worn sandstone ghats curving above calm dawn waters, brass oil lamps glowing at dusk, and timeless stone silence at Sarnath.',
     about:
       'Along a sweeping westward bend of the Ganga, Varanasi’s eighty-eight terraced stone ghats host unbroken dawn meditation, silk handlooms, and luminous dusk rituals.',
-    image:
-      'https://images.unsplash.com/photo-1561361513-2d000a50f0dc?auto=format&fit=crop&w=1600&q=85',
+    image: '/images/varanasi-ganga-aarti.webp',
     slug: '/destinations/varanasi',
     elevation: '80m • Ganga Crescent',
     weather: '23°C Riverside',
@@ -634,8 +633,7 @@ export const destinationsCollection = [
       'Unspoiled sal-forest highland plateaus, mist-filled valleys at Magnolia Point, and solitary crimson sunsets above Eastern India.',
     about:
       'Perched atop Jharkhand’s forested Pat plateau at 1,071 meters, Netarhat remains one of India’s quietest hill sanctuaries, draped in bamboo groves, pine avenues, and misty dawn horizons.',
-    image:
-      'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1600&q=85',
+    image: '/images/netarhat-koel-view.webp',
     slug: '/destinations/netarhat',
     elevation: '1,071m • Laterite Plateau',
     weather: '18°C Sal Forest Breeze',
