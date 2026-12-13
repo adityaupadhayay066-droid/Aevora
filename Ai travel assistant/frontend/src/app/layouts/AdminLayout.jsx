@@ -444,7 +444,7 @@ export default function AdminLayout() {
         <div className="h-14 px-4 flex items-center justify-between border-b border-[#30343A] sticky top-0 bg-[#0A0E14] z-20">
           {!collapsed && (
             <Link
-              to="/admin"
+              to="/"
               className="inline-flex items-center gap-2.5 group focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C9AD7C] rounded"
             >
               <AtelierEmblem className="w-4 h-4 text-[#C9AD7C]" />
@@ -521,9 +521,9 @@ export default function AdminLayout() {
               <Menu className="w-4 h-4" />
             </button>
 
-            {/* Mobile / Collapsed Admin Logo linking strictly to /admin */}
+            {/* Mobile / Collapsed Admin Logo linking to public landing page (/) */}
             <Link
-              to="/admin"
+              to="/"
               className={`inline-flex items-center gap-2 shrink-0 ${collapsed ? '' : 'lg:hidden'}`}
             >
               <AtelierEmblem className="w-4 h-4 text-[#C9AD7C]" />

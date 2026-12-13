@@ -91,8 +91,8 @@ export default function App() {
           {/* Render Global Luxury Footer strictly on the Landing Page (/) */}
           {isHomeRoute && <Footer />}
 
-          {/* Floating Return to Top Button (visible after scrolling) */}
-          <ScrollToTopButton />
+          {/* Floating Return to Top Button (hidden on Admin Command Center to prevent overlapping action buttons) */}
+          {!isAdminRoute && <ScrollToTopButton />}
         </div>
       </SOSProvider>
     </AuthProvider>

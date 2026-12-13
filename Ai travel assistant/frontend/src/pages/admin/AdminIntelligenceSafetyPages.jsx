@@ -709,6 +709,13 @@ export function AdminSosPage() {
   const [secAlerts, setSecAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [statusFilter, setStatusFilter] = useState('unresolved');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedAlert, setSelectedAlert] = useState(null);
+  const [confirmResolve, setConfirmResolve] = useState(null);
+  const [resolving, setResolving] = useState(false);
 
   const loadAlerts = useCallback(async () => {
     setLoading(true);
@@ -718,8 +725,12 @@ export function AdminSosPage() {
         adminApi.getSosAlerts(),
         adminApi.getSecurityAlerts(),
       ]);
-      if (sosRes.status === 'fulfilled') setSosAlerts(Array.isArray(sosRes.value) ? sosRes.value : sosRes.value?.alerts || []);
-      if (secRes.status === 'fulfilled') setSecAlerts(secRes.value?.alerts || []);
+      if (sosRes.status === 'fulfilled') {
+        setSosAlerts(Array.isArray(sosRes.value) ? sosRes.value : sosRes.value?.alerts || []);
+      }
+      if (secRes.status === 'fulfilled') {
+        setSecAlerts(secRes.value?.alerts || []);
+      }
     } catch (err) {
       setError(err?.response?.data?.message || 'Failed to load SOS dispatch queue.');
     } finally {
@@ -731,98 +742,437 @@ export function AdminSosPage() {
     loadAlerts();
   }, [loadAlerts]);
 
+  const alertTypes = useMemo(() => {
+    const set = new Set(secAlerts.map((a) => a.alert_type).filter(Boolean));
+    return ['all', ...Array.from(set)];
+  }, [secAlerts]);
+
+  const filteredSecAlerts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return secAlerts.filter((a) => {
+      if (statusFilter === 'unresolved' && a.resolved) return false;
+      if (statusFilter === 'resolved' && !a.resolved) return false;
+      if (typeFilter !== 'all' && a.alert_type !== typeFilter) return false;
+      if (!q) return true;
+      return (
+        String(a.alert_type || '').toLowerCase().includes(q) ||
+        String(a.ip_address || '').toLowerCase().includes(q) ||
+        String(a.location || '').toLowerCase().includes(q) ||
+        String(a.User?.email || '').toLowerCase().includes(q)
+      );
+    });
+  }, [secAlerts, statusFilter, typeFilter, searchQuery]);
+
+  const activeSosCount = sosAlerts.filter((s) => (s.status || 'active') !== 'resolved').length;
+  const unresolvedSecCount = secAlerts.filter((a) => !a.resolved).length;
+  const resolvedSecCount = secAlerts.filter((a) => a.resolved).length;
+
+  const formatTimestamp = (ts) => {
+    if (!ts) return 'Timestamp unavailable';
+    const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) return 'Timestamp unavailable';
+    return d.toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
   return (
     <div className="space-y-6">
       <AdminSectionHeader
         code="06"
         category="Emergency Response"
         title="Emergency SOS Command Center"
-        subtitle="Monitor live traveler distress dispatches, GPS coordinates, and resolve active security alerts."
+        subtitle="Monitor live traveler distress dispatches, GPS coordinates, and triage security alerts."
         actions={
-          <button type="button" onClick={loadAlerts} className="atelier-btn-brass px-4 py-2 inline-flex items-center gap-1.5 cursor-pointer">
-            <RefreshCw className="w-3.5 h-3.5" />
+          <button
+            type="button"
+            onClick={loadAlerts}
+            className="atelier-btn-brass px-4 py-2 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh Queue</span>
           </button>
         }
       />
 
       {error && <CapabilityNotice mode="error" title="Dispatch Error" description={error} />}
+      {notice && (
+        <div className="p-3.5 rounded bg-[#0F1D18] border border-[#4E8B63]/45 text-xs text-[#91B39A] flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      )}
 
       {loading ? (
         <DashboardLoadingState rows={3} />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 text-xs">
-          <div className="space-y-3">
-            <h3 className="font-mono uppercase text-[10.5px] text-[#E4B8B8] flex items-center gap-1.5">
-              <ShieldAlert className="w-3.5 h-3.5 text-[#DC2626]" />
-              Live SOS Signals ({sosAlerts.length})
-            </h3>
-            {sosAlerts.length === 0 ? (
-              <p className="text-[#8A968C]">No SOS signals logged.</p>
-            ) : (
-              sosAlerts.map((s) => {
-                const emType = s.emergency_type || s.details?.emergency_type || 'SOS Signal';
-                const locName = s.location_name || s.details?.location_name || s.location || 'Location unavailable';
-                const lat = s.latitude ?? s.details?.latitude;
-                const lng = s.longitude ?? s.details?.longitude;
-                return (
-                  <div key={s.id} className="p-4 rounded-[2px] bg-[#140B0D] border border-[#C81E32]/40 space-y-1">
-                    <div className="flex justify-between gap-2 font-mono text-[#E4B8B8]">
-                      <span>{emType}</span>
-                      <span>{s.status || 'Active'}</span>
-                    </div>
-                    <p className="text-white">{locName}</p>
-                    {lat != null && lng != null && (
-                      <p className="font-mono text-[10.5px] text-[#C4A77D]">GPS: {lat}, {lng}</p>
-                    )}
-                    {s.security_alert_id && s.status !== 'resolved' && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            await adminApi.resolveSecurityAlert(s.security_alert_id);
-                            loadAlerts();
-                          } catch (err) {
-                            setError(err?.response?.data?.message || 'Unable to resolve SOS alert.');
-                          }
-                        }}
-                        className="mt-1 text-[10.5px] font-mono text-[#91B39A] hover:underline cursor-pointer"
-                      >
-                        Mark Resolved
-                      </button>
-                    )}
-                  </div>
-                );
-              })
-            )}
+        <div className="space-y-6 text-xs">
+          {/* KPI Summary Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="p-4 rounded bg-[#141A22] border border-[#C81E32]/40 space-y-1">
+              <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#E4B8B8]">
+                Active SOS Dispatches
+              </span>
+              <p className="font-atelier text-3xl text-[#F5F2EC]">{activeSosCount}</p>
+              <span className="text-[11px] font-mono text-[#A4A6AA]">
+                {sosAlerts.length} total signals logged
+              </span>
+            </div>
+            <div className="p-4 rounded bg-[#141A22] border border-[#30343A] space-y-1">
+              <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#C9AD7C]">
+                Open Security Alerts
+              </span>
+              <p className="font-atelier text-3xl text-[#C9AD7C]">{unresolvedSecCount}</p>
+              <span className="text-[11px] font-mono text-[#A4A6AA]">
+                Requires triage or resolution
+              </span>
+            </div>
+            <div className="p-4 rounded bg-[#141A22] border border-[#30343A] space-y-1">
+              <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#A4A6AA]">
+                Resolved Incidents
+              </span>
+              <p className="font-atelier text-3xl text-[#91B39A]">{resolvedSecCount}</p>
+              <span className="text-[11px] font-mono text-[#A4A6AA]">
+                Audited &amp; closed
+              </span>
+            </div>
           </div>
 
-          <div className="space-y-3">
-            <h3 className="font-mono uppercase text-[10.5px] text-[#C4A77D]">
-              Security Alerts ({secAlerts.length})
-            </h3>
-            {secAlerts.map((a) => (
-              <div key={a.id} className="p-4 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-white font-medium">{a.alert_type}</p>
-                  <p className="font-mono text-[#8A968C]">{a.ip_address || '—'} &bull; {a.location || 'Portal'}</p>
-                </div>
-                {!a.resolved ? (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await adminApi.resolveSecurityAlert(a.id);
-                      loadAlerts();
-                    }}
-                    className="atelier-btn-brass px-3 py-1.5 cursor-pointer"
-                  >
-                    Resolve
-                  </button>
-                ) : (
-                  <span className="font-mono text-[#91B39A]">Resolved</span>
-                )}
+          {/* Balanced Two-Column Command Grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Left: Live SOS Signals */}
+            <section className="lg:col-span-5 p-5 rounded bg-[#141A22] border border-[#30343A] space-y-4">
+              <div className="flex items-center justify-between gap-2 border-b border-[#30343A] pb-3">
+                <h3 className="font-mono uppercase text-[10.5px] tracking-[0.18em] text-[#E4B8B8] flex items-center gap-1.5">
+                  <ShieldAlert className="w-3.5 h-3.5 text-[#DC2626]" />
+                  <span>Live SOS Signals ({sosAlerts.length})</span>
+                </h3>
+                <span className="text-[10px] font-mono text-[#A4A6AA]">
+                  {activeSosCount} active
+                </span>
               </div>
-            ))}
+
+              {sosAlerts.length === 0 ? (
+                <div className="p-6 rounded border border-dashed border-[#30343A] bg-[#0A0E14] text-center text-[#A4A6AA]">
+                  No SOS distress signals logged.
+                </div>
+              ) : (
+                <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1 aveora-scroll">
+                  {sosAlerts.map((s) => {
+                    const emType = s.emergency_type || s.details?.emergency_type || 'SOS Dispatch';
+                    const locName =
+                      s.location_name ||
+                      s.details?.location_name ||
+                      s.location ||
+                      'Awaiting GPS / location metadata';
+                    const lat = s.latitude ?? s.details?.latitude;
+                    const lng = s.longitude ?? s.details?.longitude;
+                    const isResolved = (s.status || 'active') === 'resolved';
+                    return (
+                      <article
+                        key={s.id}
+                        className={`p-4 rounded border space-y-2.5 ${
+                          isResolved
+                            ? 'bg-[#0E1319] border-[#30343A]'
+                            : 'bg-[#190D10] border-[#C81E32]/45'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[#F5F2EC]">
+                            {emType}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded font-mono text-[10px] uppercase ${
+                              isResolved
+                                ? 'bg-[#0F1D18] text-[#91B39A] border border-[#4E8B63]/40'
+                                : 'bg-[#C81E32]/20 text-[#FCA5A5] border border-[#C81E32]/50'
+                            }`}
+                          >
+                            {s.status || 'active'}
+                          </span>
+                        </div>
+
+                        <div className="space-y-1">
+                          <p className="text-[#F5F2EC] font-medium">{locName}</p>
+                          <p className="font-mono text-[10.5px] text-[#A4A6AA]">
+                            {s.User?.email || (s.user_id ? `User #${s.user_id}` : 'Traveler')} &bull;{' '}
+                            {formatTimestamp(s.created_at || s.timestamp)}
+                          </p>
+                          {lat != null && lng != null && (
+                            <p className="font-mono text-[10.5px] text-[#C9AD7C]">
+                              GPS: {Number(lat).toFixed(4)}, {Number(lng).toFixed(4)}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedAlert({ kind: 'sos', data: s })}
+                              className="font-mono text-[10.5px] text-[#C9AD7C] hover:underline cursor-pointer"
+                            >
+                              Inspect Details
+                            </button>
+                            {lat != null && lng != null && (
+                              <a
+                                href={`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=14/${lat}/${lng}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-mono text-[10.5px] text-[#91B39A] hover:underline"
+                              >
+                                Map ↗
+                              </a>
+                            )}
+                          </div>
+                          {s.security_alert_id && !isResolved && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmResolve({
+                                  id: s.security_alert_id,
+                                  label: `${emType} (${locName})`,
+                                })
+                              }
+                              className="px-2.5 py-1 rounded border border-[#4E8B63]/50 bg-[#0F1D18] font-mono text-[10px] uppercase text-[#91B39A] hover:bg-[#152921] cursor-pointer"
+                            >
+                              Mark Resolved
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Right: Security Alerts Queue */}
+            <section className="lg:col-span-7 p-5 rounded bg-[#141A22] border border-[#30343A] space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#30343A] pb-3">
+                <h3 className="font-mono uppercase text-[10.5px] tracking-[0.18em] text-[#C9AD7C]">
+                  Security Alerts Queue ({filteredSecAlerts.length} of {secAlerts.length})
+                </h3>
+                <div className="flex items-center gap-1.5">
+                  {['unresolved', 'all', 'resolved'].map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => setStatusFilter(tab)}
+                      className={`px-2.5 py-1 rounded font-mono text-[10px] uppercase tracking-[0.12em] cursor-pointer transition ${
+                        statusFilter === tab
+                          ? 'bg-[#C9AD7C]/15 text-[#C9AD7C] border border-[#C9AD7C]/50'
+                          : 'bg-[#0A0E14] text-[#A4A6AA] border border-[#30343A] hover:text-[#F5F2EC]'
+                      }`}
+                    >
+                      {tab}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Filter & Search Row */}
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Filter by IP, alert type, location, or user..."
+                  className="atelier-input flex-1 h-9 px-3 text-xs"
+                />
+                <select
+                  value={typeFilter}
+                  onChange={(e) => setTypeFilter(e.target.value)}
+                  className="atelier-input h-9 px-3 font-mono text-[11px]"
+                >
+                  {alertTypes.map((t) => (
+                    <option key={t} value={t}>
+                      {t === 'all' ? 'All Alert Types' : t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {filteredSecAlerts.length === 0 ? (
+                <div className="p-8 rounded border border-dashed border-[#30343A] bg-[#0A0E14] text-center text-[#A4A6AA]">
+                  No security alerts match the current filter.
+                </div>
+              ) : (
+                <div className="space-y-2.5 max-h-[430px] overflow-y-auto pr-1 aveora-scroll">
+                  {filteredSecAlerts.map((a) => (
+                    <div
+                      key={a.id}
+                      className="p-3.5 rounded bg-[#0E1319] border border-[#30343A] hover:border-[#C9AD7C]/35 flex flex-wrap items-center justify-between gap-3 transition-colors"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[#F5F2EC] font-medium truncate">
+                            {a.alert_type}
+                          </span>
+                          <span className="font-mono text-[10px] text-[#A4A6AA]">
+                            #{a.id}
+                          </span>
+                        </div>
+                        <p className="font-mono text-[11px] text-[#A4A6AA]">
+                          {a.ip_address || '—'} &bull; {a.location || 'Portal'} &bull;{' '}
+                          {formatTimestamp(a.created_at)}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAlert({ kind: 'security', data: a })}
+                          className="atelier-btn-ghost px-2.5 py-1.5 text-[10.5px] cursor-pointer"
+                        >
+                          Details
+                        </button>
+                        {!a.resolved ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmResolve({
+                                id: a.id,
+                                label: `${a.alert_type} (${a.ip_address || 'Unknown IP'})`,
+                              })
+                            }
+                            className="atelier-btn-brass px-3 py-1.5 text-[10.5px] cursor-pointer"
+                          >
+                            Resolve
+                          </button>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded bg-[#0F1D18] border border-[#4E8B63]/40 font-mono text-[10px] uppercase text-[#91B39A]">
+                            Resolved
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* Alert Detail Drawer / Modal */}
+      {selectedAlert && (
+        <div
+          onClick={() => setSelectedAlert(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded border border-[#C9AD7C]/40 bg-[#141A22] p-6 space-y-4 text-xs shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-[#30343A] pb-3">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#C9AD7C]">
+                  {selectedAlert.kind === 'sos' ? 'SOS Dispatch Dossier' : 'Security Alert Dossier'}
+                </p>
+                <h3 className="font-atelier text-xl text-[#F5F2EC] mt-0.5">
+                  {selectedAlert.data.alert_type ||
+                    selectedAlert.data.emergency_type ||
+                    `Incident #${selectedAlert.data.id}`}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedAlert(null)}
+                className="atelier-btn-ghost px-2.5 py-1 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 font-mono text-[11px]">
+              <div className="p-2.5 rounded bg-[#0A0E14] border border-[#30343A]">
+                <span className="block text-[9.5px] uppercase text-[#A4A6AA]">IP / Source</span>
+                <span className="text-[#F5F2EC]">{selectedAlert.data.ip_address || '—'}</span>
+              </div>
+              <div className="p-2.5 rounded bg-[#0A0E14] border border-[#30343A]">
+                <span className="block text-[9.5px] uppercase text-[#A4A6AA]">Location</span>
+                <span className="text-[#F5F2EC]">
+                  {selectedAlert.data.location_name || selectedAlert.data.location || 'Unavailable'}
+                </span>
+              </div>
+              <div className="p-2.5 rounded bg-[#0A0E14] border border-[#30343A]">
+                <span className="block text-[9.5px] uppercase text-[#A4A6AA]">Timestamp</span>
+                <span className="text-[#F5F2EC]">
+                  {formatTimestamp(selectedAlert.data.created_at || selectedAlert.data.timestamp)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded bg-[#0A0E14] border border-[#30343A]">
+                <span className="block text-[9.5px] uppercase text-[#A4A6AA]">User</span>
+                <span className="text-[#F5F2EC] truncate block">
+                  {selectedAlert.data.User?.email ||
+                    (selectedAlert.data.user_id ? `User #${selectedAlert.data.user_id}` : 'Anonymous')}
+                </span>
+              </div>
+            </div>
+
+            {selectedAlert.data.details && typeof selectedAlert.data.details === 'object' && (
+              <div className="p-3 rounded bg-[#0A0E14] border border-[#30343A] space-y-1.5">
+                <p className="font-mono text-[10px] uppercase text-[#C9AD7C]">Telemetry Details</p>
+                {Object.entries(selectedAlert.data.details).map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-4 border-b border-white/5 py-1 last:border-0">
+                    <span className="font-mono text-[#A4A6AA]">{k}</span>
+                    <span className="text-[#F5F2EC] text-right break-all">
+                      {typeof v === 'object' ? JSON.stringify(v) : String(v ?? '—')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Dialog */}
+      {confirmResolve && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded border border-[#C9AD7C]/40 bg-[#141A22] p-5 space-y-4">
+            <h3 className="font-mono uppercase text-xs text-[#C9AD7C]">
+              Confirm Alert Resolution
+            </h3>
+            <p className="text-xs text-[#D1D5DB]">
+              Mark <span className="text-[#F5F2EC] font-medium">{confirmResolve.label}</span> as
+              resolved?
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={resolving}
+                onClick={() => setConfirmResolve(null)}
+                className="atelier-btn-ghost px-3 py-1.5 text-xs cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={resolving}
+                onClick={async () => {
+                  setResolving(true);
+                  setError('');
+                  try {
+                    await adminApi.resolveSecurityAlert(confirmResolve.id);
+                    setNotice(`Alert "${confirmResolve.label}" marked as resolved.`);
+                    setConfirmResolve(null);
+                    loadAlerts();
+                  } catch (err) {
+                    setError(err?.response?.data?.message || 'Unable to resolve alert.');
+                  } finally {
+                    setResolving(false);
+                  }
+                }}
+                className="atelier-btn-brass px-3 py-1.5 text-xs cursor-pointer disabled:opacity-50"
+              >
+                {resolving ? 'Resolving...' : 'Confirm Resolve'}
+              </button>
+            </div>
           </div>
         </div>
       )}
