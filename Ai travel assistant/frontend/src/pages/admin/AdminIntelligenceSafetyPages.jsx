@@ -1,8 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
+  CheckCircle2,
   Cpu,
   Database,
   Download,
+  FileText,
   LifeBuoy,
   Megaphone,
   RefreshCw,
@@ -12,6 +15,15 @@ import {
   Trash2,
   Workflow,
 } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { adminApi } from '../../services/api/adminApi';
 import { AdminSectionHeader } from '../../components/admin/AdminPrimitives';
 import {
@@ -64,6 +76,7 @@ export function AdminAiOpsPage() {
     try {
       const res = await adminApi.retrainMlModels();
       setMsg(res?.message || 'ML retrain queued.');
+      loadAiOps();
     } catch (err) {
       setError(err?.response?.data?.message || 'Retrain request failed.');
     } finally {
@@ -74,6 +87,7 @@ export function AdminAiOpsPage() {
   const handleRebuildRag = async () => {
     setBusy(true);
     setError('');
+    setMsg('');
     try {
       const res = await adminApi.rebuildRagIndex();
       setMsg(res?.message || 'RAG vector index rebuilt.');
@@ -85,73 +99,380 @@ export function AdminAiOpsPage() {
     }
   };
 
+  // Deduplicate latest metric run per model_name from MySQL `model_metrics`
+  const latestModels = useMemo(() => {
+    const rawList = Array.isArray(metrics?.database_metrics) ? metrics.database_metrics : [];
+    const seen = new Map();
+    for (const row of rawList) {
+      if (row?.model_name && !seen.has(row.model_name)) {
+        seen.set(row.model_name, row);
+      }
+    }
+    return Array.from(seen.values());
+  }, [metrics]);
+
+  const chartData = useMemo(
+    () =>
+      latestModels.map((m) => ({
+        name: String(m.model_name || '').replace(/_/g, ' '),
+        samples: Number(m.training_samples || m.metrics_data?.train_samples || 0),
+        loss: m.loss !== null && m.loss !== undefined ? Number(Number(m.loss).toFixed(4)) : 0,
+        accuracy:
+          m.accuracy !== null && m.accuracy !== undefined
+            ? Number(Number(m.accuracy).toFixed(1))
+            : null,
+      })),
+    [latestModels]
+  );
+
+  const ragSummary = {
+    documents: ragStats?.totalDocuments ?? ragStats?.documentsCount ?? docs.length ?? 0,
+    chunks: ragStats?.totalChunks ?? ragStats?.chunksCount ?? 0,
+    embeddings: ragStats?.totalEmbeddings ?? ragStats?.embeddingsCount ?? 0,
+    status: ragStats?.status || (ragStats ? 'Active' : 'Unavailable'),
+  };
+
+  const n8nTelemetry = n8n?.telemetry || n8n || {};
+
   return (
     <div className="space-y-6">
       <AdminSectionHeader
         code="05"
         category="Intelligence"
-        title="AI Studio, RAG & Model Telemetry"
-        subtitle="Manage FastAPI PyTorch model training runs, vector RAG knowledge documents, and n8n automation webhooks."
+        title="AI Studio, RAG & Model Operations"
+        subtitle="Real-time FastAPI PyTorch model telemetry, vector RAG knowledge corpus, and n8n automation status."
         actions={
-          <div className="flex gap-2">
-            <button type="button" disabled={busy} onClick={handleRetrain} className="atelier-btn-brass px-4 py-2 text-xs cursor-pointer">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={loading || busy}
+              onClick={loadAiOps}
+              className="atelier-btn-ghost px-3.5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleRetrain}
+              className="atelier-btn-brass px-4 py-2 text-xs cursor-pointer disabled:opacity-50"
+            >
               Trigger ML Retrain
             </button>
-            <button type="button" disabled={busy} onClick={handleRebuildRag} className="atelier-btn-ghost px-4 py-2 text-xs cursor-pointer">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleRebuildRag}
+              className="atelier-btn-ghost px-4 py-2 text-xs cursor-pointer disabled:opacity-50"
+            >
               Rebuild RAG Index
             </button>
           </div>
         }
       />
 
-      {error && <CapabilityNotice mode="error" title="AI Ops Notice" description={error} />}
+      {error && (
+        <CapabilityNotice
+          mode="error"
+          title="AI Ops Unavailable"
+          description={error}
+          onRetry={loadAiOps}
+        />
+      )}
       {msg && (
-        <div className="p-3.5 rounded-[2px] bg-[#0F1D18] border border-[#4E8B63]/45 text-xs text-[#91B39A]">
-          {msg}
+        <div className="p-3.5 rounded bg-[#0F1D18] border border-[#4E8B63]/45 text-xs text-[#91B39A] flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{msg}</span>
         </div>
       )}
 
       {loading ? (
-        <DashboardLoadingState rows={3} />
+        <DashboardLoadingState rows={4} />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 text-xs">
-          <div className="p-5 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 space-y-2 font-mono">
-            <h3 className="uppercase text-[10.5px] text-[#C4A77D] flex items-center gap-1.5">
-              <Cpu className="w-3.5 h-3.5" />
-              ML Pipeline Metrics
-            </h3>
-            <pre className="text-[11px] text-[#A6B1A7] whitespace-pre-wrap">{JSON.stringify(metrics, null, 2)}</pre>
-          </div>
-
-          <div className="p-5 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 space-y-2 font-mono">
-            <h3 className="uppercase text-[10.5px] text-[#C4A77D] flex items-center gap-1.5">
-              <Database className="w-3.5 h-3.5" />
-              RAG Corpus ({docs.length} docs)
-            </h3>
-            <pre className="text-[11px] text-[#A6B1A7] whitespace-pre-wrap">{JSON.stringify(ragStats, null, 2)}</pre>
-            <div className="space-y-1 max-h-48 overflow-y-auto pt-2 border-t border-white/10">
-              {docs.map((d, i) => (
-                <p key={d.id || i} className="text-[#F1F3ED] truncate">{d.filename || d.title || d.source}</p>
-              ))}
+        <div className="space-y-6">
+          {/* 1. Structured Overview KPIs */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="p-4 rounded bg-[#141A22] border border-[#30343A] space-y-1">
+              <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#A4A6AA]">
+                Registered Models
+              </span>
+              <p className="font-atelier text-3xl text-[#F5F2EC]">{latestModels.length}</p>
+              <span className="text-[11px] text-[#4E8B63] font-mono">MySQL model_metrics</span>
+            </div>
+            <div className="p-4 rounded bg-[#141A22] border border-[#30343A] space-y-1">
+              <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#A4A6AA]">
+                Total Predictions
+              </span>
+              <p className="font-atelier text-3xl text-[#C9AD7C]">
+                {Number(metrics?.total_predictions ?? 0).toLocaleString('en-IN')}
+              </p>
+              <span className="text-[11px] text-[#A4A6AA] font-mono">Logged inference runs</span>
+            </div>
+            <div className="p-4 rounded bg-[#141A22] border border-[#30343A] space-y-1">
+              <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#A4A6AA]">
+                RAG Vector Corpus
+              </span>
+              <p className="font-atelier text-3xl text-[#F5F2EC]">{ragSummary.documents}</p>
+              <span className="text-[11px] text-[#A4A6AA] font-mono">
+                {ragSummary.chunks} chunks &bull; {ragSummary.status}
+              </span>
+            </div>
+            <div className="p-4 rounded bg-[#141A22] border border-[#30343A] space-y-1">
+              <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#A4A6AA]">
+                n8n Automation
+              </span>
+              <p className="font-atelier text-2xl text-[#F5F2EC] pt-1">
+                {n8n?.success ? 'Connected' : n8n ? 'Configured' : 'Offline'}
+              </p>
+              <span className="text-[11px] text-[#A4A6AA] font-mono">
+                {n8nTelemetry?.mode || n8nTelemetry?.status || 'Webhook bridge'}
+              </span>
             </div>
           </div>
 
-          <div className="p-5 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/18 space-y-3 font-mono">
-            <h3 className="uppercase text-[10.5px] text-[#C4A77D] flex items-center gap-1.5">
-              <Workflow className="w-3.5 h-3.5" />
-              n8n Webhook Status
-            </h3>
-            <pre className="text-[11px] text-[#A6B1A7] whitespace-pre-wrap">{JSON.stringify(n8n, null, 2)}</pre>
-            <button
-              type="button"
-              onClick={async () => {
-                const res = await adminApi.testN8nWebhook('all');
-                setMsg(res?.message || 'Webhook test dispatched.');
-              }}
-              className="atelier-btn-ghost w-full py-2 cursor-pointer"
-            >
-              Test n8n Integration
-            </button>
+          {/* 2. AI Model Cards (Structured, Zero Raw JSON) */}
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#C9AD7C] flex items-center gap-2">
+                <Cpu className="w-3.5 h-3.5" />
+                <span>PyTorch &amp; Forecasting Models</span>
+              </h3>
+              <span className="text-[11px] font-mono text-[#A4A6AA]">
+                Latest training runs per model
+              </span>
+            </div>
+
+            {latestModels.length === 0 ? (
+              <CapabilityNotice
+                mode="empty"
+                title="No Model Metrics Found"
+                description="No training runs are recorded in MySQL model_metrics yet. Trigger ML Retrain above when FastAPI is running."
+              />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {latestModels.map((m) => {
+                  const md = m.metrics_data || {};
+                  const accNum =
+                    m.accuracy !== null && m.accuracy !== undefined ? Number(m.accuracy) : null;
+                  const lossVal =
+                    m.loss !== null && m.loss !== undefined ? Number(m.loss).toFixed(4) : '—';
+                  const trainedAt = m.last_trained_at
+                    ? new Date(m.last_trained_at).toLocaleString()
+                    : 'Not recorded';
+
+                  return (
+                    <article
+                      key={m.id || m.model_name}
+                      className="p-5 rounded bg-[#141A22] border border-[#30343A] hover:border-[#C9AD7C]/40 transition-colors space-y-4"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#A4A6AA] block">
+                            {md.model_type ? String(md.model_type).replace(/_/g, ' ') : 'ML Model'}
+                          </span>
+                          <h4 className="font-atelier text-2xl text-[#F5F2EC] capitalize truncate">
+                            {String(m.model_name || 'Model').replace(/_/g, ' ')}
+                          </h4>
+                        </div>
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <span className="px-2 py-0.5 rounded bg-[#0F1D18] border border-[#4E8B63]/45 text-[10px] font-mono uppercase text-[#91B39A]">
+                            {m.status || 'Active'}
+                          </span>
+                          <span className="text-[10px] font-mono text-[#A4A6AA]">
+                            v{m.model_version || md.model_version || '1.0.0'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Accuracy bar when classification accuracy exists */}
+                      {accNum !== null && !Number.isNaN(accNum) && (
+                        <div className="space-y-1.5">
+                          <div className="flex justify-between text-[11px] font-mono">
+                            <span className="text-[#A4A6AA]">Evaluation Accuracy</span>
+                            <span className="text-[#C9AD7C]">{accNum.toFixed(1)}%</span>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-[#080B10] overflow-hidden">
+                            <div
+                              className="h-full bg-[#C9AD7C]"
+                              style={{ width: `${Math.min(100, Math.max(0, accNum))}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#30343A] text-xs">
+                        <div>
+                          <span className="block text-[10px] font-mono uppercase text-[#A4A6AA]">
+                            Loss
+                          </span>
+                          <span className="font-mono text-[#F5F2EC]">{lossVal}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] font-mono uppercase text-[#A4A6AA]">
+                            Training Samples
+                          </span>
+                          <span className="font-mono text-[#F5F2EC]">
+                            {Number(m.training_samples ?? md.train_samples ?? 0).toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        {md.macro_f1 !== undefined && (
+                          <div>
+                            <span className="block text-[10px] font-mono uppercase text-[#A4A6AA]">
+                              Macro F1
+                            </span>
+                            <span className="font-mono text-[#F5F2EC]">{Number(md.macro_f1).toFixed(3)}</span>
+                          </div>
+                        )}
+                        {md.rating_mae_stars !== undefined && (
+                          <div>
+                            <span className="block text-[10px] font-mono uppercase text-[#A4A6AA]">
+                              Rating MAE
+                            </span>
+                            <span className="font-mono text-[#F5F2EC]">{md.rating_mae_stars} ★</span>
+                          </div>
+                        )}
+                        {md.demand_mae_passengers !== undefined && (
+                          <div>
+                            <span className="block text-[10px] font-mono uppercase text-[#A4A6AA]">
+                              Demand MAE
+                            </span>
+                            <span className="font-mono text-[#F5F2EC]">
+                              {Number(md.demand_mae_passengers).toLocaleString('en-IN')} pax
+                            </span>
+                          </div>
+                        )}
+                        <div>
+                          <span className="block text-[10px] font-mono uppercase text-[#A4A6AA]">
+                            Last Trained
+                          </span>
+                          <span className="font-mono text-[11px] text-[#A4A6AA]">{trainedAt}</span>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* 3. Training Samples & Loss Visualization */}
+          {chartData.length > 0 && (
+            <section className="p-5 rounded bg-[#141A22] border border-[#30343A] space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#C9AD7C] flex items-center gap-2">
+                  <Activity className="w-3.5 h-3.5" />
+                  <span>Training Volume &amp; Evaluation Loss</span>
+                </h3>
+                <span className="text-[11px] font-mono text-[#A4A6AA]">
+                  Samples vs Loss per model
+                </span>
+              </div>
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#30343A" />
+                    <XAxis dataKey="name" stroke="#A4A6AA" fontSize={11} />
+                    <YAxis yAxisId="left" stroke="#C9AD7C" fontSize={11} />
+                    <YAxis yAxisId="right" orientation="right" stroke="#4E8B63" fontSize={11} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#0A0E14',
+                        borderColor: '#30343A',
+                        color: '#F5F2EC',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Bar yAxisId="left" dataKey="samples" name="Training Samples" fill="#C9AD7C" radius={[2, 2, 0, 0]} />
+                    <Bar yAxisId="right" dataKey="loss" name="Eval Loss" fill="#4E8B63" radius={[2, 2, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+          )}
+
+          {/* 4. RAG Knowledge Corpus & n8n Automation */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 text-xs">
+            <div className="lg:col-span-7 p-5 rounded bg-[#141A22] border border-[#30343A] space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-mono uppercase text-[10.5px] tracking-[0.18em] text-[#C9AD7C] flex items-center gap-1.5">
+                  <Database className="w-3.5 h-3.5" />
+                  <span>RAG Knowledge Corpus ({docs.length} documents)</span>
+                </h3>
+                <span className="text-[11px] font-mono text-[#A4A6AA]">
+                  {ragSummary.embeddings} embeddings
+                </span>
+              </div>
+
+              {docs.length === 0 ? (
+                <p className="text-xs text-[#A4A6AA] py-4">
+                  No knowledge documents indexed in MySQL yet.
+                </p>
+              ) : (
+                <div className="divide-y divide-[#30343A] max-h-60 overflow-y-auto aveora-scroll">
+                  {docs.map((d, i) => (
+                    <div key={d.id || i} className="py-2.5 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FileText className="w-3.5 h-3.5 text-[#C9AD7C] shrink-0" />
+                        <span className="text-[#F5F2EC] truncate">
+                          {d.filename || d.title || d.source || `Document #${i + 1}`}
+                        </span>
+                      </div>
+                      <span className="px-2 py-0.5 rounded bg-[#10151D] border border-[#30343A] font-mono text-[10px] uppercase text-[#91B39A] shrink-0">
+                        {d.status || 'indexed'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-5 p-5 rounded bg-[#141A22] border border-[#30343A] flex flex-col justify-between gap-4">
+              <div className="space-y-3">
+                <h3 className="font-mono uppercase text-[10.5px] tracking-[0.18em] text-[#C9AD7C] flex items-center gap-1.5">
+                  <Workflow className="w-3.5 h-3.5" />
+                  <span>n8n Automation Engine</span>
+                </h3>
+                <div className="space-y-2 pt-1">
+                  <div className="flex justify-between py-1.5 border-b border-[#30343A]">
+                    <span className="text-[#A4A6AA]">Service</span>
+                    <span className="text-[#F5F2EC]">{n8n?.service || 'AEVORA n8n Bridge'}</span>
+                  </div>
+                  <div className="flex justify-between py-1.5 border-b border-[#30343A]">
+                    <span className="text-[#A4A6AA]">Webhook Status</span>
+                    <span className="text-[#91B39A] font-mono">
+                      {n8nTelemetry?.configured ? 'Configured' : n8n?.success ? 'Active' : 'Standby'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-1.5">
+                    <span className="text-[#A4A6AA]">Dispatched Events</span>
+                    <span className="text-[#F5F2EC] font-mono">
+                      {n8nTelemetry?.totalSent ?? n8nTelemetry?.dispatched ?? 0}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setError('');
+                  try {
+                    const res = await adminApi.testN8nWebhook('all');
+                    setMsg(res?.message || 'Webhook test dispatched.');
+                  } catch (err) {
+                    setError(err?.response?.data?.message || 'Webhook test failed.');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="atelier-btn-ghost w-full py-2.5 cursor-pointer disabled:opacity-50"
+              >
+                Test n8n Integration
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -610,16 +610,16 @@ export default function DestinationGuidePanel({
         </section>
       )}
 
-      {/* ─── C. THINGS TO DO & ACTIVITIES ──────────────────────────────────────── */}
+      {/* ─── C. ACTIVITIES ─────────────────────────────────────────────────────── */}
       {guide?.activities?.length > 0 && (
-        <section aria-label="Things to Do and Activities" className="space-y-5">
+        <section aria-label="Activities" className="space-y-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <span className="text-[10px] font-mono uppercase tracking-[0.24em] text-[#C7AD85] block mb-1">
-                Local Guide Suggestions
+                Real Destination Experiences
               </span>
               <h2 className="font-atelier text-3xl text-white">
-                Things to Do &amp; <span className="italic text-[#C7AD85]">Experiences</span>
+                Activities <span className="italic text-[#C7AD85]">in {guide.name}</span>
               </h2>
             </div>
 
@@ -641,27 +641,41 @@ export default function DestinationGuidePanel({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
             {filteredActivities.map((act) => (
-              <div
+              <article
                 key={act.id}
-                className="p-5 rounded-lg bg-[#0B111A] border border-white/[0.12] flex flex-col justify-between gap-3"
+                className="rounded-lg bg-[#0B111A] border border-white/[0.12] overflow-hidden flex flex-col justify-between"
               >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider">
-                    <span className="px-2 py-0.5 rounded bg-[#060A10] border border-[#C7AD85]/35 text-[#C7AD85]">
+                <div>
+                  <div className="relative h-44 bg-[#05080D]">
+                    <img
+                      src={act.image || guide.image}
+                      alt={act.title}
+                      loading="lazy"
+                      onError={(e) => {
+                        if (guide.image && e.currentTarget.src !== guide.image) {
+                          e.currentTarget.src = guide.image;
+                        }
+                      }}
+                      className="w-full h-full object-cover"
+                    />
+                    <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded bg-[#05080D]/85 border border-[#C7AD85]/35 text-[10px] font-mono uppercase tracking-wider text-[#C7AD85]">
                       {act.category}
                     </span>
-                    <span className="text-[#858D99] inline-flex items-center gap-1">
-                      <Clock className="w-3 h-3 text-[#C7AD85]" />
+                    <span className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded bg-[#05080D]/85 border border-white/[0.14] text-[10px] font-mono text-[#C7AD85] inline-flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
                       {act.duration}
                     </span>
                   </div>
-                  <h3 className="font-atelier text-xl text-white">{act.title}</h3>
-                  <p className="text-xs text-[#B8BEC7] leading-relaxed">{act.detail}</p>
+
+                  <div className="p-5 space-y-2">
+                    <h3 className="font-atelier text-xl text-white leading-snug">{act.title}</h3>
+                    <p className="text-xs text-[#B8BEC7] leading-relaxed">{act.detail}</p>
+                  </div>
                 </div>
 
-                <div className="pt-2 border-t border-white/[0.06] flex justify-end">
+                <div className="px-5 pb-5 pt-2 border-t border-white/[0.06] flex justify-end">
                   <button
                     type="button"
                     onClick={() =>
@@ -678,7 +692,7 @@ export default function DestinationGuidePanel({
                     <span>Add to Day {selectedDayToAdd}</span>
                   </button>
                 </div>
-              </div>
+              </article>
             ))}
           </div>
         </section>

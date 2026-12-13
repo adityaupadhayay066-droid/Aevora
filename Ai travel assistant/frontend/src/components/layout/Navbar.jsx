@@ -70,11 +70,13 @@ export default function Navbar() {
   const previewDestinations = useMemo(() => destinationsCollection.slice(0, 6), []);
 
   const isDashboardRoute = location.pathname.startsWith('/dashboard');
-  const isWorkspaceHeader =
-    location.pathname.startsWith('/ai-studio') ||
-    location.pathname.startsWith('/admin');
+  const isWorkspaceHeader = location.pathname.startsWith('/ai-studio');
   const NAV_LINKS = isDashboardRoute ? DASHBOARD_NAV_LINKS : PUBLIC_NAV_LINKS;
-  const brandTarget = isAuthenticated && (isWorkspaceHeader || isDashboardRoute) ? '/dashboard' : '/';
+  const brandTarget = isWorkspaceHeader
+    ? '/ai-studio'
+    : isAuthenticated && isDashboardRoute
+    ? '/dashboard'
+    : '/';
 
   const fetchWallet = useCallback(async () => {
     if (!isAuthenticated) {

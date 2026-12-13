@@ -58,7 +58,21 @@ const CITY_COORDINATES = {
   'nagpur': { lat: 21.1458, lon: 79.0882, name: 'Nagpur Jn', code: 'NGP' },
   'guwahati': { lat: 26.1445, lon: 91.7362, name: 'Guwahati', code: 'GHY' },
   'kochi': { lat: 9.9312, lon: 76.2673, name: 'Ernakulam Jn', code: 'ERS' },
-  'thiruvananthapuram': { lat: 8.5241, lon: 76.9366, name: 'Trivandrum Central', code: 'TVC' }
+  'thiruvananthapuram': { lat: 8.5241, lon: 76.9366, name: 'Trivandrum Central', code: 'TVC' },
+  'pangong lake': { lat: 34.1526, lon: 77.5771, name: 'Leh Ladakh Hub', code: 'IXL' },
+  'pangong': { lat: 34.1526, lon: 77.5771, name: 'Leh Ladakh Hub', code: 'IXL' },
+  'leh': { lat: 34.1526, lon: 77.5771, name: 'Leh Ladakh Hub', code: 'IXL' },
+  'ixl': { lat: 34.1526, lon: 77.5771, name: 'Leh Ladakh Hub', code: 'IXL' },
+  'srinagar': { lat: 34.0837, lon: 74.7973, name: 'Srinagar Valley Hub', code: 'SXR' },
+  'sxr': { lat: 34.0837, lon: 74.7973, name: 'Srinagar Valley Hub', code: 'SXR' },
+  'port blair': { lat: 11.6234, lon: 92.7265, name: 'Port Blair Hub', code: 'IXZ' },
+  'andaman': { lat: 11.6234, lon: 92.7265, name: 'Port Blair Hub', code: 'IXZ' },
+  'ixz': { lat: 11.6234, lon: 92.7265, name: 'Port Blair Hub', code: 'IXZ' },
+  'shimla': { lat: 31.1048, lon: 77.1734, name: 'Shimla', code: 'SML' },
+  'dehradun': { lat: 30.3165, lon: 78.0322, name: 'Dehradun', code: 'DDN' },
+  'udaipur': { lat: 24.5854, lon: 73.7125, name: 'Udaipur City', code: 'UDZ' },
+  'mysore': { lat: 12.2958, lon: 76.6394, name: 'Mysuru Jn', code: 'MYS' },
+  'darjeeling': { lat: 26.7271, lon: 88.3953, name: 'New Jalpaiguri', code: 'NJP' }
 };
 
 // Calculate Haversine distance in km

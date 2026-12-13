@@ -610,6 +610,7 @@ function enrichCuratedDestination(dest) {
     category: categories[idx % categories.length],
     duration: '2 – 3 hrs',
     detail: exp,
+    image: dest.image,
   }));
 
   return {

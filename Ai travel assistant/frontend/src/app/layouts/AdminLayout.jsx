@@ -7,6 +7,7 @@ import {
   Cpu,
   LayoutDashboard,
   LifeBuoy,
+  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -42,7 +43,7 @@ export const ADMIN_NAV_ITEMS = [
  *   - Ctrl/Cmd + K Command Palette across all 8 Admin modules
  */
 export default function AdminLayout() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const reducedMotion = usePrefersReducedMotion();
@@ -336,26 +337,34 @@ export default function AdminLayout() {
   );
 
   return (
-    <div className="min-h-screen bg-[#080B09] atelier-grain text-[#F1F3ED] pt-16 flex font-atelier-sans">
-      {/* Desktop Command Rail (240px -> 68px) */}
+    <div className="min-h-screen bg-[#080B10] text-[#F5F2EC] flex font-sans selection:bg-[#C9AD7C]/30 selection:text-white">
+      {/* Desktop Command Rail (248px -> 68px) */}
       <aside
         aria-label="Admin Command Rail"
-        className={`hidden lg:flex flex-col shrink-0 bg-[#080B09] border-r border-[#C4A77D]/16 ${
+        className={`hidden lg:flex flex-col shrink-0 bg-[#0A0E14] border-r border-[#30343A] ${
           reducedMotion ? '' : 'transition-[width] duration-300 ease-out'
-        } ${collapsed ? 'w-[68px]' : 'w-[240px]'}`}
+        } ${collapsed ? 'w-[68px]' : 'w-[248px]'}`}
       >
-        <div className="h-12 px-4 flex items-center justify-between border-b border-[#C4A77D]/16 sticky top-16 bg-[#080B09] z-10">
+        <div className="h-14 px-4 flex items-center justify-between border-b border-[#30343A] sticky top-0 bg-[#0A0E14] z-20">
           {!collapsed && (
-            <span className="inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.24em] text-[#C4A77D]">
-              <AtelierEmblem className="w-3.5 h-3.5 text-[#C4A77D]" />
-              <span>Command Rail</span>
-            </span>
+            <Link
+              to="/admin"
+              className="inline-flex items-center gap-2.5 group focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C9AD7C] rounded"
+            >
+              <AtelierEmblem className="w-4 h-4 text-[#C9AD7C]" />
+              <span className="font-atelier text-xl text-[#F5F2EC] tracking-[-0.01em]">
+                Ave<span className="italic text-[#C9AD7C]">ora</span>
+                <span className="ml-1.5 text-[9.5px] font-mono uppercase tracking-[0.2em] text-[#A4A6AA]">
+                  Admin
+                </span>
+              </span>
+            </Link>
           )}
           <button
             type="button"
             onClick={() => setCollapsed((v) => !v)}
             aria-label={collapsed ? 'Expand command rail' : 'Collapse command rail'}
-            className="p-1.5 text-[#8A968C] hover:text-[#C4A77D] transition-colors cursor-pointer ml-auto rounded-[2px]"
+            className="p-1.5 text-[#A4A6AA] hover:text-[#C9AD7C] transition-colors cursor-pointer ml-auto rounded"
           >
             {collapsed ? (
               <PanelLeftOpen className="w-4 h-4" />
@@ -365,7 +374,7 @@ export default function AdminLayout() {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto aveora-scroll sticky top-[calc(4rem+3rem)] max-h-[calc(100vh-4rem-3rem)]">
+        <nav className="flex-1 overflow-y-auto aveora-scroll sticky top-14 max-h-[calc(100vh-3.5rem)]">
           {renderRailItems(collapsed, true)}
         </nav>
       </aside>
@@ -404,33 +413,47 @@ export default function AdminLayout() {
 
       {/* Workspace Column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Live System Status Ticker Bar */}
-        <header className="h-12 px-4 sm:px-8 bg-[#080B09]/95 backdrop-blur-md border-b border-[#C4A77D]/16 flex items-center justify-between gap-3 sticky top-16 z-20">
+        {/* Dedicated Admin Header Bar (Public Navbar hidden on /admin) */}
+        <header className="h-14 px-4 sm:px-6 lg:px-8 bg-[#0A0E14]/95 backdrop-blur-md border-b border-[#30343A] flex items-center justify-between gap-3 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={openDrawer}
               aria-label="Open Admin Command Rail"
-              className="lg:hidden p-1.5 rounded-[2px] border border-[#C4A77D]/25 text-[#F1F3ED] cursor-pointer"
+              className="lg:hidden p-1.5 rounded border border-[#30343A] hover:border-[#C9AD7C] text-[#F5F2EC] cursor-pointer"
             >
               <Menu className="w-4 h-4" />
             </button>
 
-            <div className="flex items-center gap-1.5 text-[10.5px] min-w-0">
-              <span className="font-mono uppercase tracking-[0.2em] text-[#C4A77D] hidden sm:inline">
-                ADMIN
+            {/* Mobile / Collapsed Admin Logo linking strictly to /admin */}
+            <Link
+              to="/admin"
+              className={`inline-flex items-center gap-2 shrink-0 ${collapsed ? '' : 'lg:hidden'}`}
+            >
+              <AtelierEmblem className="w-4 h-4 text-[#C9AD7C]" />
+              <span className="font-atelier text-lg text-[#F5F2EC]">
+                Ave<span className="italic text-[#C9AD7C]">ora</span>
               </span>
-              <ChevronRight className="w-3 h-3 text-[#8A968C]/60 hidden sm:inline" />
-              <span className="font-mono text-[#C4A77D] tabular-nums">{activeItem.code}</span>
-              <span className="uppercase tracking-[0.18em] text-[#F1F3ED] truncate">
+            </Link>
+
+            <div className="flex items-center gap-1.5 text-[10.5px] min-w-0">
+              <Link
+                to="/admin"
+                className="font-mono uppercase tracking-[0.2em] text-[#C9AD7C] hover:underline hidden sm:inline"
+              >
+                ADMIN
+              </Link>
+              <ChevronRight className="w-3 h-3 text-[#A4A6AA]/60 hidden sm:inline" />
+              <span className="font-mono text-[#C9AD7C] tabular-nums">{activeItem.code}</span>
+              <span className="uppercase tracking-[0.18em] text-[#F5F2EC] truncate">
                 {activeItem.name}
               </span>
             </div>
           </div>
 
-          {/* Live System Telemetry Ticker + Global Command Search */}
-          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
-            <div className="hidden xl:flex items-center gap-4 text-[10px] font-mono uppercase tracking-[0.16em] text-[#8A968C] tabular-nums">
+          {/* Live System Telemetry Ticker + Global Command Search + Admin Identity */}
+          <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+            <div className="hidden xl:flex items-center gap-4 text-[10px] font-mono uppercase tracking-[0.16em] text-[#A4A6AA] tabular-nums">
               <span className="inline-flex items-center gap-1.5">
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
@@ -446,7 +469,7 @@ export default function AdminLayout() {
               <span className="inline-flex items-center gap-1.5">
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
-                    ticker.aiService === 'operational' ? 'bg-[#C4A77D]' : 'bg-[#E59A3C]'
+                    ticker.aiService === 'operational' ? 'bg-[#C9AD7C]' : 'bg-[#E59A3C]'
                   }`}
                 />
                 <span>FastAPI</span>
@@ -456,18 +479,31 @@ export default function AdminLayout() {
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
-              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-[2px] bg-[#0F1612] hover:bg-[#141E18] border border-[#C4A77D]/20 text-[10px] font-mono uppercase tracking-[0.18em] text-[#8A968C] hover:text-[#F1F3ED] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#141A22] hover:border-[#C9AD7C]/50 border border-[#30343A] text-[10px] font-mono uppercase tracking-[0.18em] text-[#A4A6AA] hover:text-[#F5F2EC] transition-colors cursor-pointer"
             >
-              <Search className="w-3.5 h-3.5 text-[#C4A77D]" />
+              <Search className="w-3.5 h-3.5 text-[#C9AD7C]" />
               <span className="hidden md:inline">Command</span>
-              <kbd className="hidden md:inline text-[9px] border border-[#C4A77D]/20 px-1 py-0.5 rounded-[2px]">
+              <kbd className="hidden md:inline text-[9px] border border-[#30343A] px-1 py-0.5 rounded">
                 ⌘K
               </kbd>
             </button>
 
-            <span className="px-2 py-1 rounded-[2px] bg-[#141E18] border border-[#C4A77D]/30 text-[9.5px] font-mono uppercase tracking-[0.18em] text-[#C4A77D] hidden sm:inline">
+            <span className="px-2.5 py-1 rounded bg-[#141A22] border border-[#C9AD7C]/30 text-[9.5px] font-mono uppercase tracking-[0.18em] text-[#C9AD7C] hidden sm:inline">
               {String(user?.admin_role || user?.role || 'admin').toUpperCase()}
             </span>
+
+            <button
+              type="button"
+              onClick={async () => {
+                await logout();
+                navigate('/login', { replace: true });
+              }}
+              aria-label="Sign out of Admin Console"
+              title="Sign out"
+              className="p-1.5 rounded bg-[#141A22] border border-[#30343A] hover:border-red-400/50 text-[#A4A6AA] hover:text-red-300 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
           </div>
         </header>
 
@@ -494,7 +530,7 @@ export default function AdminLayout() {
         )}
 
         {/* Active Admin Module */}
-        <main className="flex-1 px-4 sm:px-8 lg:px-10 py-7 lg:py-9 max-w-7xl w-full mx-auto">
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 lg:py-8 max-w-[1480px] w-full mx-auto">
           <Outlet />
         </main>
       </div>

@@ -72,7 +72,8 @@ export default function App() {
     '/session-expired',
   ]);
   const isHomeRoute = location.pathname === '/';
-  const showNavbar = !AUTH_PATHS.has(location.pathname);
+  const isAdminRoute = location.pathname.startsWith('/admin');
+  const showNavbar = !AUTH_PATHS.has(location.pathname) && !isAdminRoute;
 
   return (
     <AuthProvider>

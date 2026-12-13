@@ -334,7 +334,33 @@ const APPROVED_STATION_ALIASES = {
   'pink city': { code: 'JP', name: 'JAIPUR JN', city: 'Jaipur' },
   'secunderabad': { code: 'SC', name: 'SECUNDERABAD JN', city: 'Hyderabad' },
   'habibganj': { code: 'RKMP', name: 'RANI KAMLAPATI', city: 'Bhopal' },
-  'kalupur': { code: 'ADI', name: 'AHMEDABAD JN', city: 'Ahmedabad' }
+  'kalupur': { code: 'ADI', name: 'AHMEDABAD JN', city: 'Ahmedabad' },
+
+  // Curated Destination -> Nearest Verified Transit Gateway Mappings
+  'pangong lake': { code: 'IXL', name: 'LEH LADAKH HUB', city: 'Leh Ladakh' },
+  'pangong': { code: 'IXL', name: 'LEH LADAKH HUB', city: 'Leh Ladakh' },
+  'leh': { code: 'IXL', name: 'LEH LADAKH HUB', city: 'Leh Ladakh' },
+  'leh ladakh': { code: 'IXL', name: 'LEH LADAKH HUB', city: 'Leh Ladakh' },
+  'srinagar': { code: 'JAT', name: 'JAMMU TAWI (KASHMIR GATEWAY)', city: 'Jammu / Srinagar' },
+  'kashmir': { code: 'JAT', name: 'JAMMU TAWI (KASHMIR GATEWAY)', city: 'Jammu / Srinagar' },
+  'netarhat': { code: 'RNC', name: 'RANCHI JN', city: 'Ranchi' },
+  'spiti valley': { code: 'SML', name: 'SHIMLA', city: 'Shimla' },
+  'spiti': { code: 'SML', name: 'SHIMLA', city: 'Shimla' },
+  'meghalaya': { code: 'GHY', name: 'GUWAHATI', city: 'Guwahati' },
+  'shillong': { code: 'GHY', name: 'GUWAHATI', city: 'Guwahati' },
+  'munnar': { code: 'ERS', name: 'ERNAKULAM JN', city: 'Kochi' },
+  'alleppey': { code: 'ALLP', name: 'ALLEPPEY', city: 'Alleppey' },
+  'alappuzha': { code: 'ALLP', name: 'ALLEPPEY', city: 'Alleppey' },
+  'udaipur': { code: 'UDZ', name: 'UDAIPUR CITY', city: 'Udaipur' },
+  'darjeeling': { code: 'NJP', name: 'NEW JALPAIGURI', city: 'Siliguri' },
+  'valley of flowers': { code: 'DDN', name: 'DEHRADUN', city: 'Dehradun' },
+  'coorg': { code: 'MYS', name: 'MYSURU JN', city: 'Mysuru' },
+  'hampi': { code: 'HPT', name: 'HOSPET JN', city: 'Hospet' },
+  'andaman': { code: 'IXZ', name: 'PORT BLAIR HUB', city: 'Port Blair' },
+  'andaman islands': { code: 'IXZ', name: 'PORT BLAIR HUB', city: 'Port Blair' },
+  'port blair': { code: 'IXZ', name: 'PORT BLAIR HUB', city: 'Port Blair' },
+  'manali': { code: 'KLK', name: 'KALKA', city: 'Kalka' },
+  'goa': { code: 'MAO', name: 'MADGAON', city: 'Goa' }
 };
 
 /**
