@@ -499,24 +499,31 @@ export default function AdminConsolePage() {
                 <h2 className="text-[10.5px] uppercase tracking-[0.22em] text-[#E4B8B8]">
                   Emergency SOS Dispatches ({sosAlerts.length})
                 </h2>
-                {sosAlerts.slice(0, 10).map((sos) => (
-                  <div
-                    key={sos.id}
-                    className="p-4 rounded-[2px] bg-[#191012] border border-[#8B2635]/60 flex flex-wrap items-center justify-between gap-3"
-                  >
-                    <div>
-                      <p className="text-sm text-[#F1F3ED] font-medium">
-                        #{sos.id} • {sos.user_name || sos.email}
-                      </p>
-                      <p className="text-xs text-[#E4B8B8] mt-0.5 font-mono">
-                        {sos.location} • {sos.device}
-                      </p>
+                {sosAlerts.slice(0, 10).map((sos) => {
+                  const pName = sos.passenger_name || sos.user_name || sos.User?.name || sos.email || 'Traveler';
+                  const issueStr = sos.note || sos.issue || sos.emergency_type || 'SOS Dispatch';
+                  const trainStr = [sos.train_number, sos.train_name].filter(Boolean).join(' • ');
+                  return (
+                    <div
+                      key={sos.id}
+                      className="p-4 rounded-[2px] bg-[#191012] border border-[#8B2635]/60 flex flex-wrap items-center justify-between gap-3"
+                    >
+                      <div className="space-y-0.5">
+                        <p className="text-sm text-[#F1F3ED] font-medium">
+                          #{sos.id} • {pName} — {issueStr}
+                        </p>
+                        <p className="text-xs text-[#E4B8B8] font-mono">
+                          {trainStr ? `Train ${trainStr}` : 'Train N/A'} •{' '}
+                          {sos.berth_seat_number ? `Berth/Seat ${sos.berth_seat_number}` : 'Berth/Seat N/A'} •{' '}
+                          {sos.location_name || sos.location || 'Location unavailable'}
+                        </p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-[2px] bg-[#8B2635]/30 text-[10px] font-mono uppercase text-[#E4B8B8]">
+                        {sos.status || 'active'}
+                      </span>
                     </div>
-                    <span className="px-2.5 py-1 rounded-[2px] bg-[#8B2635]/30 text-[10px] font-mono uppercase text-[#E4B8B8]">
-                      {sos.status || 'active'}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 

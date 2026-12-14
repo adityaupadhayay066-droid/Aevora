@@ -867,6 +867,20 @@ export function AdminSosPage() {
                 <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1 aveora-scroll">
                   {sosAlerts.map((s) => {
                     const emType = s.emergency_type || s.details?.emergency_type || 'SOS Dispatch';
+                    const issueText = s.note || s.issue || s.details?.note || s.details?.issue || '';
+                    const passengerName =
+                      s.passenger_name ||
+                      s.user_name ||
+                      s.User?.name ||
+                      s.details?.passenger_name ||
+                      s.User?.email ||
+                      s.email ||
+                      (s.user_id ? `User #${s.user_id}` : 'Guest Passenger');
+                    const passengerEmail = s.passenger_email || s.email || s.User?.email || '';
+                    const trainNumber = s.train_number || s.details?.train_number || '';
+                    const trainName = s.train_name || s.details?.train_name || '';
+                    const trainDisplay = [trainNumber, trainName].filter(Boolean).join(' • ');
+                    const berthSeat = s.berth_seat_number || s.details?.berth_seat_number || '';
                     const locName =
                       s.location_name ||
                       s.details?.location_name ||
@@ -899,10 +913,35 @@ export function AdminSosPage() {
                           </span>
                         </div>
 
-                        <div className="space-y-1">
-                          <p className="text-[#F5F2EC] font-medium">{locName}</p>
+                        <div className="space-y-1.5">
+                          <p className="text-[#F5F2EC] font-semibold text-xs">
+                            {passengerName}
+                            {passengerEmail && passengerEmail !== passengerName && (
+                              <span className="font-mono text-[10px] font-normal text-[#A4A6AA] ml-1.5">
+                                ({passengerEmail})
+                              </span>
+                            )}
+                          </p>
+                          {issueText && issueText !== emType && (
+                            <p className="text-[11.5px] text-[#FCA5A5] bg-[#220A0E]/80 border border-[#C81E32]/30 rounded px-2.5 py-1.5">
+                              <span className="font-mono text-[9.5px] uppercase tracking-wider text-[#E4B8B8] mr-1.5">
+                                Issue:
+                              </span>
+                              {issueText}
+                            </p>
+                          )}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 font-mono text-[10.5px]">
+                            <div className="px-2 py-1 rounded bg-[#0A0E14]/80 border border-white/10">
+                              <span className="text-[#A4A6AA]">Train: </span>
+                              <span className="text-[#F5F2EC]">{trainDisplay || 'Not specified'}</span>
+                            </div>
+                            <div className="px-2 py-1 rounded bg-[#0A0E14]/80 border border-white/10">
+                              <span className="text-[#A4A6AA]">Berth/Seat: </span>
+                              <span className="text-[#F5F2EC]">{berthSeat || 'Not specified'}</span>
+                            </div>
+                          </div>
+                          <p className="text-[#D1D5DB] text-[11px]">{locName}</p>
                           <p className="font-mono text-[10.5px] text-[#A4A6AA]">
-                            {s.User?.email || (s.user_id ? `User #${s.user_id}` : 'Traveler')} &bull;{' '}
                             {formatTimestamp(s.created_at || s.timestamp)}
                           </p>
                           {lat != null && lng != null && (
@@ -1094,8 +1133,53 @@ export function AdminSosPage() {
 
             <div className="grid grid-cols-2 gap-3 font-mono text-[11px]">
               <div className="p-2.5 rounded bg-[#0A0E14] border border-[#30343A]">
-                <span className="block text-[9.5px] uppercase text-[#A4A6AA]">IP / Source</span>
-                <span className="text-[#F5F2EC]">{selectedAlert.data.ip_address || '—'}</span>
+                <span className="block text-[9.5px] uppercase text-[#A4A6AA]">Passenger Name</span>
+                <span className="text-[#F5F2EC] truncate block">
+                  {selectedAlert.data.passenger_name ||
+                    selectedAlert.data.user_name ||
+                    selectedAlert.data.User?.name ||
+                    selectedAlert.data.details?.passenger_name ||
+                    'Anonymous'}
+                </span>
+              </div>
+              <div className="p-2.5 rounded bg-[#0A0E14] border border-[#30343A]">
+                <span className="block text-[9.5px] uppercase text-[#A4A6AA]">Email / User</span>
+                <span className="text-[#F5F2EC] truncate block">
+                  {selectedAlert.data.passenger_email ||
+                    selectedAlert.data.email ||
+                    selectedAlert.data.User?.email ||
+                    (selectedAlert.data.user_id ? `User #${selectedAlert.data.user_id}` : 'Anonymous')}
+                </span>
+              </div>
+              <div className="p-2.5 rounded bg-[#0A0E14] border border-[#30343A]">
+                <span className="block text-[9.5px] uppercase text-[#A4A6AA]">Train Name / Number</span>
+                <span className="text-[#F5F2EC] truncate block">
+                  {[
+                    selectedAlert.data.train_number || selectedAlert.data.details?.train_number,
+                    selectedAlert.data.train_name || selectedAlert.data.details?.train_name,
+                  ]
+                    .filter(Boolean)
+                    .join(' • ') || 'Not specified'}
+                </span>
+              </div>
+              <div className="p-2.5 rounded bg-[#0A0E14] border border-[#30343A]">
+                <span className="block text-[9.5px] uppercase text-[#A4A6AA]">Berth / Seat Number</span>
+                <span className="text-[#F5F2EC] truncate block">
+                  {selectedAlert.data.berth_seat_number ||
+                    selectedAlert.data.details?.berth_seat_number ||
+                    'Not specified'}
+                </span>
+              </div>
+              <div className="p-2.5 rounded bg-[#0A0E14] border border-[#30343A] col-span-2">
+                <span className="block text-[9.5px] uppercase text-[#A4A6AA]">Issue / Problem</span>
+                <span className="text-[#FCA5A5] block">
+                  {selectedAlert.data.note ||
+                    selectedAlert.data.issue ||
+                    selectedAlert.data.details?.note ||
+                    selectedAlert.data.details?.issue ||
+                    selectedAlert.data.emergency_type ||
+                    '—'}
+                </span>
               </div>
               <div className="p-2.5 rounded bg-[#0A0E14] border border-[#30343A]">
                 <span className="block text-[9.5px] uppercase text-[#A4A6AA]">Location</span>
@@ -1107,13 +1191,6 @@ export function AdminSosPage() {
                 <span className="block text-[9.5px] uppercase text-[#A4A6AA]">Timestamp</span>
                 <span className="text-[#F5F2EC]">
                   {formatTimestamp(selectedAlert.data.created_at || selectedAlert.data.timestamp)}
-                </span>
-              </div>
-              <div className="p-2.5 rounded bg-[#0A0E14] border border-[#30343A]">
-                <span className="block text-[9.5px] uppercase text-[#A4A6AA]">User</span>
-                <span className="text-[#F5F2EC] truncate block">
-                  {selectedAlert.data.User?.email ||
-                    (selectedAlert.data.user_id ? `User #${selectedAlert.data.user_id}` : 'Anonymous')}
                 </span>
               </div>
             </div>

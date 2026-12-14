@@ -1,4 +1,4 @@
-const { Session, LoginHistory, User, RefreshToken, SecurityAlert, UserSecurity, UserPasskey, sequelize } = require('../models');
+const { Session, LoginHistory, User, RefreshToken, SecurityAlert, UserSecurity, UserPasskey, Booking, Train, sequelize } = require('../models');
 const { Op } = require('sequelize');
 const crypto = require('crypto');
 const { sendEmail } = require('../services/emailService');
@@ -579,6 +579,14 @@ const triggerSOS = async (req, res) => {
         emergency_type = 'General',
         location_name,
         note,
+        issue,
+        problem,
+        train_name,
+        train_number,
+        berth_seat_number,
+        seat_number,
+        berth_number,
+        booking_reference,
         blood_group,
         medical_conditions,
         emergency_contacts
@@ -596,6 +604,48 @@ const triggerSOS = async (req, res) => {
             Array.isArray(emergency_contacts) && emergency_contacts.length > 0
                 ? emergency_contacts
                 : storedContacts;
+
+        // Enrich with latest active booking & train details when not explicitly provided
+        let latestBooking = null;
+        if (user && (!train_number || !train_name || !(berth_seat_number || seat_number || berth_number))) {
+            latestBooking = await Booking.findOne({
+                where: {
+                    user_id: user.id,
+                    booking_status: { [Op.ne]: 'Cancelled' }
+                },
+                order: [['booking_date', 'DESC']]
+            }).catch(() => null);
+        }
+
+        const resolvedTrainNumber = (train_number || latestBooking?.train_number || '').toString().trim() || null;
+        let resolvedTrainName = (train_name || '').toString().trim() || null;
+        if (!resolvedTrainName && resolvedTrainNumber && Train) {
+            const trainRow = await Train.findOne({ where: { train_number: resolvedTrainNumber } }).catch(() => null);
+            if (trainRow?.train_name) {
+                resolvedTrainName = trainRow.train_name;
+            }
+        }
+
+        let resolvedBerthSeat = (berth_seat_number || seat_number || berth_number || '').toString().trim() || null;
+        if (!resolvedBerthSeat && latestBooking) {
+            const firstPax = Array.isArray(latestBooking.passengers) ? latestBooking.passengers[0] : null;
+            const seatParts = [
+                firstPax?.seat_number || firstPax?.berth_number,
+                firstPax?.berth_preference && firstPax.berth_preference !== 'No Preference' ? firstPax.berth_preference : null,
+                firstPax?.seat_preference && firstPax.seat_preference !== 'No Preference' ? firstPax.seat_preference : null,
+                !firstPax && latestBooking.berth_preference && latestBooking.berth_preference !== 'No Preference' ? latestBooking.berth_preference : null,
+                !firstPax && latestBooking.seat_preference && latestBooking.seat_preference !== 'No Preference' ? latestBooking.seat_preference : null,
+                latestBooking.travel_class ? `Class ${latestBooking.travel_class}` : null
+            ].filter(Boolean);
+            if (seatParts.length > 0) {
+                resolvedBerthSeat = Array.from(new Set(seatParts)).join(' / ');
+            }
+        }
+
+        const resolvedBookingRef = (booking_reference || latestBooking?.booking_reference || '').toString().trim() || null;
+        const resolvedIssue = (issue || problem || note || '').toString().trim() || null;
+        const resolvedNote = (note || issue || problem || '').toString().trim() || null;
+
         const passengerName = user?.name || 'Guest Passenger';
         const passengerEmail = user?.email || 'unregistered_guest@transit.aevora';
         const passengerPhone = user?.phone_number || user?.phone || null;
@@ -603,13 +653,18 @@ const triggerSOS = async (req, res) => {
         const mapsLink = (latitude && longitude) ? `https://www.google.com/maps?q=${latitude},${longitude}` : null;
 
         const details = {
-            message: `CRITICAL SOS TRIGGERED: passenger ${passengerName} reported a ${emergency_type} emergency at ${locDesc}.`,
+            message: `CRITICAL SOS TRIGGERED: passenger ${passengerName} reported a ${emergency_type} emergency${resolvedIssue ? ` (${resolvedIssue})` : ''} at ${locDesc}.`,
             emergency_type,
+            issue: resolvedIssue || emergency_type,
             passenger_name: passengerName,
             passenger_email: passengerEmail,
             passenger_phone: passengerPhone,
+            train_name: resolvedTrainName,
+            train_number: resolvedTrainNumber,
+            berth_seat_number: resolvedBerthSeat,
+            booking_reference: resolvedBookingRef,
             location_name: location_name || null,
-            note: note || null,
+            note: resolvedNote,
             latitude: latitude || null,
             longitude: longitude || null,
             maps_link: mapsLink,
@@ -640,7 +695,11 @@ const triggerSOS = async (req, res) => {
         const safePassengerPhone = passengerPhone ? escapeHtml(passengerPhone) : 'Not Provided';
         const safeEmergencyType = escapeHtml(emergency_type);
         const safeLocDesc = escapeHtml(locDesc);
-        const safeNote = note ? escapeHtml(note) : '';
+        const safeNote = resolvedNote ? escapeHtml(resolvedNote) : '';
+        const safeTrainInfo = (resolvedTrainName || resolvedTrainNumber)
+            ? escapeHtml([resolvedTrainNumber, resolvedTrainName].filter(Boolean).join(' - '))
+            : 'Not Provided';
+        const safeBerthSeat = resolvedBerthSeat ? escapeHtml(resolvedBerthSeat) : 'Not Provided';
         const safeCoords = latitude && longitude ? `${escapeHtml(latitude)}, ${escapeHtml(longitude)}` : 'Unknown';
         const safeBloodGroup = blood_group ? escapeHtml(blood_group) : 'Not Provided';
         const safeMedical = medical_conditions ? escapeHtml(medical_conditions) : 'None Reported';
@@ -655,10 +714,12 @@ const triggerSOS = async (req, res) => {
                 <p><strong>Email Address:</strong> ${safePassengerEmail}</p>
                 <p><strong>Phone:</strong> ${safePassengerPhone}</p>
                 <p><strong>Emergency Nature:</strong> ${safeEmergencyType}</p>
+                ${safeNote ? `<p><strong>Issue / Problem:</strong> ${safeNote}</p>` : ''}
+                <p><strong>Train Name / Number:</strong> ${safeTrainInfo}</p>
+                <p><strong>Berth / Seat Number:</strong> ${safeBerthSeat}</p>
                 <p><strong>Reported Location:</strong> ${safeLocDesc}</p>
                 <p><strong>Locked GPS Coordinates:</strong> ${safeCoords}</p>
                 ${mapsLink ? `<p><strong>Live GPS Map:</strong> <a href="${escapeHtml(mapsLink)}" target="_blank" rel="noopener noreferrer">${escapeHtml(mapsLink)}</a></p>` : ''}
-                ${safeNote ? `<p><strong>Passenger Note / Coach / Berth:</strong> ${safeNote}</p>` : ''}
                 <hr/>
                 <h4>Medical & Emergency Profile:</h4>
                 <p><strong>Blood Group:</strong> ${safeBloodGroup}</p>

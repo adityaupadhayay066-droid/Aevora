@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { travelApi } from '../services/api';
-import { SAMPLE_ROUTES, CAMERA_PRESETS } from '../data/routeExplorerData';
+import { CAMERA_PRESETS } from '../data/routeExplorerData';
 
 /**
  * Normalizes backend Express/FastAPI route payloads into the Route Explorer schema.
@@ -87,16 +87,12 @@ function normalizeRoute(raw, index = 0) {
 
 /**
  * Data & state hook for Phase 3 Route Explorer.
- * Fetches live routes when a search is triggered or on mount, with automatic
- * fallback to SAMPLE_ROUTES when the backend is offline or unreachable.
+ * Fetches live routes from the backend database.
  */
 export function useRouteExplorer(initialRouteId = null) {
-  const [routes, setRoutes] = useState(SAMPLE_ROUTES);
-  const [selectedRouteId, setSelectedRouteId] = useState(
-    initialRouteId && SAMPLE_ROUTES.some((r) => r.id === initialRouteId)
-      ? initialRouteId
-      : SAMPLE_ROUTES[0].id
-  );
+  const [liveCorridors, setLiveCorridors] = useState([]);
+  const [routes, setRoutes] = useState([]);
+  const [selectedRouteId, setSelectedRouteId] = useState(initialRouteId || null);
   const [activeLegIndex, setActiveLegIndex] = useState(0);
   const [selectedWaypoint, setSelectedWaypoint] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -105,29 +101,39 @@ export function useRouteExplorer(initialRouteId = null) {
   const [originQuery, setOriginQuery] = useState('');
   const [destinationQuery, setDestinationQuery] = useState('');
   const [activeModes, setActiveModes] = useState(['rail', 'air', 'road', 'transit']);
-  const [cameraTarget, setCameraTarget] = useState(SAMPLE_ROUTES[0].cameraFocus);
+  const [cameraTarget, setCameraTarget] = useState(CAMERA_PRESETS[0] || { lat: 23.5, lng: 78.9, distance: 12 });
 
   // Network state
-  const [isLoading, setIsLoading] = useState(false);
-  const [dataSource, setDataSource] = useState('curated'); // 'live' | 'curated'
+  const [isLoading, setIsLoading] = useState(true);
+  const [dataSource, setDataSource] = useState('live');
   const [apiError, setApiError] = useState(null);
 
-  // Attempt lightweight corridor sync on mount (non-blocking)
+  // Sync live corridors on mount
   useEffect(() => {
     let cancelled = false;
     const syncCorridors = async () => {
+      setIsLoading(true);
       try {
         const res = await travelApi.getCorridors();
         const rawList = res?.data?.corridors || res?.data?.routes || res?.data;
-        if (!cancelled && Array.isArray(rawList) && rawList.length > 0) {
+        if (!cancelled && Array.isArray(rawList)) {
           const normalized = rawList.map(normalizeRoute).filter(Boolean);
+          setLiveCorridors(normalized);
+          setRoutes(normalized);
+          setDataSource('live');
           if (normalized.length > 0) {
-            setRoutes(normalized);
-            setDataSource('live');
+            setSelectedRouteId((prev) =>
+              prev && normalized.some((r) => r.id === prev) ? prev : normalized[0].id
+            );
           }
         }
-      } catch {
-        // Offline / dev mode: gracefully keep SAMPLE_ROUTES without surfacing an error
+      } catch (err) {
+        if (!cancelled) {
+          setApiError(err?.response?.data?.message || 'Unable to load live corridors.');
+          setRoutes([]);
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
       }
     };
     syncCorridors();
@@ -254,9 +260,9 @@ export function useRouteExplorer(initialRouteId = null) {
         setSelectedRouteId(normalized[0].id);
         setDataSource('live');
       }
-    } catch {
-      // Fall back silently to local filtering on curated routes
-      setDataSource('curated');
+    } catch (err) {
+      setApiError(err?.response?.data?.message || 'Unable to search live routes.');
+      setDataSource('live');
     } finally {
       setIsLoading(false);
     }
@@ -266,10 +272,10 @@ export function useRouteExplorer(initialRouteId = null) {
     setOriginQuery('');
     setDestinationQuery('');
     setActiveModes(['rail', 'air', 'road', 'transit']);
-    setRoutes(SAMPLE_ROUTES);
-    setSelectedRouteId(SAMPLE_ROUTES[0].id);
+    setRoutes(liveCorridors);
+    setSelectedRouteId(liveCorridors[0]?.id || null);
     setSelectedWaypoint(null);
-  }, []);
+  }, [liveCorridors]);
 
   return {
     routes: filteredRoutes,

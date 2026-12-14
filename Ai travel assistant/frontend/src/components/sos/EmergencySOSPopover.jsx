@@ -47,6 +47,8 @@ export default function EmergencySOSPopover({
 
   const [incidentType, setIncidentType] = useState('medical');
   const [note, setNote] = useState('');
+  const [trainInfo, setTrainInfo] = useState('');
+  const [berthSeat, setBerthSeat] = useState('');
   const [phase, setPhase] = useState('ready'); // ready | dispatching | dispatched | error
   const [isHolding, setIsHolding] = useState(false);
   const [holdProgress, setHoldProgress] = useState(0);
@@ -188,6 +190,31 @@ export default function EmergencySOSPopover({
         if (bookingsRes.status === 'fulfilled') {
           const first = bookingsRes.value?.bookings?.[0] || null;
           setActiveBooking(first);
+          if (first) {
+            const initialTrain = [first.train_number, first.train_name].filter(Boolean).join(' - ');
+            setTrainInfo((prev) => prev || initialTrain);
+            const firstPax = Array.isArray(first.passengers) ? first.passengers[0] : null;
+            const seatParts = [
+              firstPax?.seat_number || firstPax?.berth_number,
+              firstPax?.berth_preference && firstPax.berth_preference !== 'No Preference'
+                ? firstPax.berth_preference
+                : null,
+              firstPax?.seat_preference && firstPax.seat_preference !== 'No Preference'
+                ? firstPax.seat_preference
+                : null,
+              !firstPax && first.berth_preference && first.berth_preference !== 'No Preference'
+                ? first.berth_preference
+                : null,
+              !firstPax && first.seat_preference && first.seat_preference !== 'No Preference'
+                ? first.seat_preference
+                : null,
+              first.travel_class ? `Class ${first.travel_class}` : null,
+            ].filter(Boolean);
+            if (seatParts.length > 0) {
+              const initialSeat = Array.from(new Set(seatParts)).join(' / ');
+              setBerthSeat((prev) => prev || initialSeat);
+            }
+          }
         }
         if (secRes.status === 'fulfilled') {
           const phone = secRes.value?.settings?.recovery_phone || '';
@@ -288,12 +315,24 @@ export default function EmergencySOSPopover({
       locationParts.push(`Ref ${activeBooking.booking_reference}`);
     }
 
+    const trimmedTrain = trainInfo.trim();
+    const trainNumMatch = trimmedTrain.match(/\b(\d{4,6})\b/);
+    const derivedTrainNumber = trainNumMatch ? trainNumMatch[1] : activeBooking?.train_number || undefined;
+    const derivedTrainName = trimmedTrain
+      ? trimmedTrain.replace(/\b\d{4,6}\b\s*[-–·:]?\s*/, '').trim() || undefined
+      : activeBooking?.train_name || undefined;
+
     const payload = {
       emergency_type: selectedMeta.label,
       location_name: locationParts.join(' · ') || 'Aveora Traveler Portal',
       latitude: coords?.latitude ?? undefined,
       longitude: coords?.longitude ?? undefined,
       note: note.trim() || undefined,
+      issue: note.trim() || selectedMeta.label,
+      train_number: derivedTrainNumber,
+      train_name: derivedTrainName,
+      berth_seat_number: berthSeat.trim() || undefined,
+      booking_reference: activeBooking?.booking_reference || undefined,
       emergency_contacts: emergencyContactArray,
     };
 
@@ -318,7 +357,7 @@ export default function EmergencySOSPopover({
       );
       setPhase('error');
     }
-  }, [phase, incidentType, activeBooking, coords, note, emergencyContact]);
+  }, [phase, incidentType, activeBooking, coords, note, trainInfo, berthSeat, emergencyContactArray]);
 
   const startHold = useCallback(() => {
     if (phase !== 'ready' || isHoldingRef.current) return;
@@ -507,15 +546,37 @@ export default function EmergencySOSPopover({
               </div>
             </div>
 
-            {/* Compact 1-line Note Input */}
+            {/* Train & Berth/Seat Inputs */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <input
+                type="text"
+                value={trainInfo}
+                onChange={(e) => setTrainInfo(e.target.value)}
+                maxLength={80}
+                placeholder="Train name / number"
+                aria-label="Train name or number"
+                className="w-full px-2 py-1.5 rounded-[3px] bg-[#220A0E] border border-[rgba(239,68,68,0.35)] focus:border-[#EF4444] focus:outline-none text-[10.5px] text-[#FFFFFF] placeholder:text-[#D6A5AC]/65"
+              />
+              <input
+                type="text"
+                value={berthSeat}
+                onChange={(e) => setBerthSeat(e.target.value)}
+                maxLength={40}
+                placeholder="Berth / Seat no."
+                aria-label="Berth or seat number"
+                className="w-full px-2 py-1.5 rounded-[3px] bg-[#220A0E] border border-[rgba(239,68,68,0.35)] focus:border-[#EF4444] focus:outline-none text-[10.5px] text-[#FFFFFF] placeholder:text-[#D6A5AC]/65"
+              />
+            </div>
+
+            {/* Compact Issue / Problem Input */}
             <div>
               <input
                 type="text"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 maxLength={160}
-                placeholder="Coach / Platform / Location note..."
-                aria-label="Incident location note"
+                placeholder="Describe your issue / problem..."
+                aria-label="Issue or problem description"
                 className="w-full px-2 py-1.5 rounded-[3px] bg-[#220A0E] border border-[rgba(239,68,68,0.35)] focus:border-[#EF4444] focus:outline-none text-[11px] text-[#FFFFFF] placeholder:text-[#D6A5AC]/65"
               />
             </div>

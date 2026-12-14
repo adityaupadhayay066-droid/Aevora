@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
 import Container from '../components/ui/Container';
 import { useSOS } from '../context/SOSContext';
+import SosHistoryPage from './dashboard/SosHistoryPage';
 
 /**
  * Lightweight direct-URL fallback for /sos and /dashboard/sos.
@@ -49,12 +50,22 @@ export default function SosPage({ embedded = false }) {
   );
 
   if (embedded) {
-    return <div className="py-10">{card}</div>;
+    return (
+      <div className="py-6 space-y-8">
+        {card}
+        <SosHistoryPage embedded />
+      </div>
+    );
   }
 
   return (
-    <div className="min-h-screen pt-28 pb-16 flex items-center justify-center bg-[#0B100D] px-4">
-      <Container>{card}</Container>
+    <div className="min-h-screen pt-28 pb-16 bg-[#0B100D] px-4">
+      <Container>
+        <div className="space-y-10">
+          {card}
+          <SosHistoryPage embedded />
+        </div>
+      </Container>
     </div>
   );
 }

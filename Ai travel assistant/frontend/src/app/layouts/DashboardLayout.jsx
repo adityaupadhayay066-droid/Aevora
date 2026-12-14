@@ -76,6 +76,7 @@ export const DASHBOARD_NAV_GROUPS = [
       { code: '17', name: 'Activity History', to: '/dashboard/activity', icon: Activity },
       { code: '18', name: 'Help & Support', to: '/dashboard/support', icon: LifeBuoy },
       { code: '19', name: 'Emergency SOS', to: '/dashboard/sos', icon: ShieldAlert, isSos: true },
+      { code: '20', name: 'SOS History', to: '/dashboard/sos-history', icon: History },
     ],
   },
 ];

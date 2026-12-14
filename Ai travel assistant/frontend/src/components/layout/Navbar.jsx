@@ -600,6 +600,16 @@ export default function Navbar() {
                       <span>My Itineraries</span>
                     </Link>
 
+                    <Link
+                      role="menuitem"
+                      to="/dashboard/sos-history"
+                      onClick={() => setUserMenuOpen(false)}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#FCA5A5] hover:text-white hover:bg-[#1E0E12] transition-colors ${focusRing}`}
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5 text-[#EF4444]" />
+                      <span>SOS History</span>
+                    </Link>
+
                     <button
                       role="menuitem"
                       type="button"
@@ -818,16 +828,25 @@ export default function Navbar() {
                 <div className="h-px bg-white/[0.1] my-2" />
 
                 {isAuthenticated ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      logout();
-                    }}
-                    className="w-full text-center py-2.5 rounded-full text-[11px] uppercase tracking-[0.2em] text-[#FCA5A5] border border-[#EF4444]/40 cursor-pointer"
-                  >
-                    Sign Out
-                  </button>
+                  <div className="space-y-2">
+                    <Link
+                      to="/dashboard/sos-history"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="block w-full text-center py-2.5 rounded-full text-[11px] uppercase tracking-[0.2em] text-[#FCA5A5] border border-[#EF4444]/35 hover:bg-[#1E0E12]"
+                    >
+                      SOS History
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        logout();
+                      }}
+                      className="w-full text-center py-2.5 rounded-full text-[11px] uppercase tracking-[0.2em] text-[#FCA5A5] border border-[#EF4444]/40 cursor-pointer"
+                    >
+                      Sign Out
+                    </button>
+                  </div>
                 ) : (
                   <div className="grid grid-cols-2 gap-2.5 pt-1">
                     <Link

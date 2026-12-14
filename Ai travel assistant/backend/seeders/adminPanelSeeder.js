@@ -1,11 +1,10 @@
 const {
-    User, Destination, Report, AdminNotification, SearchAnalytics, AiQuery, Train, Station
+    Destination, Report, AdminNotification
 } = require('../models');
-const bcrypt = require('bcryptjs');
 
 const seedAdminPanelData = async () => {
     try {
-        console.log('🌱 Checking Admin Panel datasets (Destinations, Reports, Notifications)...');
+        console.log('🌱 Checking Admin Panel datasets (Destinations)...');
 
 
         // 2. Seed Destinations
@@ -301,125 +300,31 @@ const seedAdminPanelData = async () => {
         ];
 
         for (const d of destinationSeeds) {
-            const [dest, created] = await Destination.findOrCreate({
+            await Destination.findOrCreate({
                 where: { name: d.name },
                 defaults: d
             });
         }
 
-        // 3. Seed Reports & Issues
-        const reportSeeds = [
-            {
-                report_id: 'REP-10842',
-                user_name: 'Vikram Singh',
-                user_email: 'vikram.travel@gmail.com',
-                category: 'Wrong train data',
-                subject: 'Train 12801 Purushottam Exp departure time discrepancy',
-                description: 'The app shows departure as 21:45 from BBS, but official IRCTC timetable updated it to 22:05 from October 1st.',
-                priority: 'High',
-                status: 'Investigating',
-                assigned_admin_name: 'Priya Patel',
-                internal_notes: 'Checking new IRCTC circular for East Coast Railway timetable update.'
-            },
-            {
-                report_id: 'REP-10843',
-                user_name: 'Ananya Roy',
-                user_email: 'ananya.roy@outlook.com',
-                category: 'AI response problem',
-                subject: 'AI suggested non-existent bus route between Manali and Leh during December',
-                description: 'The AI assistant recommended HRTC bus via Rohtang pass in December when the highway is snowbound and closed.',
-                priority: 'Critical',
-                status: 'Open',
-                internal_notes: 'Need to update seasonal restriction rules in RAG prompt context.'
-            },
-            {
-                report_id: 'REP-10844',
-                user_name: 'Kavita Menon',
-                user_email: 'kavita.m@yahoo.com',
-                category: 'Incorrect destination info',
-                subject: 'Entry timing updated for Hawa Mahal Jaipur',
-                description: 'The night viewing timing is now extended to 10:00 PM on weekends.',
-                priority: 'Low',
-                status: 'Resolved',
-                assigned_admin_name: 'Neha Gupta',
-                resolution_summary: 'Updated destination details for Jaipur Hawa Mahal.'
-            },
-            {
-                report_id: 'REP-10845',
-                user_name: 'Siddharth Nair',
-                user_email: 'sid.nair@aevora.travel',
-                category: 'Website bug',
-                subject: 'Search filter on mobile screen overlaps fare card',
-                description: 'When tapping filter modal on Safari iOS 18, the apply button is partially obscured by safe area margin.',
-                priority: 'Medium',
-                status: 'Open'
+        // Clean up any legacy sample/fake reports or notifications so only real user data is shown
+        await Report.destroy({
+            where: {
+                report_id: ['REP-10842', 'REP-10843', 'REP-10844', 'REP-10845']
             }
-        ];
+        }).catch(() => {});
 
-        for (const r of reportSeeds) {
-            await Report.findOrCreate({
-                where: { report_id: r.report_id },
-                defaults: r
-            });
-        }
-
-        // 4. Seed Admin Notifications
-        const notificationSeeds = [
-            {
-                type: 'critical_report',
-                title: 'Critical Issue Reported on AI Routing',
-                message: 'User reported high-pass winter road recommended in Leh-Manali region. Review prompt safety constraints.',
-                severity: 'critical',
-                read: false,
-                action_url: '/admin/reports'
-            },
-            {
-                type: 'data_import',
-                title: 'Indian Railways Master Schedule Synced',
-                message: '1,420 express trains and 640 station coordinates successfully verified.',
-                severity: 'success',
-                read: true,
-                action_url: '/admin/trains'
-            },
-            {
-                type: 'security_alert',
-                title: 'Multiple Failed Admin Login Attempts',
-                message: '5 failed login attempts detected from IP 192.168.1.104 targeting admin@aevora.travel. Rate limit triggered.',
-                severity: 'warning',
-                read: false,
-                action_url: '/admin/audit-logs'
-            },
-            {
-                type: 'system_alert',
-                title: 'High AI Model Query Volume',
-                message: 'AI Travel Assistant handled over 2,400 multi-modal queries in the last 24 hours with 98.4% uptime.',
-                severity: 'info',
-                read: true,
-                action_url: '/admin/ai'
+        await AdminNotification.destroy({
+            where: {
+                title: [
+                    'Critical Issue Reported on AI Routing',
+                    'Indian Railways Master Schedule Synced',
+                    'Multiple Failed Admin Login Attempts',
+                    'High AI Model Query Volume'
+                ]
             }
-        ];
+        }).catch(() => {});
 
-        for (const n of notificationSeeds) {
-            await AdminNotification.findOrCreate({
-                where: { title: n.title },
-                defaults: n
-            });
-        }
-
-        // 5. Seed sample Search Analytics & AI Query logs
-        const sampleSearches = [
-            { source: 'NDLS', destination: 'MMCT', transport_type: 'Train', travel_date: new Date() },
-            { source: 'BBS', destination: 'NDLS', transport_type: 'Train', travel_date: new Date() },
-            { source: 'DEL', destination: 'BOM', transport_type: 'Flight', travel_date: new Date() },
-            { source: 'BLR', destination: 'HYD', transport_type: 'Bus', travel_date: new Date() },
-            { source: 'HWH', destination: 'PURI', transport_type: 'Train', travel_date: new Date() }
-        ];
-
-        for (const s of sampleSearches) {
-            await SearchAnalytics.create(s).catch(() => {});
-        }
-
-        console.log('✅ Admin Panel datasets successfully seeded.');
+        console.log('✅ Admin Panel destinations verified (sample user reports/notifications removed).');
     } catch (err) {
         console.error('⚠️ Admin seeder error:', err.message);
     }

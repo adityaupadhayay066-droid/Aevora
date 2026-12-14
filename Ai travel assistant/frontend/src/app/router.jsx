@@ -12,6 +12,7 @@ const JourneyPlannerPage = lazy(() => import('../pages/JourneyPlannerPage'));
 const LoginPage = lazy(() => import('../pages/LoginPage'));
 const ProfilePage = lazy(() => import('../pages/ProfilePage'));
 const SosPage = lazy(() => import('../pages/SosPage'));
+const DashboardSosHistoryPage = lazy(() => import('../pages/dashboard/SosHistoryPage'));
 const AboutPage = lazy(() => import('../pages/AboutPage'));
 const PlaceholderPage = lazy(() => import('../pages/PlaceholderPage'));
 
@@ -289,6 +290,10 @@ export const router = createBrowserRouter([
           {
             path: 'sos',
             element: <SosPage embedded />,
+          },
+          {
+            path: 'sos-history',
+            element: withSuspense(<DashboardSosHistoryPage />),
           },
         ],
       },

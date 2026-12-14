@@ -398,21 +398,33 @@ export default function AdminOverviewPage() {
               </div>
 
               <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
-                {sosAlerts.slice(0, 3).map((sos) => (
-                  <Link
-                    key={`sos-${sos.id}`}
-                    to="/admin/sos"
-                    className="block p-3 rounded-[2px] bg-[#140B0D] border border-[#C81E32]/45 hover:border-[#DC2626] transition-colors"
-                  >
-                    <div className="flex items-center justify-between text-[10px] font-mono">
-                      <span className="text-[#DC2626] uppercase">SOS #{sos.id}</span>
-                      <span className="text-[#E59A3C] uppercase">{sos.status || 'active'}</span>
-                    </div>
-                    <p className="text-xs text-[#F1F3ED] mt-1 truncate">
-                      {sos.user_name || sos.email} • {sos.location}
-                    </p>
-                  </Link>
-                ))}
+                {sosAlerts.slice(0, 3).map((sos) => {
+                  const pName = sos.passenger_name || sos.user_name || sos.User?.name || sos.email || 'Traveler';
+                  const issueStr = sos.note || sos.issue || sos.emergency_type || 'SOS Dispatch';
+                  const trainStr = [sos.train_number, sos.train_name].filter(Boolean).join(' • ');
+                  return (
+                    <Link
+                      key={`sos-${sos.id}`}
+                      to="/admin/sos"
+                      className="block p-3 rounded-[2px] bg-[#140B0D] border border-[#C81E32]/45 hover:border-[#DC2626] transition-colors"
+                    >
+                      <div className="flex items-center justify-between text-[10px] font-mono">
+                        <span className="text-[#DC2626] uppercase">SOS #{sos.id}</span>
+                        <span className="text-[#E59A3C] uppercase">{sos.status || 'active'}</span>
+                      </div>
+                      <p className="text-xs text-[#F1F3ED] mt-1 truncate">
+                        {pName} • {issueStr}
+                      </p>
+                      {(trainStr || sos.berth_seat_number) && (
+                        <p className="text-[10.5px] font-mono text-[#E4B8B8] mt-0.5 truncate">
+                          {trainStr ? `Train ${trainStr}` : ''}
+                          {trainStr && sos.berth_seat_number ? ' • ' : ''}
+                          {sos.berth_seat_number ? `Berth/Seat ${sos.berth_seat_number}` : ''}
+                        </p>
+                      )}
+                    </Link>
+                  );
+                })}
 
                 {bookings.slice(0, 4).map((b) => (
                   <div

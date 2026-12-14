@@ -47,6 +47,73 @@ exports.triggerSOS = async (req, res) => {
     }
 };
 
+function normalizeLegacySosAlert(a) {
+    const plain = a.toJSON ? a.toJSON() : a;
+    return {
+        ...plain,
+        source_table: 'sos_alerts',
+        passenger_name: plain.user_name || null,
+        passenger_email: plain.email || null,
+        emergency_type: plain.emergency_type || 'SOS Dispatch',
+        issue: plain.issue || plain.note || plain.emergency_type || 'SOS Dispatch',
+        note: plain.note || null,
+        train_name: plain.train_name || null,
+        train_number: plain.train_number || null,
+        berth_seat_number: plain.berth_seat_number || null,
+        location_name: plain.location || 'Location unavailable',
+        timestamp: plain.timestamp || plain.created_at,
+        created_at: plain.created_at || plain.timestamp
+    };
+}
+
+function normalizeSecuritySosAlert(a) {
+    const plain = a.toJSON ? a.toJSON() : a;
+    let details = plain.details || {};
+    if (typeof details === 'string') {
+        try {
+            details = JSON.parse(details);
+        } catch {
+            details = {};
+        }
+    }
+    const passengerName = details.passenger_name || plain.User?.name || null;
+    const passengerEmail = details.passenger_email || plain.User?.email || null;
+    const emergencyType = details.emergency_type || 'SOS Dispatch';
+    const note = details.note || details.issue || null;
+    const issue = details.issue || details.note || emergencyType;
+    const locationName = details.location_name || plain.location || 'Location unavailable';
+    const timestamp = plain.created_at || plain.updated_at;
+
+    return {
+        id: `sec-${plain.id}`,
+        security_alert_id: plain.id,
+        source_table: 'security_alerts',
+        user_id: plain.user_id,
+        User: plain.User || (passengerEmail ? { name: passengerName, email: passengerEmail } : null),
+        user_name: passengerName || 'Guest Passenger',
+        email: passengerEmail,
+        passenger_name: passengerName,
+        passenger_email: passengerEmail,
+        passenger_phone: details.passenger_phone || null,
+        emergency_type: emergencyType,
+        issue,
+        note,
+        train_name: details.train_name || null,
+        train_number: details.train_number || null,
+        berth_seat_number: details.berth_seat_number || null,
+        booking_reference: details.booking_reference || null,
+        location: locationName,
+        location_name: locationName,
+        latitude: details.latitude ?? null,
+        longitude: details.longitude ?? null,
+        maps_link: details.maps_link || null,
+        details,
+        status: plain.resolved ? 'resolved' : 'active',
+        timestamp,
+        created_at: timestamp
+    };
+}
+
 exports.getAlerts = async (req, res) => {
     try {
         if (!req.user || (req.user.role !== 'admin' && !req.user.admin_role)) {
@@ -67,46 +134,8 @@ exports.getAlerts = async (req, res) => {
                 : Promise.resolve([])
         ]);
 
-        const normalizedLegacy = legacyAlerts.map((a) => {
-            const plain = a.toJSON ? a.toJSON() : a;
-            return {
-                ...plain,
-                source_table: 'sos_alerts',
-                emergency_type: plain.emergency_type || 'SOS Dispatch',
-                location_name: plain.location || 'Location unavailable',
-                timestamp: plain.timestamp || plain.created_at
-            };
-        });
-
-        const normalizedSecurity = securitySosAlerts.map((a) => {
-            const plain = a.toJSON ? a.toJSON() : a;
-            let details = plain.details || {};
-            if (typeof details === 'string') {
-                try {
-                    details = JSON.parse(details);
-                } catch {
-                    details = {};
-                }
-            }
-            return {
-                id: `sec-${plain.id}`,
-                security_alert_id: plain.id,
-                source_table: 'security_alerts',
-                user_id: plain.user_id,
-                User: plain.User || (details.passenger_email ? { name: details.passenger_name, email: details.passenger_email } : null),
-                passenger_name: details.passenger_name || plain.User?.name || null,
-                passenger_email: details.passenger_email || plain.User?.email || null,
-                passenger_phone: details.passenger_phone || null,
-                emergency_type: details.emergency_type || 'SOS_DISPATCHED',
-                location_name: details.location_name || plain.location || 'Location unavailable',
-                latitude: details.latitude ?? null,
-                longitude: details.longitude ?? null,
-                note: details.note || null,
-                details,
-                status: plain.resolved ? 'resolved' : 'active',
-                timestamp: plain.created_at || plain.updated_at
-            };
-        });
+        const normalizedLegacy = legacyAlerts.map(normalizeLegacySosAlert);
+        const normalizedSecurity = securitySosAlerts.map(normalizeSecuritySosAlert);
 
         const merged = [...normalizedSecurity, ...normalizedLegacy].sort(
             (a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0)
@@ -116,5 +145,37 @@ exports.getAlerts = async (req, res) => {
     } catch (error) {
         console.error('Error fetching SOS alerts:', error);
         res.status(500).json({ message: 'Server Error fetching SOS alerts' });
+    }
+};
+
+exports.getMySosHistory = async (req, res) => {
+    try {
+        const [legacyAlerts, securitySosAlerts] = await Promise.all([
+            SosAlert.findAll({
+                where: { user_id: req.user.id },
+                order: [['timestamp', 'DESC']],
+                limit: 100
+            }),
+            SecurityAlert
+                ? SecurityAlert.findAll({
+                      where: { user_id: req.user.id, alert_type: 'SOS_DISPATCHED' },
+                      include: [{ model: User, attributes: ['id', 'name', 'email'], required: false }],
+                      order: [['created_at', 'DESC']],
+                      limit: 100
+                  })
+                : Promise.resolve([])
+        ]);
+
+        const normalizedLegacy = legacyAlerts.map(normalizeLegacySosAlert);
+        const normalizedSecurity = securitySosAlerts.map(normalizeSecuritySosAlert);
+
+        const merged = [...normalizedSecurity, ...normalizedLegacy].sort(
+            (a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0)
+        );
+
+        res.status(200).json({ alerts: merged });
+    } catch (error) {
+        console.error('Error fetching user SOS history:', error);
+        res.status(500).json({ message: 'Server Error fetching SOS history' });
     }
 };

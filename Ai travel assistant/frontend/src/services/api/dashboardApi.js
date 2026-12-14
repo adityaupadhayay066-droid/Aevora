@@ -240,6 +240,7 @@ export const dashboardApi = {
   // 19. Emergency SOS
   triggerSOS: async (payload) => (await api.post('/security/sos', payload)).data,
   triggerQuickSOS: async (location) => (await api.post('/sos/trigger', { location })).data,
+  getSosHistory: async () => (await api.get('/sos/history')).data,
 };
 
 export default dashboardApi;
