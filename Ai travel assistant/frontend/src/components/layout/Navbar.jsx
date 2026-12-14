@@ -70,7 +70,9 @@ export default function Navbar() {
   const previewDestinations = useMemo(() => destinationsCollection.slice(0, 6), []);
 
   const isDashboardRoute = location.pathname.startsWith('/dashboard');
-  const isWorkspaceHeader = location.pathname.startsWith('/ai-studio');
+  const isWorkspaceHeader =
+    location.pathname.startsWith('/ai-studio') ||
+    (isDashboardRoute && location.pathname !== '/dashboard');
   const NAV_LINKS = isDashboardRoute ? DASHBOARD_NAV_LINKS : PUBLIC_NAV_LINKS;
   const brandTarget = isWorkspaceHeader
     ? '/ai-studio'

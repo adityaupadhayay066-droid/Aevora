@@ -437,8 +437,12 @@ export function DashboardTripsPage() {
                       {trip.source || 'Origin'} &rarr; {trip.destination}
                     </h3>
                     <p className="text-xs font-mono text-[#8E9B90]">
-                      Est. Budget: ₹{Number(trip.budget || 0).toLocaleString('en-IN')}
-                      {trip.predicted_time ? ` • Duration: ${trip.predicted_time} days` : ''}
+                      {Number(trip.budget) > 0
+                        ? `Est. Budget: ₹${Number(trip.budget).toLocaleString('en-IN')}`
+                        : 'Budget: Flexible'}
+                      {Number(trip.predicted_time) > 0
+                        ? ` • Duration: ${Number(trip.predicted_time)} days`
+                        : ''}
                     </p>
                     <div className="pt-2">
                       <Link
