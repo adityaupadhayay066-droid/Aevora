@@ -7,5 +7,9 @@ const { paymentLimiter } = require('../middleware/rateLimiter');
 router.get('/', protect, walletController.getWallet);
 router.post('/topup', protect, paymentLimiter, walletController.topUpWallet);
 router.post('/pay', protect, paymentLimiter, walletController.payWithWallet);
+router.put('/status', protect, walletController.toggleWalletStatus);
+router.get('/statement', protect, walletController.exportWalletStatement);
+router.post('/pay-booking', protect, paymentLimiter, walletController.payBookingWithWallet);
+router.post('/refund-booking', protect, paymentLimiter, walletController.refundBookingToWallet);
 
 module.exports = router;

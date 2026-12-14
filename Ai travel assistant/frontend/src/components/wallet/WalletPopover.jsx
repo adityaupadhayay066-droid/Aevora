@@ -4,10 +4,13 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   CheckCircle2,
+  Download,
   Loader2,
+  Lock,
   Plus,
   RefreshCw,
   ShieldCheck,
+  Unlock,
   Wallet,
   X,
 } from 'lucide-react';
@@ -57,8 +60,56 @@ export default function WalletPopover({
   const [amountInput, setAmountInput] = useState('1000');
   const [method, setMethod] = useState('UPI');
   const [submitting, setSubmitting] = useState(false);
+  const [togglingStatus, setTogglingStatus] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [txFilter, setTxFilter] = useState('ALL');
   const [actionError, setActionError] = useState('');
   const [actionSuccess, setActionSuccess] = useState('');
+
+  const isFrozen = String(wallet?.status || 'ACTIVE').toUpperCase() === 'FROZEN';
+
+  const filteredTransactions = (transactions || []).filter((tx) => {
+    if (txFilter === 'CREDIT') return tx.type === 'CREDIT';
+    if (txFilter === 'DEBIT') return tx.type === 'DEBIT';
+    return true;
+  });
+
+  const handleToggleFreeze = async () => {
+    setActionError('');
+    setActionSuccess('');
+    setTogglingStatus(true);
+    try {
+      const next = isFrozen ? 'ACTIVE' : 'FROZEN';
+      const res = await walletApi.toggleStatus(next);
+      if (res.data?.wallet && onWalletUpdated) {
+        onWalletUpdated(res.data.wallet);
+      }
+      setActionSuccess(res.data?.message || `Wallet is now ${next}.`);
+    } catch (err) {
+      setActionError(err.response?.data?.message || 'Unable to update wallet status.');
+    } finally {
+      setTogglingStatus(false);
+    }
+  };
+
+  const handleExportStatement = async () => {
+    setActionError('');
+    setExportingCsv(true);
+    try {
+      const res = await walletApi.exportStatement();
+      const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `aveora_wallet_statement_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setActionError(err.response?.data?.message || 'Unable to export wallet statement.');
+    } finally {
+      setExportingCsv(false);
+    }
+  };
 
   const handleTopUp = async (e) => {
     e.preventDefault();
@@ -165,8 +216,8 @@ export default function WalletPopover({
         </div>
       ) : (
         <div className="p-4 space-y-4">
-          {/* Balance Card */}
-          <div className="rounded-xl bg-gradient-to-br from-[#0F1722] to-[#080D14] border border-[#C7AD85]/28 p-3.5 flex items-center justify-between">
+          {/* Balance Card + Freeze Toggle */}
+          <div className="rounded-xl bg-gradient-to-br from-[#0F1722] to-[#080D14] border border-[#C7AD85]/28 p-3.5 flex items-center justify-between gap-2">
             <div>
               <span className="text-[9.5px] font-mono uppercase tracking-[0.2em] text-[#858D99]">
                 Available Balance
@@ -175,9 +226,26 @@ export default function WalletPopover({
                 {loading && !wallet ? 'Loading...' : formatINR(wallet?.balance)}
               </p>
             </div>
-            <span className="px-2.5 py-1 rounded-full bg-[#101A14] border border-[#34D399]/30 text-[9px] font-mono uppercase tracking-[0.18em] text-[#6EE7B7]">
-              {wallet?.status || 'ACTIVE'}
-            </span>
+            <div className="flex flex-col items-end gap-1.5">
+              <span
+                className={`px-2.5 py-0.5 rounded-full border text-[9px] font-mono uppercase tracking-[0.18em] ${
+                  isFrozen
+                    ? 'bg-[#261114] border-[#EF4444]/40 text-[#FCA5A5]'
+                    : 'bg-[#101A14] border-[#34D399]/30 text-[#6EE7B7]'
+                }`}
+              >
+                {wallet?.status || 'ACTIVE'}
+              </span>
+              <button
+                type="button"
+                disabled={togglingStatus}
+                onClick={handleToggleFreeze}
+                className="inline-flex items-center gap-1 text-[10px] font-mono text-[#A4A6AA] hover:text-[#C7AD85] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {isFrozen ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+                <span>{isFrozen ? 'Unfreeze' : 'Freeze'}</span>
+              </button>
+            </div>
           </div>
 
           {error && (
@@ -251,8 +319,9 @@ export default function WalletPopover({
               </div>
               <button
                 type="submit"
-                disabled={submitting}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#C7AD85] hover:bg-[#d6be96] disabled:opacity-60 text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.16em] transition-colors cursor-pointer shrink-0"
+                disabled={submitting || isFrozen}
+                title={isFrozen ? 'Unfreeze wallet to add funds' : 'Add funds'}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#C7AD85] hover:bg-[#d6be96] disabled:opacity-50 text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.16em] transition-colors cursor-pointer shrink-0"
               >
                 {submitting ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -274,24 +343,47 @@ export default function WalletPopover({
             )}
           </form>
 
-          {/* Recent Transactions */}
-          <div className="border-t border-white/[0.08] pt-3">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#858D99]">
-                Recent Activity
-              </span>
-              <span className="text-[9.5px] font-mono text-[#6B7280]">
-                {transactions?.length || 0} entries
-              </span>
+          {/* Recent Transactions + Filters + CSV Statement */}
+          <div className="border-t border-white/[0.08] pt-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1">
+                {[
+                  { id: 'ALL', label: 'All' },
+                  { id: 'CREDIT', label: 'Credits' },
+                  { id: 'DEBIT', label: 'Debits' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setTxFilter(f.id)}
+                    className={`px-2 py-0.5 rounded-full text-[9.5px] font-mono transition-colors cursor-pointer border ${
+                      txFilter === f.id
+                        ? 'bg-[#C7AD85]/20 text-[#C7AD85] border-[#C7AD85]/50'
+                        : 'text-[#858D99] border-white/[0.08] hover:text-white'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                disabled={exportingCsv || !transactions?.length}
+                onClick={handleExportStatement}
+                className="inline-flex items-center gap-1 text-[9.5px] font-mono text-[#C7AD85] hover:text-white disabled:opacity-40 cursor-pointer"
+              >
+                <Download className="w-3 h-3" />
+                <span>{exportingCsv ? 'Exporting...' : 'CSV'}</span>
+              </button>
             </div>
 
-            {(!transactions || transactions.length === 0) ? (
+            {filteredTransactions.length === 0 ? (
               <p className="text-xs text-[#6B7280] py-3 text-center">
-                No wallet transactions yet.
+                No {txFilter === 'ALL' ? '' : `${txFilter.toLowerCase()} `}wallet transactions yet.
               </p>
             ) : (
               <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
-                {transactions.slice(0, 6).map((tx) => {
+                {filteredTransactions.slice(0, 6).map((tx) => {
                   const isCredit = tx.type === 'CREDIT';
                   return (
                     <div
@@ -334,6 +426,14 @@ export default function WalletPopover({
                 })}
               </div>
             )}
+
+            <Link
+              to="/dashboard/payments"
+              onClick={onClose}
+              className="block text-center pt-1.5 text-[10px] font-mono uppercase tracking-[0.16em] text-[#858D99] hover:text-[#C7AD85] transition-colors"
+            >
+              Open Full Payment Ledger →
+            </Link>
           </div>
         </div>
       )}

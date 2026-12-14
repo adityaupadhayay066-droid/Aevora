@@ -217,6 +217,14 @@ export const walletApi = {
     api.post('/wallet/topup', { amount, method, description }),
   pay: async ({ amount, description }) =>
     api.post('/wallet/pay', { amount, description }),
+  toggleStatus: async (status) =>
+    api.put('/wallet/status', status ? { status } : {}),
+  exportStatement: async () =>
+    api.get('/wallet/statement', { responseType: 'blob' }),
+  payBooking: async ({ booking_id, hotel_reservation_id }) =>
+    api.post('/wallet/pay-booking', { booking_id, hotel_reservation_id }),
+  refundBooking: async ({ booking_id }) =>
+    api.post('/wallet/refund-booking', { booking_id }),
 };
 
 export default api;

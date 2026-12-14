@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { sequelize, Wallet, WalletTransaction } = require('../models');
+const { sequelize, Wallet, WalletTransaction, Booking, HotelReservation } = require('../models');
 
 const ALLOWED_TOPUP_METHODS = new Set(['INSTANT_TOPUP', 'UPI', 'CARD', 'NETBANKING']);
 
@@ -183,5 +183,292 @@ exports.payWithWallet = async (req, res) => {
     await t.rollback();
     console.error('[Wallet] payWithWallet error:', err);
     res.status(500).json({ message: 'Failed to process wallet payment' });
+  }
+};
+
+exports.toggleWalletStatus = async (req, res) => {
+  const requested = String(req.body?.status || '').toUpperCase();
+  if (requested && requested !== 'ACTIVE' && requested !== 'FROZEN') {
+    return res.status(400).json({ message: 'Status must be ACTIVE or FROZEN.' });
+  }
+
+  try {
+    const wallet = await getOrCreateWallet(req.user.id);
+    const nextStatus = requested || (wallet.status === 'ACTIVE' ? 'FROZEN' : 'ACTIVE');
+    await wallet.update({ status: nextStatus });
+
+    return res.json({
+      message:
+        nextStatus === 'FROZEN'
+          ? 'Aveora Wallet frozen. Debits and top-ups are paused.'
+          : 'Aveora Wallet unfrozen and ready for payments.',
+      wallet: formatWallet(wallet),
+    });
+  } catch (err) {
+    console.error('[Wallet] toggleWalletStatus error:', err);
+    return res.status(500).json({ message: 'Failed to update wallet status.' });
+  }
+};
+
+exports.exportWalletStatement = async (req, res) => {
+  try {
+    const wallet = await getOrCreateWallet(req.user.id);
+    const transactions = await WalletTransaction.findAll({
+      where: { wallet_id: wallet.id },
+      order: [['created_at', 'DESC'], ['id', 'DESC']],
+      limit: 500,
+    });
+
+    const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const headers = ['Date', 'Reference', 'Type', 'Method', 'Description', 'Amount (INR)', 'Balance After (INR)'];
+    const rows = transactions.map((tx) =>
+      [
+        tx.created_at ? new Date(tx.created_at).toISOString() : '',
+        tx.reference || '',
+        tx.type || '',
+        tx.method || '',
+        tx.description || '',
+        Number(tx.amount || 0).toFixed(2),
+        Number(tx.balance_after || 0).toFixed(2),
+      ]
+        .map(escapeCsv)
+        .join(',')
+    );
+
+    const csv = [headers.join(','), ...rows].join('\n');
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="aveora_wallet_statement_${dateStamp}.csv"`);
+    return res.status(200).send(csv);
+  } catch (err) {
+    console.error('[Wallet] exportWalletStatement error:', err);
+    return res.status(500).json({ message: 'Failed to export wallet statement.' });
+  }
+};
+
+exports.payBookingWithWallet = async (req, res) => {
+  const bookingId = req.body?.booking_id ? Number(req.body.booking_id) : null;
+  const hotelResId = req.body?.hotel_reservation_id ? Number(req.body.hotel_reservation_id) : null;
+
+  if (!bookingId && !hotelResId) {
+    return res.status(400).json({ message: 'booking_id or hotel_reservation_id is required.' });
+  }
+
+  const t = await sequelize.transaction();
+  try {
+    await getOrCreateWallet(req.user.id, t);
+    const wallet = await Wallet.findOne({
+      where: { user_id: req.user.id },
+      lock: t.LOCK.UPDATE,
+      transaction: t,
+    });
+
+    if (!wallet || wallet.status !== 'ACTIVE') {
+      await t.rollback();
+      return res.status(403).json({ message: 'Wallet is frozen. Unfreeze your wallet to pay.' });
+    }
+
+    if (bookingId) {
+      const booking = await Booking.findByPk(bookingId, { lock: t.LOCK.UPDATE, transaction: t });
+      if (!booking || Number(booking.user_id) !== Number(req.user.id)) {
+        await t.rollback();
+        return res.status(404).json({ message: 'Booking not found.' });
+      }
+      if (booking.booking_status === 'Cancelled') {
+        await t.rollback();
+        return res.status(400).json({ message: 'Cannot pay for a cancelled booking.' });
+      }
+      if (booking.payment_status === 'Paid') {
+        await t.rollback();
+        return res.status(400).json({ message: 'Booking is already paid.' });
+      }
+
+      const amount = Number(Number(booking.ticket_fare || 0).toFixed(2));
+      if (!Number.isFinite(amount) || amount <= 0) {
+        await t.rollback();
+        return res.status(400).json({ message: 'Invalid authoritative booking fare.' });
+      }
+
+      const currentBalance = Number(wallet.balance || 0);
+      if (currentBalance < amount) {
+        await t.rollback();
+        return res.status(400).json({
+          message: 'Insufficient Aveora Wallet balance for this booking.',
+          required: amount,
+          available: currentBalance,
+        });
+      }
+
+      const nextBalance = Number((currentBalance - amount).toFixed(2));
+      await wallet.update({ balance: nextBalance }, { transaction: t });
+      await booking.update(
+        {
+          booking_status: 'Confirmed',
+          payment_status: 'Paid',
+          payment_method: 'TRAVEL_WALLET',
+        },
+        { transaction: t }
+      );
+
+      const tx = await WalletTransaction.create(
+        {
+          wallet_id: wallet.id,
+          user_id: req.user.id,
+          type: 'DEBIT',
+          amount,
+          balance_after: nextBalance,
+          reference: generateReference('AVW-BK'),
+          description: `Rail Booking ${booking.booking_reference || `#${booking.id}`} (${booking.source_station_code} → ${booking.destination_station_code})`,
+          method: 'TRAVEL_WALLET',
+        },
+        { transaction: t }
+      );
+
+      await t.commit();
+      return res.json({
+        success: true,
+        message: `Booking ${booking.booking_reference || `#${booking.id}`} confirmed & paid via Aveora Wallet.`,
+        wallet: formatWallet(wallet),
+        transaction: formatTransaction(tx),
+        booking,
+      });
+    }
+
+    const reservation = await HotelReservation.findByPk(hotelResId, { lock: t.LOCK.UPDATE, transaction: t });
+    if (!reservation || Number(reservation.user_id) !== Number(req.user.id)) {
+      await t.rollback();
+      return res.status(404).json({ message: 'Hotel reservation not found.' });
+    }
+    const statusUpper = String(reservation.status || '').toUpperCase();
+    if (statusUpper === 'CANCELLED' || statusUpper === 'REFUNDED') {
+      await t.rollback();
+      return res.status(400).json({ message: 'Cannot pay for a cancelled reservation.' });
+    }
+    if (String(reservation.payment_status || '').toUpperCase() === 'PAID') {
+      await t.rollback();
+      return res.status(400).json({ message: 'Hotel reservation is already paid.' });
+    }
+
+    const amount = Number(Number(reservation.total_price || 0).toFixed(2));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      await t.rollback();
+      return res.status(400).json({ message: 'Invalid authoritative reservation total.' });
+    }
+
+    const currentBalance = Number(wallet.balance || 0);
+    if (currentBalance < amount) {
+      await t.rollback();
+      return res.status(400).json({
+        message: 'Insufficient Aveora Wallet balance for this stay.',
+        required: amount,
+        available: currentBalance,
+      });
+    }
+
+    const nextBalance = Number((currentBalance - amount).toFixed(2));
+    await wallet.update({ balance: nextBalance }, { transaction: t });
+    await reservation.update(
+      {
+        status: 'CONFIRMED',
+        payment_status: 'PAID',
+      },
+      { transaction: t }
+    );
+
+    const tx = await WalletTransaction.create(
+      {
+        wallet_id: wallet.id,
+        user_id: req.user.id,
+        type: 'DEBIT',
+        amount,
+        balance_after: nextBalance,
+        reference: generateReference('AVW-HT'),
+        description: `Stay ${reservation.hotel_name || `#${reservation.id}`} (${reservation.city || 'India'})`,
+        method: 'TRAVEL_WALLET',
+      },
+      { transaction: t }
+    );
+
+    await t.commit();
+    return res.json({
+      success: true,
+      message: `Stay reservation confirmed & paid via Aveora Wallet.`,
+      wallet: formatWallet(wallet),
+      transaction: formatTransaction(tx),
+      reservation,
+    });
+  } catch (err) {
+    await t.rollback();
+    console.error('[Wallet] payBookingWithWallet error:', err);
+    return res.status(500).json({ message: 'Failed to settle booking with wallet.' });
+  }
+};
+
+exports.refundBookingToWallet = async (req, res) => {
+  const bookingId = Number(req.body?.booking_id);
+  if (!bookingId) {
+    return res.status(400).json({ message: 'booking_id is required.' });
+  }
+
+  const t = await sequelize.transaction();
+  try {
+    const booking = await Booking.findByPk(bookingId, { lock: t.LOCK.UPDATE, transaction: t });
+    if (!booking || Number(booking.user_id) !== Number(req.user.id)) {
+      await t.rollback();
+      return res.status(404).json({ message: 'Booking not found.' });
+    }
+    if (booking.booking_status === 'Cancelled') {
+      await t.rollback();
+      return res.status(400).json({ message: 'Booking is already cancelled.' });
+    }
+    if (booking.payment_status !== 'Paid') {
+      await t.rollback();
+      return res.status(400).json({ message: 'Only paid bookings can be refunded to wallet.' });
+    }
+
+    const amount = Number(Number(booking.ticket_fare || 0).toFixed(2));
+    await getOrCreateWallet(req.user.id, t);
+    const wallet = await Wallet.findOne({
+      where: { user_id: req.user.id },
+      lock: t.LOCK.UPDATE,
+      transaction: t,
+    });
+
+    const nextBalance = Number((Number(wallet.balance || 0) + amount).toFixed(2));
+    await wallet.update({ balance: nextBalance }, { transaction: t });
+    await booking.update(
+      {
+        booking_status: 'Cancelled',
+        payment_status: 'Refunded',
+      },
+      { transaction: t }
+    );
+
+    const tx = await WalletTransaction.create(
+      {
+        wallet_id: wallet.id,
+        user_id: req.user.id,
+        type: 'CREDIT',
+        amount,
+        balance_after: nextBalance,
+        reference: generateReference('AVW-RF'),
+        description: `Instant Refund: ${booking.booking_reference || `Booking #${booking.id}`}`,
+        method: 'INSTANT_REFUND',
+      },
+      { transaction: t }
+    );
+
+    await t.commit();
+    return res.json({
+      success: true,
+      message: `₹${amount.toLocaleString('en-IN')} credited instantly to your Aveora Wallet.`,
+      wallet: formatWallet(wallet),
+      transaction: formatTransaction(tx),
+      booking,
+    });
+  } catch (err) {
+    await t.rollback();
+    console.error('[Wallet] refundBookingToWallet error:', err);
+    return res.status(500).json({ message: 'Failed to refund booking to wallet.' });
   }
 };

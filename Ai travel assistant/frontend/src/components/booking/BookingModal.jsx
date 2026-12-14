@@ -14,12 +14,13 @@ import {
   Loader2,
   MapPin,
   Receipt,
+  Wallet,
 } from 'lucide-react';
 import { calculateFareBreakdown } from '../../data/multiModalCatalog';
 import { TRANSPORT_MODES, formatDuration } from '../../data/routeExplorerData';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 import { useAuth } from '../../context/AuthContext';
-import { bookingApi } from '../../services/api';
+import { bookingApi, walletApi } from '../../services/api';
 import { initiateBookingCheckout } from '../../utils/razorpayCheckout';
 
 const STEPS = [
@@ -69,6 +70,37 @@ export default function BookingModal({
   const [paymentState, setPaymentState] = useState(null);
   const [paymentError, setPaymentError] = useState('');
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [walletInfo, setWalletInfo] = useState(null);
+
+  useEffect(() => {
+    if (!isOpen || step !== 4) return;
+    walletApi
+      .getWallet()
+      .then((res) => setWalletInfo(res?.data?.wallet || null))
+      .catch(() => setWalletInfo(null));
+  }, [isOpen, step]);
+
+  const handleWalletCheckout = async () => {
+    const bookingId = confirmation?.booking?.id;
+    if (!bookingId || confirmation?.mode !== 'live') return;
+    setPaymentBusy(true);
+    setPaymentError('');
+    setPaymentStage('Debiting Aveora Wallet...');
+    try {
+      const res = await walletApi.payBooking({ booking_id: bookingId });
+      setWalletInfo(res.data?.wallet || null);
+      setPaymentState({
+        verified: true,
+        message: res.data?.message || 'Booking confirmed & paid via Aveora Wallet.',
+      });
+      window.dispatchEvent(new CustomEvent('aveora:data-changed'));
+    } catch (err) {
+      setPaymentError(err?.response?.data?.message || 'Unable to complete wallet payment.');
+    } finally {
+      setPaymentBusy(false);
+      setPaymentStage('');
+    }
+  };
   const modalRef = useRef(null);
   const reducedMotion = usePrefersReducedMotion();
 
@@ -649,23 +681,51 @@ export default function BookingModal({
 
                   <div className="flex flex-wrap items-center gap-2">
                     {!paymentState?.verified && confirmation.booking?.payment_status !== 'Paid' && (
-                      <button
-                        type="button"
-                        disabled={paymentBusy}
-                        onClick={handleCheckoutNow}
-                        className="px-4 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                      >
-                        {paymentBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <CreditCard className="w-3.5 h-3.5" />
-                        )}
-                        <span>
-                          {paymentBusy
-                            ? paymentStage || 'Processing...'
-                            : 'Complete Payment (Razorpay)'}
-                        </span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          disabled={
+                            paymentBusy ||
+                            !walletInfo ||
+                            walletInfo.status !== 'ACTIVE' ||
+                            Number(walletInfo.balance || 0) <
+                              Number(confirmation.booking?.ticket_fare || fareSummary.grandTotal)
+                          }
+                          onClick={handleWalletCheckout}
+                          title={
+                            walletInfo
+                              ? `Wallet Balance: ₹${Number(walletInfo.balance || 0).toLocaleString('en-IN')}`
+                              : 'Loading wallet...'
+                          }
+                          className="px-4 py-2 rounded-full bg-[#101A14] border border-[#4E8B63]/60 hover:border-[#6EE7B7] text-[#6EE7B7] text-[10.5px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                        >
+                          <Wallet className="w-3.5 h-3.5" />
+                          <span>
+                            Pay with Wallet
+                            {walletInfo
+                              ? ` (₹${Number(walletInfo.balance || 0).toLocaleString('en-IN')})`
+                              : ''}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={paymentBusy}
+                          onClick={handleCheckoutNow}
+                          className="px-4 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          {paymentBusy ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <CreditCard className="w-3.5 h-3.5" />
+                          )}
+                          <span>
+                            {paymentBusy
+                              ? paymentStage || 'Processing...'
+                              : 'Complete Payment (Razorpay)'}
+                          </span>
+                        </button>
+                      </>
                     )}
 
                     <button
