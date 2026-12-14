@@ -84,6 +84,7 @@ export default function WalletPopover({
       if (res.data?.wallet && onWalletUpdated) {
         onWalletUpdated(res.data.wallet);
       }
+      window.dispatchEvent(new CustomEvent('aveora:data-changed'));
       setActionSuccess(res.data?.message || `Wallet is now ${next}.`);
     } catch (err) {
       setActionError(err.response?.data?.message || 'Unable to update wallet status.');
@@ -134,6 +135,7 @@ export default function WalletPopover({
       if (updatedWallet && onWalletUpdated) {
         onWalletUpdated(updatedWallet, newTx);
       }
+      window.dispatchEvent(new CustomEvent('aveora:data-changed'));
       setActionSuccess(res.data?.message || `Added ${formatINR(parsed)} to wallet.`);
     } catch (err) {
       setActionError(err.response?.data?.message || 'Unable to complete top-up.');

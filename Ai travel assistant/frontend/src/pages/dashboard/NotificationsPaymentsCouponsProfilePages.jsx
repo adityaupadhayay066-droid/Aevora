@@ -1,14 +1,20 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ArrowDownLeft,
+  ArrowUpRight,
   Bell,
   Check,
   Copy,
   CreditCard,
   Download,
+  Lock,
+  Plus,
   ShieldAlert,
   Tag,
+  Unlock,
   Upload,
   User as UserIcon,
+  Wallet,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { dashboardApi } from '../../services/api/dashboardApi';
@@ -166,6 +172,11 @@ export function DashboardPaymentsPage() {
   const [transactions, setTransactions] = useState([]);
   const [wallet, setWallet] = useState(null);
   const [walletTxns, setWalletTxns] = useState([]);
+  const [ledgerTab, setLedgerTab] = useState('all'); // 'all' | 'wallet' | 'bookings'
+  const [topUpAmount, setTopUpAmount] = useState('1000');
+  const [topUpMethod, setTopUpMethod] = useState('UPI');
+  const [topUpBusy, setTopUpBusy] = useState(false);
+  const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -213,81 +224,286 @@ export function DashboardPaymentsPage() {
     }
   };
 
+  const handleTopUpOnPage = async (e) => {
+    e.preventDefault();
+    const parsed = Number(topUpAmount);
+    if (!Number.isFinite(parsed) || parsed < 100 || parsed > 100000) {
+      setError('Enter an amount between ₹100 and ₹1,00,000.');
+      return;
+    }
+    setTopUpBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await walletApi.topUp({
+        amount: parsed,
+        method: topUpMethod,
+        description: `Wallet Top-up (${topUpMethod})`,
+      });
+      setNotice(res.data?.message || `Added ₹${parsed.toLocaleString('en-IN')} to Aveora Wallet.`);
+      window.dispatchEvent(new CustomEvent('aveora:data-changed'));
+      loadLedger();
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Wallet top-up failed.');
+    } finally {
+      setTopUpBusy(false);
+    }
+  };
+
+  const handleToggleWalletFreeze = async () => {
+    if (!wallet) return;
+    setError('');
+    setNotice('');
+    try {
+      const next = String(wallet.status || 'ACTIVE').toUpperCase() === 'FROZEN' ? 'ACTIVE' : 'FROZEN';
+      const res = await walletApi.toggleStatus(next);
+      setNotice(res.data?.message || `Wallet is now ${next}.`);
+      window.dispatchEvent(new CustomEvent('aveora:data-changed'));
+      loadLedger();
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Unable to update wallet status.');
+    }
+  };
+
+  const handleExportCsv = async () => {
+    setError('');
+    try {
+      const res = await walletApi.exportStatement();
+      const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `aveora_wallet_statement_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Statement export failed.');
+    }
+  };
+
+  const isWalletFrozen = String(wallet?.status || 'ACTIVE').toUpperCase() === 'FROZEN';
+
   return (
     <div className="space-y-6">
       <DashboardSectionHeader
         indexLabel="12"
         category="Account & Billing"
         title="Payment Ledger & Wallet"
-        subtitle="Real-time settlement records and wallet balance from MySQL Wallets and Transactions."
+        subtitle="Real-time settlement records, wallet top-ups, and balance history from MySQL."
       />
 
       {error && <CapabilityNotice mode="error" title="Ledger Error" description={error} />}
+      {notice && (
+        <div className="p-3.5 rounded-[2px] bg-[#0F1D18] border border-[#4E8B63]/45 text-xs text-[#91B39A]">
+          {notice}
+        </div>
+      )}
 
       {!loading && wallet && (
-        <div className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/25 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C4A77D] block">
-              Verified Aveora Wallet Balance
-            </span>
-            <p className="font-atelier text-3xl text-[#F1F3ED] mt-1">
-              ₹{Number(wallet.balance || 0).toLocaleString('en-IN')}
-            </p>
+        <div className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/25 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C4A77D] block">
+                Verified Aveora Wallet Balance
+              </span>
+              <p className="font-atelier text-3xl text-[#F1F3ED] mt-1">
+                ₹{Number(wallet.balance || 0).toLocaleString('en-IN')}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`px-3 py-1 rounded-full border text-[10px] font-mono uppercase ${
+                  isWalletFrozen
+                    ? 'bg-[#261114] border-[#EF4444]/40 text-[#FCA5A5]'
+                    : 'bg-[#0F1D18] border-[#4E8B63]/45 text-[#91B39A]'
+                }`}
+              >
+                {wallet.status || 'ACTIVE'} &bull; {walletTxns.length} Wallet Entries
+              </span>
+              <button
+                type="button"
+                onClick={handleToggleWalletFreeze}
+                className="atelier-btn-ghost px-3 py-1.5 text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {isWalletFrozen ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                <span>{isWalletFrozen ? 'Unfreeze' : 'Freeze'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={walletTxns.length === 0}
+                onClick={handleExportCsv}
+                className="atelier-btn-ghost px-3 py-1.5 text-[11px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Statement CSV</span>
+              </button>
+            </div>
           </div>
-          <span className="text-[11px] font-mono text-[#91B39A] uppercase">
-            Status: {wallet.status || 'ACTIVE'} &bull; {walletTxns.length} Wallet Entries
-          </span>
+
+          {/* Inline Add Funds Form on Payments Page */}
+          <form onSubmit={handleTopUpOnPage} className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-2.5 text-xs">
+            <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#A4A6AA] inline-flex items-center gap-1.5">
+              <Wallet className="w-3.5 h-3.5 text-[#C4A77D]" />
+              Add Funds:
+            </span>
+            <select
+              value={topUpMethod}
+              onChange={(e) => setTopUpMethod(e.target.value)}
+              className="atelier-input h-9 px-2.5 font-mono text-[11px]"
+            >
+              <option value="UPI">UPI</option>
+              <option value="CARD">Card</option>
+              <option value="NETBANKING">NetBanking</option>
+            </select>
+            <input
+              type="number"
+              min="100"
+              max="100000"
+              value={topUpAmount}
+              onChange={(e) => setTopUpAmount(e.target.value)}
+              className="atelier-input w-32 h-9 px-3 font-mono"
+            />
+            <button
+              type="submit"
+              disabled={topUpBusy || isWalletFrozen}
+              className="atelier-btn-brass h-9 px-4 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{topUpBusy ? 'Adding...' : 'Add to Wallet'}</span>
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Filter Tabs */}
+      {!loading && (transactions.length > 0 || walletTxns.length > 0) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { id: 'all', label: `All Activity (${walletTxns.length + transactions.length})` },
+            { id: 'wallet', label: `Wallet Ledger (${walletTxns.length})` },
+            { id: 'bookings', label: `Booking Gateway (${transactions.length})` },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setLedgerTab(tab.id)}
+              className={`px-3 py-1.5 rounded-full text-[10.5px] font-mono uppercase tracking-[0.14em] border transition-colors cursor-pointer ${
+                ledgerTab === tab.id
+                  ? 'bg-[#C4A77D]/15 border-[#C4A77D]/60 text-[#C4A77D]'
+                  : 'bg-[#111A14] border-white/10 text-[#8E9B90] hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
       )}
 
       {loading ? (
         <DashboardLoadingState rows={3} />
-      ) : transactions.length === 0 ? (
+      ) : transactions.length === 0 && walletTxns.length === 0 ? (
         <CapabilityNotice
           mode="empty"
           title="No Transactions Yet"
-          description="Your payment receipts and gateway orders will appear here after booking checkout."
+          description="Your wallet top-ups, refunds, and booking gateway receipts will appear here."
         />
       ) : (
-        <div className="space-y-3">
-          {transactions.map((txn) => (
-            <div
-              key={txn.id}
-              className="p-4 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/16 flex flex-wrap items-center justify-between gap-4 text-xs"
-            >
-              <div className="space-y-1">
-                <p className="font-mono text-[#C4A77D] flex items-center gap-2">
-                  <CreditCard className="w-3.5 h-3.5" />
-                  <span>{txn.transaction_id}</span>
-                  <span className="text-white/40">&bull;</span>
-                  <span>{txn.payment_method || 'Gateway'}</span>
-                </p>
-                <p className="text-[#F1F3ED]">
-                  {txn.Booking
-                    ? `${txn.Booking.source_station_code} -> ${txn.Booking.destination_station_code} (Ref ${txn.Booking.booking_reference})`
-                    : `Booking #${txn.booking_id}`}
-                </p>
-              </div>
-              <div className="flex items-center gap-4">
-                <div className="text-right font-mono">
-                  <span className="text-base text-white block">
-                    ₹{Number(txn.amount || 0).toLocaleString('en-IN')}
-                  </span>
-                  <span className="text-[10px] uppercase text-[#91B39A]">{txn.status}</span>
-                </div>
-                {txn.booking_id && (
-                  <button
-                    type="button"
-                    onClick={() => handleReceipt(txn.booking_id)}
-                    className="atelier-btn-ghost px-3 py-2 inline-flex items-center gap-1.5 cursor-pointer"
+        <div className="space-y-6">
+          {/* Wallet Transactions Section */}
+          {(ledgerTab === 'all' || ledgerTab === 'wallet') && walletTxns.length > 0 && (
+            <div className="space-y-2.5">
+              <h3 className="font-mono uppercase text-[10.5px] tracking-[0.18em] text-[#C4A77D]">
+                Aveora Wallet Ledger ({walletTxns.length})
+              </h3>
+              {walletTxns.map((wtx) => {
+                const isCredit = wtx.type === 'CREDIT';
+                return (
+                  <div
+                    key={`wtx-${wtx.id || wtx.reference}`}
+                    className="p-4 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/16 flex flex-wrap items-center justify-between gap-4 text-xs"
                   >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Receipt</span>
-                  </button>
-                )}
-              </div>
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span
+                        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                          isCredit
+                            ? 'bg-[#10B981]/15 text-[#6EE7B7]'
+                            : 'bg-[#C4A77D]/15 text-[#C4A77D]'
+                        }`}
+                      >
+                        {isCredit ? <ArrowDownLeft className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
+                      </span>
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="font-mono text-[#C4A77D] flex flex-wrap items-center gap-2">
+                          <span>{wtx.reference}</span>
+                          <span className="text-white/40">&bull;</span>
+                          <span>{wtx.method || 'WALLET'}</span>
+                        </p>
+                        <p className="text-[#F1F3ED] truncate">{wtx.description || 'Wallet Transaction'}</p>
+                        <p className="font-mono text-[10.5px] text-[#8E9B90]">
+                          {wtx.created_at ? new Date(wtx.created_at).toLocaleString('en-IN') : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right font-mono shrink-0">
+                      <span className={`text-base block ${isCredit ? 'text-[#6EE7B7]' : 'text-[#C4A77D]'}`}>
+                        {isCredit ? '+' : '-'}₹{Number(wtx.amount || 0).toLocaleString('en-IN')}
+                      </span>
+                      <span className="text-[10px] uppercase text-[#8E9B90]">
+                        Bal: ₹{Number(wtx.balance_after || 0).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-          ))}
+          )}
+
+          {/* Booking Gateway Transactions Section */}
+          {(ledgerTab === 'all' || ledgerTab === 'bookings') && transactions.length > 0 && (
+            <div className="space-y-2.5">
+              <h3 className="font-mono uppercase text-[10.5px] tracking-[0.18em] text-[#C4A77D]">
+                Booking Payment Receipts ({transactions.length})
+              </h3>
+              {transactions.map((txn) => (
+                <div
+                  key={txn.id}
+                  className="p-4 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/16 flex flex-wrap items-center justify-between gap-4 text-xs"
+                >
+                  <div className="space-y-1">
+                    <p className="font-mono text-[#C4A77D] flex items-center gap-2">
+                      <CreditCard className="w-3.5 h-3.5" />
+                      <span>{txn.transaction_id}</span>
+                      <span className="text-white/40">&bull;</span>
+                      <span>{txn.payment_method || 'Gateway'}</span>
+                    </p>
+                    <p className="text-[#F1F3ED]">
+                      {txn.Booking
+                        ? `${txn.Booking.source_station_code} -> ${txn.Booking.destination_station_code} (Ref ${txn.Booking.booking_reference})`
+                        : `Booking #${txn.booking_id}`}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-4">
+                    <div className="text-right font-mono">
+                      <span className="text-base text-white block">
+                        ₹{Number(txn.amount || 0).toLocaleString('en-IN')}
+                      </span>
+                      <span className="text-[10px] uppercase text-[#91B39A]">{txn.status}</span>
+                    </div>
+                    {txn.booking_id && (
+                      <button
+                        type="button"
+                        onClick={() => handleReceipt(txn.booking_id)}
+                        className="atelier-btn-ghost px-3 py-2 inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Receipt</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
