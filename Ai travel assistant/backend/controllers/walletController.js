@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const axios = require('axios');
 const { sequelize, Wallet, WalletTransaction, Booking, HotelReservation } = require('../models');
 
 const ALLOWED_TOPUP_METHODS = new Set(['INSTANT_TOPUP', 'UPI', 'CARD', 'NETBANKING']);
@@ -470,5 +471,150 @@ exports.refundBookingToWallet = async (req, res) => {
     await t.rollback();
     console.error('[Wallet] refundBookingToWallet error:', err);
     return res.status(500).json({ message: 'Failed to refund booking to wallet.' });
+  }
+};
+
+exports.createTopUpOrder = async (req, res) => {
+  const rawAmount = Number(req.body?.amount);
+  const methodInput = String(req.body?.method || 'UPI').toUpperCase();
+  const method = ALLOWED_TOPUP_METHODS.has(methodInput) ? methodInput : 'UPI';
+
+  if (!Number.isFinite(rawAmount) || rawAmount < 100 || rawAmount > 100000) {
+    return res.status(400).json({ message: 'Top-up amount must be between ₹100 and ₹1,00,000.' });
+  }
+
+  try {
+    const wallet = await getOrCreateWallet(req.user.id);
+    if (wallet.status !== 'ACTIVE') {
+      return res.status(403).json({ message: 'Wallet is frozen. Unfreeze your wallet to add funds.' });
+    }
+
+    const amount = Number(rawAmount.toFixed(2));
+    const hasRazorpayKeys = Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+
+    if (hasRazorpayKeys) {
+      const authHeader =
+        'Basic ' +
+        Buffer.from(`${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`).toString('base64');
+      const rzpRes = await axios.post(
+        'https://api.razorpay.com/v1/orders',
+        {
+          amount: Math.round(amount * 100),
+          currency: 'INR',
+          receipt: generateReference('AVW-RCPT'),
+          notes: { user_id: String(req.user.id), method },
+        },
+        {
+          headers: { Authorization: authHeader, 'Content-Type': 'application/json' },
+          timeout: 10000,
+        }
+      );
+
+      return res.status(201).json({
+        is_live: true,
+        key_id: process.env.RAZORPAY_KEY_ID,
+        order_id: rzpRes.data.id,
+        amount,
+        amount_in_paise: rzpRes.data.amount,
+        currency: rzpRes.data.currency || 'INR',
+        method,
+      });
+    }
+
+    return res.status(201).json({
+      is_live: false,
+      order_id: generateReference('AVW-ORD'),
+      amount,
+      amount_in_paise: Math.round(amount * 100),
+      currency: 'INR',
+      method,
+    });
+  } catch (err) {
+    console.error('[Wallet] createTopUpOrder error:', err);
+    return res.status(500).json({ message: 'Failed to create wallet top-up order.' });
+  }
+};
+
+exports.verifyTopUpOrder = async (req, res) => {
+  const {
+    order_id,
+    amount: rawAmount,
+    method: methodInput,
+    payment_account,
+    razorpay_order_id,
+    razorpay_payment_id,
+    razorpay_signature,
+    payment_confirmed,
+  } = req.body || {};
+
+  const methodStr = String(methodInput || 'UPI').toUpperCase();
+  const method = ALLOWED_TOPUP_METHODS.has(methodStr) ? methodStr : 'UPI';
+  const amount = Number(Number(rawAmount).toFixed(2));
+
+  if (!Number.isFinite(amount) || amount < 100 || amount > 100000) {
+    return res.status(400).json({ message: 'Top-up amount must be between ₹100 and ₹1,00,000.' });
+  }
+
+  const hasRazorpayKeys = Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+  if (hasRazorpayKeys) {
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      return res.status(400).json({ message: 'Missing Razorpay payment signature.' });
+    }
+    const expectedSig = crypto
+      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .digest('hex');
+    if (expectedSig !== razorpay_signature) {
+      return res.status(400).json({ message: 'Invalid payment signature.' });
+    }
+  } else if (process.env.NODE_ENV === 'production') {
+    return res.status(503).json({ message: 'Gateway verification keys are required in production.' });
+  } else if (!order_id || !String(order_id).startsWith('AVW-ORD-') || !payment_confirmed) {
+    return res.status(400).json({ message: 'Payment confirmation is required before crediting wallet.' });
+  }
+
+  const t = await sequelize.transaction();
+  try {
+    await getOrCreateWallet(req.user.id, t);
+    const wallet = await Wallet.findOne({
+      where: { user_id: req.user.id },
+      lock: t.LOCK.UPDATE,
+      transaction: t,
+    });
+
+    if (!wallet || wallet.status !== 'ACTIVE') {
+      await t.rollback();
+      return res.status(403).json({ message: 'Wallet is frozen or unavailable.' });
+    }
+
+    const nextBalance = Number((Number(wallet.balance || 0) + amount).toFixed(2));
+    await wallet.update({ balance: nextBalance }, { transaction: t });
+
+    const accountLabel = payment_account ? ` · ${String(payment_account).trim().slice(0, 40)}` : '';
+    const tx = await WalletTransaction.create(
+      {
+        wallet_id: wallet.id,
+        user_id: req.user.id,
+        type: 'CREDIT',
+        amount,
+        balance_after: nextBalance,
+        reference: razorpay_payment_id || order_id || generateReference('AVW-CR'),
+        description: `Wallet Top-up (${method}${accountLabel})`,
+        method,
+      },
+      { transaction: t }
+    );
+
+    await t.commit();
+    return res.status(201).json({
+      success: true,
+      message: `Payment verified. Added ₹${amount.toLocaleString('en-IN')} to your Aveora Wallet.`,
+      wallet: formatWallet(wallet),
+      transaction: formatTransaction(tx),
+    });
+  } catch (err) {
+    await t.rollback();
+    console.error('[Wallet] verifyTopUpOrder error:', err);
+    return res.status(500).json({ message: 'Failed to verify and credit wallet.' });
   }
 };

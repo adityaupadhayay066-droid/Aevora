@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { walletApi } from '../../services/api';
+import { loadRazorpayScript } from '../../utils/razorpayCheckout';
 
 const QUICK_AMOUNTS = [500, 1000, 5000];
 const TOPUP_METHODS = [
@@ -63,6 +64,8 @@ export default function WalletPopover({
   const [togglingStatus, setTogglingStatus] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
   const [txFilter, setTxFilter] = useState('ALL');
+  const [pendingOrder, setPendingOrder] = useState(null);
+  const [paymentAccount, setPaymentAccount] = useState('');
   const [actionError, setActionError] = useState('');
   const [actionSuccess, setActionSuccess] = useState('');
 
@@ -125,20 +128,86 @@ export default function WalletPopover({
 
     setSubmitting(true);
     try {
-      const res = await walletApi.topUp({
-        amount: parsed,
-        method,
-        description: `Wallet Top-up (${method})`,
-      });
-      const updatedWallet = res.data?.wallet;
-      const newTx = res.data?.transaction;
-      if (updatedWallet && onWalletUpdated) {
-        onWalletUpdated(updatedWallet, newTx);
+      const orderRes = await walletApi.createTopUpOrder({ amount: parsed, method });
+      const order = orderRes.data;
+
+      if (order?.is_live) {
+        const RazorpayCtor = await loadRazorpayScript();
+        await new Promise((resolve, reject) => {
+          const rzp = new RazorpayCtor({
+            key: order.key_id,
+            amount: order.amount_in_paise,
+            currency: order.currency || 'INR',
+            order_id: order.order_id,
+            name: 'Aveora Wallet',
+            description: `Wallet Top-up (${method})`,
+            theme: { color: '#C7AD85' },
+            modal: {
+              ondismiss: () => reject(new Error('Payment cancelled before completion.')),
+            },
+            handler: async (response) => {
+              try {
+                const verifyRes = await walletApi.verifyTopUpOrder({
+                  order_id: order.order_id,
+                  amount: order.amount,
+                  method,
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                });
+                const updatedWallet = verifyRes.data?.wallet;
+                const newTx = verifyRes.data?.transaction;
+                if (updatedWallet && onWalletUpdated) onWalletUpdated(updatedWallet, newTx);
+                window.dispatchEvent(new CustomEvent('aveora:data-changed'));
+                setActionSuccess(verifyRes.data?.message || `Added ${formatINR(parsed)} to wallet.`);
+                resolve();
+              } catch (err) {
+                reject(err);
+              }
+            },
+          });
+          rzp.open();
+        });
+      } else {
+        setPaymentAccount(
+          method === 'UPI' ? 'traveler@upi' : method === 'CARD' ? '•••• 4242' : 'HDFC NetBanking'
+        );
+        setPendingOrder(order);
       }
-      window.dispatchEvent(new CustomEvent('aveora:data-changed'));
-      setActionSuccess(res.data?.message || `Added ${formatINR(parsed)} to wallet.`);
     } catch (err) {
-      setActionError(err.response?.data?.message || 'Unable to complete top-up.');
+      setActionError(err.response?.data?.message || err.message || 'Unable to initiate payment.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmPendingPayment = async (e) => {
+    e.preventDefault();
+    if (!pendingOrder) return;
+    if (!paymentAccount.trim()) {
+      setActionError(`Please enter your ${pendingOrder.method} payment details.`);
+      return;
+    }
+    setSubmitting(true);
+    setActionError('');
+    setActionSuccess('');
+    try {
+      const verifyRes = await walletApi.verifyTopUpOrder({
+        order_id: pendingOrder.order_id,
+        amount: pendingOrder.amount,
+        method: pendingOrder.method,
+        payment_account: paymentAccount.trim(),
+        payment_confirmed: true,
+      });
+      const updatedWallet = verifyRes.data?.wallet;
+      const newTx = verifyRes.data?.transaction;
+      if (updatedWallet && onWalletUpdated) onWalletUpdated(updatedWallet, newTx);
+      window.dispatchEvent(new CustomEvent('aveora:data-changed'));
+      setActionSuccess(verifyRes.data?.message || `Added ${formatINR(pendingOrder.amount)} to wallet.`);
+      setPendingOrder(null);
+      setPaymentAccount('');
+    } catch (err) {
+      setActionError(err.response?.data?.message || 'Payment confirmation failed.');
     } finally {
       setSubmitting(false);
     }
@@ -256,8 +325,60 @@ export default function WalletPopover({
             </div>
           )}
 
-          {/* Add Funds Form */}
-          <form onSubmit={handleTopUp} className="space-y-2.5">
+          {/* Add Funds Form or Step 2 Payment Confirmation */}
+          {pendingOrder ? (
+            <form onSubmit={handleConfirmPendingPayment} className="rounded-xl bg-[#0C121B] border border-[#C7AD85]/40 p-3.5 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#C7AD85]">
+                  Complete {pendingOrder.method} Payment
+                </span>
+                <span className="font-mono text-xs text-white font-semibold">
+                  {formatINR(pendingOrder.amount)}
+                </span>
+              </div>
+              <p className="text-[10.5px] font-mono text-[#858D99]">
+                Order: {pendingOrder.order_id}
+              </p>
+              <div>
+                <label className="block text-[10px] uppercase tracking-[0.14em] text-[#B8BEC7] mb-1">
+                  {pendingOrder.method === 'UPI'
+                    ? 'UPI ID / VPA'
+                    : pendingOrder.method === 'CARD'
+                    ? 'Card Ending / Holder Reference'
+                    : 'Bank Name'}
+                </label>
+                <input
+                  type="text"
+                  value={paymentAccount}
+                  onChange={(e) => setPaymentAccount(e.target.value)}
+                  placeholder={pendingOrder.method === 'UPI' ? 'name@okaxis' : 'Reference'}
+                  className="w-full px-3 py-2 rounded-lg bg-[#070B11] border border-white/[0.14] focus:border-[#C7AD85] focus:outline-none text-xs font-mono text-white"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setPendingOrder(null);
+                    setActionError('');
+                  }}
+                  className="px-3 py-2 rounded-lg border border-white/15 text-[10.5px] font-mono text-[#A4A6AA] hover:text-white cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex-1 py-2 rounded-lg bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.16em] cursor-pointer disabled:opacity-50"
+                >
+                  {submitting ? 'Verifying...' : `Confirm & Pay ${formatINR(pendingOrder.amount)}`}
+                </button>
+              </div>
+              {actionError && <p className="text-[11px] text-[#FCA5A5]">{actionError}</p>}
+            </form>
+          ) : (
+            <form onSubmit={handleTopUp} className="space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#B8BEC7]">
                 Add Funds
@@ -344,6 +465,7 @@ export default function WalletPopover({
               </p>
             )}
           </form>
+          )}
 
           {/* Recent Transactions + Filters + CSV Statement */}
           <div className="border-t border-white/[0.08] pt-3 space-y-2.5">

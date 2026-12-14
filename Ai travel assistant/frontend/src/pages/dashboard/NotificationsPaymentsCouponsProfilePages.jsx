@@ -19,6 +19,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { dashboardApi } from '../../services/api/dashboardApi';
 import { resolveMediaUrl, walletApi } from '../../services/api';
+import { loadRazorpayScript } from '../../utils/razorpayCheckout';
 import {
   CapabilityNotice,
   DashboardLoadingState,
@@ -176,6 +177,8 @@ export function DashboardPaymentsPage() {
   const [topUpAmount, setTopUpAmount] = useState('1000');
   const [topUpMethod, setTopUpMethod] = useState('UPI');
   const [topUpBusy, setTopUpBusy] = useState(false);
+  const [pendingWalletOrder, setPendingWalletOrder] = useState(null);
+  const [paymentRefInput, setPaymentRefInput] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -235,16 +238,82 @@ export function DashboardPaymentsPage() {
     setError('');
     setNotice('');
     try {
-      const res = await walletApi.topUp({
-        amount: parsed,
-        method: topUpMethod,
-        description: `Wallet Top-up (${topUpMethod})`,
+      const orderRes = await walletApi.createTopUpOrder({ amount: parsed, method: topUpMethod });
+      const order = orderRes.data;
+      if (order?.is_live) {
+        const RazorpayCtor = await loadRazorpayScript();
+        await new Promise((resolve, reject) => {
+          const rzp = new RazorpayCtor({
+            key: order.key_id,
+            amount: order.amount_in_paise,
+            currency: order.currency || 'INR',
+            order_id: order.order_id,
+            name: 'Aveora Wallet',
+            description: `Wallet Top-up (${topUpMethod})`,
+            theme: { color: '#C4A77D' },
+            modal: { ondismiss: () => reject(new Error('Payment cancelled before completion.')) },
+            handler: async (response) => {
+              try {
+                const verifyRes = await walletApi.verifyTopUpOrder({
+                  order_id: order.order_id,
+                  amount: order.amount,
+                  method: topUpMethod,
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                });
+                setNotice(verifyRes.data?.message || `Added ₹${parsed.toLocaleString('en-IN')} to Aveora Wallet.`);
+                window.dispatchEvent(new CustomEvent('aveora:data-changed'));
+                loadLedger();
+                resolve();
+              } catch (err) {
+                reject(err);
+              }
+            },
+          });
+          rzp.open();
+        });
+      } else {
+        setPaymentRefInput(
+          topUpMethod === 'UPI' ? 'traveler@upi' : topUpMethod === 'CARD' ? '•••• 4242' : 'HDFC NetBanking'
+        );
+        setPendingWalletOrder(order);
+      }
+    } catch (err) {
+      setError(err?.response?.data?.message || err?.message || 'Unable to start payment checkout.');
+    } finally {
+      setTopUpBusy(false);
+    }
+  };
+
+  const handleConfirmPageTopUp = async (e) => {
+    e.preventDefault();
+    if (!pendingWalletOrder) return;
+    if (!paymentRefInput.trim()) {
+      setError(`Enter your ${pendingWalletOrder.method} details to complete payment.`);
+      return;
+    }
+    setTopUpBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const verifyRes = await walletApi.verifyTopUpOrder({
+        order_id: pendingWalletOrder.order_id,
+        amount: pendingWalletOrder.amount,
+        method: pendingWalletOrder.method,
+        payment_account: paymentRefInput.trim(),
+        payment_confirmed: true,
       });
-      setNotice(res.data?.message || `Added ₹${parsed.toLocaleString('en-IN')} to Aveora Wallet.`);
+      setNotice(
+        verifyRes.data?.message ||
+          `Added ₹${Number(pendingWalletOrder.amount).toLocaleString('en-IN')} to Aveora Wallet.`
+      );
+      setPendingWalletOrder(null);
+      setPaymentRefInput('');
       window.dispatchEvent(new CustomEvent('aveora:data-changed'));
       loadLedger();
     } catch (err) {
-      setError(err?.response?.data?.message || 'Wallet top-up failed.');
+      setError(err?.response?.data?.message || 'Payment verification failed.');
     } finally {
       setTopUpBusy(false);
     }
@@ -340,38 +409,71 @@ export function DashboardPaymentsPage() {
             </div>
           </div>
 
-          {/* Inline Add Funds Form on Payments Page */}
-          <form onSubmit={handleTopUpOnPage} className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-2.5 text-xs">
-            <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#A4A6AA] inline-flex items-center gap-1.5">
-              <Wallet className="w-3.5 h-3.5 text-[#C4A77D]" />
-              Add Funds:
-            </span>
-            <select
-              value={topUpMethod}
-              onChange={(e) => setTopUpMethod(e.target.value)}
-              className="atelier-input h-9 px-2.5 font-mono text-[11px]"
+          {/* Inline Add Funds Form or Step 2 Payment Confirmation */}
+          {pendingWalletOrder ? (
+            <form
+              onSubmit={handleConfirmPageTopUp}
+              className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-2.5 text-xs"
             >
-              <option value="UPI">UPI</option>
-              <option value="CARD">Card</option>
-              <option value="NETBANKING">NetBanking</option>
-            </select>
-            <input
-              type="number"
-              min="100"
-              max="100000"
-              value={topUpAmount}
-              onChange={(e) => setTopUpAmount(e.target.value)}
-              className="atelier-input w-32 h-9 px-3 font-mono"
-            />
-            <button
-              type="submit"
-              disabled={topUpBusy || isWalletFrozen}
-              className="atelier-btn-brass h-9 px-4 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{topUpBusy ? 'Adding...' : 'Add to Wallet'}</span>
-            </button>
-          </form>
+              <span className="font-mono text-[#C4A77D]">
+                Pay ₹{Number(pendingWalletOrder.amount).toLocaleString('en-IN')} via {pendingWalletOrder.method} ({pendingWalletOrder.order_id}):
+              </span>
+              <input
+                type="text"
+                value={paymentRefInput}
+                onChange={(e) => setPaymentRefInput(e.target.value)}
+                placeholder={pendingWalletOrder.method === 'UPI' ? 'name@okaxis' : 'Payment reference'}
+                className="atelier-input w-48 h-9 px-3 font-mono"
+              />
+              <button
+                type="submit"
+                disabled={topUpBusy}
+                className="atelier-btn-brass h-9 px-4 cursor-pointer disabled:opacity-50"
+              >
+                {topUpBusy ? 'Verifying...' : 'Confirm & Complete Payment'}
+              </button>
+              <button
+                type="button"
+                disabled={topUpBusy}
+                onClick={() => setPendingWalletOrder(null)}
+                className="atelier-btn-ghost h-9 px-3 cursor-pointer"
+              >
+                Cancel
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleTopUpOnPage} className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-2.5 text-xs">
+              <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#A4A6AA] inline-flex items-center gap-1.5">
+                <Wallet className="w-3.5 h-3.5 text-[#C4A77D]" />
+                Add Funds:
+              </span>
+              <select
+                value={topUpMethod}
+                onChange={(e) => setTopUpMethod(e.target.value)}
+                className="atelier-input h-9 px-2.5 font-mono text-[11px]"
+              >
+                <option value="UPI">UPI</option>
+                <option value="CARD">Card</option>
+                <option value="NETBANKING">NetBanking</option>
+              </select>
+              <input
+                type="number"
+                min="100"
+                max="100000"
+                value={topUpAmount}
+                onChange={(e) => setTopUpAmount(e.target.value)}
+                className="atelier-input w-32 h-9 px-3 font-mono"
+              />
+              <button
+                type="submit"
+                disabled={topUpBusy || isWalletFrozen}
+                className="atelier-btn-brass h-9 px-4 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{topUpBusy ? 'Starting Payment...' : 'Proceed to Pay'}</span>
+              </button>
+            </form>
+          )}
         </div>
       )}
 

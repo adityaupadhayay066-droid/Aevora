@@ -215,6 +215,10 @@ export const walletApi = {
   getWallet: async () => api.get('/wallet'),
   topUp: async ({ amount, method = 'INSTANT_TOPUP', description }) =>
     api.post('/wallet/topup', { amount, method, description }),
+  createTopUpOrder: async ({ amount, method = 'UPI' }) =>
+    api.post('/wallet/topup/order', { amount, method }),
+  verifyTopUpOrder: async (payload) =>
+    api.post('/wallet/topup/verify', payload),
   pay: async ({ amount, description }) =>
     api.post('/wallet/pay', { amount, description }),
   toggleStatus: async (status) =>
