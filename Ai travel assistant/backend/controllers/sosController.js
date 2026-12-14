@@ -60,6 +60,7 @@ exports.getAlerts = async (req, res) => {
             SecurityAlert
                 ? SecurityAlert.findAll({
                       where: { alert_type: 'SOS_DISPATCHED' },
+                      include: [{ model: User, attributes: ['id', 'name', 'email'], required: false }],
                       order: [['created_at', 'DESC']],
                       limit: 100
                   })
@@ -92,11 +93,16 @@ exports.getAlerts = async (req, res) => {
                 security_alert_id: plain.id,
                 source_table: 'security_alerts',
                 user_id: plain.user_id,
+                User: plain.User || (details.passenger_email ? { name: details.passenger_name, email: details.passenger_email } : null),
+                passenger_name: details.passenger_name || plain.User?.name || null,
+                passenger_email: details.passenger_email || plain.User?.email || null,
+                passenger_phone: details.passenger_phone || null,
                 emergency_type: details.emergency_type || 'SOS_DISPATCHED',
                 location_name: details.location_name || plain.location || 'Location unavailable',
                 latitude: details.latitude ?? null,
                 longitude: details.longitude ?? null,
                 note: details.note || null,
+                details,
                 status: plain.resolved ? 'resolved' : 'active',
                 timestamp: plain.created_at || plain.updated_at
             };

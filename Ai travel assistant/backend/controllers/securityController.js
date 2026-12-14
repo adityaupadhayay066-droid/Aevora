@@ -625,7 +625,9 @@ const triggerSOS = async (req, res) => {
             user_id: user ? user.id : null,
             alert_type: 'SOS_DISPATCHED',
             ip_address: req.ip || '127.0.0.1',
-            location: location_name ? `${location_name} (${latitude}, ${longitude})` : (latitude && longitude ? `LAT: ${latitude}, LNG: ${longitude}` : 'Unknown Coordinates'),
+            location: location_name
+                ? (latitude != null && longitude != null ? `${location_name} (${latitude}, ${longitude})` : location_name)
+                : (latitude != null && longitude != null ? `LAT: ${latitude}, LNG: ${longitude}` : 'Unknown Coordinates'),
             resolved: false,
             details
         });

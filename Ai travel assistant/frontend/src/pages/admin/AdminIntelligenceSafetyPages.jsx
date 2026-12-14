@@ -740,6 +740,10 @@ export function AdminSosPage() {
 
   useEffect(() => {
     loadAlerts();
+    const timer = window.setInterval(() => {
+      loadAlerts();
+    }, 15000);
+    return () => window.clearInterval(timer);
   }, [loadAlerts]);
 
   const alertTypes = useMemo(() => {
