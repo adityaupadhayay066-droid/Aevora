@@ -78,4 +78,26 @@ const attachmentUpload = multer({
   }
 });
 
-module.exports = { upload, attachmentUpload };
+const storyCoverStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const storyDir = path.join(__dirname, '..', 'uploads', 'stories');
+    if (!fs.existsSync(storyDir)) {
+      fs.mkdirSync(storyDir, { recursive: true });
+    }
+    cb(null, storyDir);
+  },
+  filename: (req, file, cb) => {
+    const safeExt = MIME_TO_EXT[file.mimetype] || '.jpg';
+    cb(null, `story-${Date.now()}-${crypto.randomBytes(4).toString('hex')}${safeExt}`);
+  }
+});
+
+const storyCoverUpload = multer({
+  storage: storyCoverStorage,
+  fileFilter,
+  limits: {
+    fileSize: 5 * 1024 * 1024,
+  }
+});
+
+module.exports = { upload, attachmentUpload, storyCoverUpload };

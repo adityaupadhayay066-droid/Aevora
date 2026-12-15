@@ -223,6 +223,8 @@ Embedding.belongsTo(DocumentChunk, { foreignKey: 'chunk_id' });
 const Organization = require('./Organization');
 const ApiKey = require('./ApiKey');
 const ApiUsageLog = require('./ApiUsageLog');
+const Story = require('./Story');
+const NewsletterSubscriber = require('./NewsletterSubscriber');
 
 User.hasMany(Organization, { foreignKey: 'owner_id', onDelete: 'CASCADE' });
 Organization.belongsTo(User, { foreignKey: 'owner_id' });
@@ -297,6 +299,8 @@ module.exports = {
   ApiKey,
   ApiUsageLog,
   Wallet,
-  WalletTransaction
+  WalletTransaction,
+  Story,
+  NewsletterSubscriber
 };
 

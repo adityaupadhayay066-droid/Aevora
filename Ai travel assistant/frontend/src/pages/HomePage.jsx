@@ -7,7 +7,9 @@ import EditorialDestinationsSection from '../components/home/EditorialDestinatio
 import AIConciergePreview from '../components/home/AIConciergePreview';
 import SignatureExperiencesSection from '../components/home/SignatureExperiencesSection';
 import JourneySearch from '../components/home/JourneySearch';
+import HowAveoraWorksSection from '../components/home/HowAveoraWorksSection';
 import TravelStoriesSection from '../components/home/TravelStoriesSection';
+import NewsletterSection from '../components/home/NewsletterSection';
 import Container from '../components/ui/Container';
 import { useInViewport } from '../hooks/useInViewport';
 
@@ -122,7 +124,10 @@ export default function HomePage() {
         {/* 4. Signature Experiences ("Experience More Than Just a Destination.") */}
         <SignatureExperiencesSection />
 
-        {/* 5. Personalized Trip Planner ("Create My Journey") */}
+        {/* 5. How Aveora Works (Discover -> Plan -> Experience) */}
+        <HowAveoraWorksSection />
+
+        {/* 6. Personalized Trip Planner ("Create My Journey") */}
         <section
           id="planner-section"
           className="py-24 sm:py-36 bg-[#0B111A] border-t border-white/[0.12]"
@@ -161,8 +166,11 @@ export default function HomePage() {
         {/* 6. Interactive 3D Planetary Transit Grid (Lazy-loaded near viewport) */}
         <DeferredGlobeSection />
 
-        {/* 7. Travel Stories ("Stories From Around the World.") */}
+        {/* 8. Travel Stories ("Stories From Around the World.") */}
         <TravelStoriesSection />
+
+        {/* 9. Newsletter / Travel Updates */}
+        <NewsletterSection />
       </div>
     </main>
   );

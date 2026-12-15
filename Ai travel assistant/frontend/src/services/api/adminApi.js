@@ -159,6 +159,35 @@ export const adminApi = {
   getDeveloperOrganizations: async () => (await api.get('/admin/developer/organizations')).data,
   updateDeveloperOrganization: async (orgId, payload) =>
     (await api.put(`/admin/developer/organizations/${encodeURIComponent(orgId)}`, payload)).data,
+
+  // Phase 5: Editorial Stories & Newsletter Management
+  getAdminStories: async (params = {}) => (await api.get('/admin/stories', { params })).data,
+  createStory: async (payload) => (await api.post('/admin/stories', payload)).data,
+  updateStory: async (id, payload) =>
+    (await api.put(`/admin/stories/${encodeURIComponent(id)}`, payload)).data,
+  toggleStoryStatus: async (id, status) =>
+    (await api.patch(`/admin/stories/${encodeURIComponent(id)}/status`, status ? { status } : {})).data,
+  deleteStory: async (id) => (await api.delete(`/admin/stories/${encodeURIComponent(id)}`)).data,
+  uploadStoryCover: async (formData) =>
+    (
+      await api.post('/admin/stories/upload-cover', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+    ).data,
+  getNewsletterSubscribers: async (params = {}) =>
+    (await api.get('/admin/newsletter/subscribers', { params })).data,
+  updateSubscriberStatus: async (id, status) =>
+    (await api.patch(`/admin/newsletter/subscribers/${encodeURIComponent(id)}`, { status })).data,
+  deleteSubscriber: async (id) =>
+    (await api.delete(`/admin/newsletter/subscribers/${encodeURIComponent(id)}`)).data,
+  exportNewsletterSubscribers: async (status = 'all') =>
+    (
+      await api.get('/admin/newsletter/export', {
+        params: { status },
+        responseType: 'blob',
+      })
+    ).data,
+  sendNewsletter: async (payload) => (await api.post('/admin/newsletter/send', payload)).data,
 };
 
 export default adminApi;

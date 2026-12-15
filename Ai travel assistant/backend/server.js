@@ -50,6 +50,8 @@ const hotelRoutes = require('./routes/hotelRoutes');
 const n8nRoutes = require('./routes/n8nRoutes');
 const apiKeyRoutes = require('./routes/apiKeyRoutes');
 const v1PublicRoutes = require('./routes/v1PublicRoutes');
+const storyRoutes = require('./routes/storyRoutes');
+const newsletterRoutes = require('./routes/newsletterRoutes');
 const { loadHotelData } = require('./services/hotelService');
 
 
@@ -255,9 +257,15 @@ app.use((req, res, next) => {
   next();
 });
 
-// ─── Serve ONLY public user avatars statically ───
+// ─── Serve public user avatars & story cover images statically ───
 // Private files (support attachments, RAG documents, etc.) are strictly served through authenticated endpoints
 app.use('/uploads/avatars', express.static(path.join(__dirname, 'uploads', 'avatars'), {
+  setHeaders: (res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'");
+  }
+}));
+app.use('/uploads/stories', express.static(path.join(__dirname, 'uploads', 'stories'), {
   setHeaders: (res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'");
@@ -292,6 +300,10 @@ app.use('/api/hotels', hotelRoutes);
 app.use('/api/n8n', n8nRoutes);
 app.get('/api/destinations', getPublicDestinations);
 app.get('/api/destinations/:id', getPublicDestinationById);
+app.use('/api/stories', storyRoutes.publicRouter);
+app.use('/api/admin/stories', storyRoutes.adminRouter);
+app.use('/api/newsletter', newsletterRoutes.publicRouter);
+app.use('/api/admin/newsletter', newsletterRoutes.adminRouter);
 
 // B2B & Developer Platform Routes
 app.use('/api/developer', apiKeyRoutes);

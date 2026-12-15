@@ -12,6 +12,8 @@ const JourneyPlannerPage = lazy(() => import('../pages/JourneyPlannerPage'));
 const LoginPage = lazy(() => import('../pages/LoginPage'));
 const ProfilePage = lazy(() => import('../pages/ProfilePage'));
 const SosPage = lazy(() => import('../pages/SosPage'));
+const StoryDetailPage = lazy(() => import('../pages/StoryDetailPage'));
+const UnsubscribePage = lazy(() => import('../pages/UnsubscribePage'));
 const DashboardSosHistoryPage = lazy(() => import('../pages/dashboard/SosHistoryPage'));
 const AboutPage = lazy(() => import('../pages/AboutPage'));
 const PlaceholderPage = lazy(() => import('../pages/PlaceholderPage'));
@@ -55,6 +57,7 @@ const AdminSupportPage = lazy(() =>
   import('../pages/admin/AdminIntelligenceSafetyPages').then((m) => ({ default: m.AdminSupportPage }))
 );
 const AdminDeveloperPage = lazy(() => import('../pages/admin/AdminDeveloperPage'));
+const AdminEditorialPage = lazy(() => import('../pages/admin/AdminEditorialPage'));
 
 const DashboardLayout = lazy(() => import('./layouts/DashboardLayout'));
 const DashboardOverviewPage = lazy(() => import('../pages/dashboard/DashboardOverviewPage'));
@@ -364,11 +367,23 @@ export const router = createBrowserRouter([
             path: 'developer',
             element: withSuspense(<AdminDeveloperPage />),
           },
+          {
+            path: 'editorial',
+            element: withSuspense(<AdminEditorialPage />),
+          },
         ],
       },
       {
         path: 'sos',
         element: <RequireAuth>{withSuspense(<SosPage />)}</RequireAuth>,
+      },
+      {
+        path: 'stories/:slug',
+        element: withSuspense(<StoryDetailPage />),
+      },
+      {
+        path: 'unsubscribe',
+        element: withSuspense(<UnsubscribePage />),
       },
       {
         path: 'about',

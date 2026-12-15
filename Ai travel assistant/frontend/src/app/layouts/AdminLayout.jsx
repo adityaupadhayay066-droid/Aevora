@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import gsap from 'gsap';
 import {
   Bell,
+  BookOpen,
   ChevronDown,
   ChevronRight,
   Code2,
@@ -91,6 +92,13 @@ export const ADMIN_NAV_ITEMS = [
     to: '/admin/developer',
     icon: Code2,
     roles: ['super_admin', 'admin'],
+  },
+  {
+    code: '10',
+    name: 'Stories & Newsletter',
+    to: '/admin/editorial',
+    icon: BookOpen,
+    roles: ['super_admin', 'admin', 'data_manager'],
   },
 ];
 
