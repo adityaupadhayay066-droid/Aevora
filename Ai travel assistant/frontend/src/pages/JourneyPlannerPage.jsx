@@ -111,7 +111,9 @@ export default function JourneyPlannerPage() {
   const [liveModalOpen, setLiveModalOpen] = useState(false);
   const [trackedTrainNum, setTrackedTrainNum] = useState('12005');
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
-  const [isTransitExpanded, setIsTransitExpanded] = useState(false);
+  const [isTransitExpanded, setIsTransitExpanded] = useState(
+    Boolean(initialFrom && initialTo) || Boolean(initialTo)
+  );
   const [isLedgerExpanded, setIsLedgerExpanded] = useState(false);
   const [isStaysExpanded, setIsStaysExpanded] = useState(false);
   const [bookedJourney, setBookedJourney] = useState(null);
@@ -122,8 +124,17 @@ export default function JourneyPlannerPage() {
 
   useEffect(() => {
     if (initialFrom && initialTo) {
+      setIsTransitExpanded(true);
       searchMultiModalRoutes({
         origin: initialFrom,
+        destination: initialTo,
+        date: initialDate,
+        passengers: initialPassengers,
+      });
+    } else if (initialTo) {
+      setIsTransitExpanded(true);
+      searchMultiModalRoutes({
+        origin: '',
         destination: initialTo,
         date: initialDate,
         passengers: initialPassengers,
@@ -188,11 +199,11 @@ export default function JourneyPlannerPage() {
     e.preventDefault();
     const cleanOrigin = originQuery.trim();
     const cleanDest = destinationQuery.trim();
-    if (!cleanOrigin || !cleanDest) {
-      setSearchError('Please enter both departure city and destination.');
+    if (!cleanDest) {
+      setSearchError('Please enter a destination to explore routes, places, and activities.');
       return;
     }
-    if (cleanOrigin.toLowerCase() === cleanDest.toLowerCase()) {
+    if (cleanOrigin && cleanOrigin.toLowerCase() === cleanDest.toLowerCase()) {
       setSearchError('Departure city and destination cannot be identical.');
       return;
     }
@@ -202,13 +213,19 @@ export default function JourneyPlannerPage() {
     }
 
     setSearchError('');
+    setIsTransitExpanded(true);
     setSearchParams({
-      from: cleanOrigin,
+      ...(cleanOrigin ? { from: cleanOrigin } : {}),
       to: cleanDest,
       date: departureDate,
       ...(returnDate ? { returnDate } : {}),
     });
-    searchMultiModalRoutes();
+    searchMultiModalRoutes({
+      origin: cleanOrigin,
+      destination: cleanDest,
+      date: departureDate,
+      passengers,
+    });
   };
 
   const fieldLabelCls =
@@ -409,6 +426,7 @@ export default function JourneyPlannerPage() {
           destinationQuery={destinationQuery || activeRoute?.destination?.city || ''}
           departureDate={departureDate}
           returnDate={returnDate}
+          suggestedRoutes={routes}
           onFocusCoordinate={focusWaypoint}
           onSwitchToGlobeSection={() => {
             setIsTransitExpanded(true);

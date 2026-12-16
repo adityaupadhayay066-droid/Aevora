@@ -501,9 +501,28 @@ export function useMultiModalSearch(initialParams = {}) {
     }
 
     if (!nextOrigin || !nextDest) {
+      if (nextDest) {
+        const matchedToDest = EXTENDED_MULTIMODAL_ROUTES.filter((r) =>
+          matchesLocationEndpoint(r.destination, r.name, nextDest)
+        );
+        if (matchedToDest.length > 0) {
+          setRoutes(matchedToDest);
+          setSelectedRouteId(matchedToDest[0].id);
+          setDataSource('curated');
+          setSearchMessage(
+            `Showing ${matchedToDest.length} suggested route(s) to ${nextDest}. Enter a departure city for exact live schedules.`
+          );
+          return;
+        }
+      }
       setRoutes(EXTENDED_MULTIMODAL_ROUTES);
+      setSelectedRouteId(EXTENDED_MULTIMODAL_ROUTES[0]?.id || null);
       setDataSource('curated');
-      setSearchMessage('Showing verified corridors across available hubs.');
+      setSearchMessage(
+        nextDest
+          ? `Showing available corridors. Enter a departure city to check live schedules to ${nextDest}.`
+          : 'Showing verified corridors across available hubs.'
+      );
       return;
     }
 

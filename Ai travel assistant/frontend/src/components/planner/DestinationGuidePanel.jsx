@@ -27,6 +27,7 @@ import {
   buildSuggestedItinerary,
 } from '../../data/destinationGuidesCatalog';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
+import { api, resolveMediaUrl } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 
 const ACTIVITY_CATEGORIES = [
@@ -134,11 +135,67 @@ function buildCuratedGuideReply(question, guide, originCity, destinationLabel, i
   }`;
 }
 
+function buildGuideFromDbDestination(dbDest) {
+  if (!dbDest) return null;
+  const rawImg = dbDest.image_url;
+  const resolvedImg =
+    rawImg && rawImg.startsWith('/images/') ? rawImg : resolveMediaUrl(rawImg);
+  const attractionsList = Array.isArray(dbDest.attractions) ? dbDest.attractions : [];
+  const foodList = Array.isArray(dbDest.food_recommendations) ? dbDest.food_recommendations : [];
+
+  return {
+    id: `db-${dbDest.id}`,
+    name: dbDest.name,
+    region: dbDest.state || dbDest.country || 'India',
+    location: [dbDest.name, dbDest.state, dbDest.country].filter(Boolean).join(', '),
+    image: resolvedImg || '/images/hero-starry-lake.jpg',
+    shortIntro: dbDest.description || `Explore ${dbDest.name}.`,
+    whyVisit: dbDest.description || `${dbDest.name} offers memorable local culture, sights, and cuisine.`,
+    bestSeason: dbDest.best_time_to_visit || 'Year-round',
+    highlights: attractionsList.slice(0, 4),
+    travelTips: [
+      dbDest.local_transport ? `Local Transport: ${dbDest.local_transport}` : null,
+      dbDest.safety_info ? `Safety Note: ${dbDest.safety_info}` : null,
+    ].filter(Boolean),
+    localFoodNotes: foodList.length
+      ? `Recommended local dishes in ${dbDest.name}: ${foodList.join(', ')}.`
+      : `Ask local hosts for regional specialties in ${dbDest.name}.`,
+    attractions: attractionsList.map((name, idx) => ({
+      id: `db-attr-${dbDest.id}-${idx}`,
+      name,
+      location: dbDest.name,
+      duration: '1.5 - 2.5 hrs',
+      image: resolvedImg || '/images/hero-starry-lake.jpg',
+      description: `Featured landmark and local highlight in ${dbDest.name}.`,
+      whyWorthVisiting: `One of the signature experiences in ${dbDest.name}.`,
+    })),
+    activities: [
+      ...attractionsList.slice(0, 3).map((name, idx) => ({
+        id: `db-act-${dbDest.id}-${idx}`,
+        title: `Explore ${name}`,
+        category: idx % 2 === 0 ? 'Cultural Experiences' : 'Nature',
+        duration: '2 hrs',
+        detail: `Guided or self-paced visit to ${name} in ${dbDest.name}.`,
+        image: resolvedImg || '/images/hero-starry-lake.jpg',
+      })),
+      ...foodList.slice(0, 2).map((dish, idx) => ({
+        id: `db-food-${dbDest.id}-${idx}`,
+        title: `Taste ${dish}`,
+        category: 'Food',
+        duration: '1 hr',
+        detail: `Sample authentic ${dish} at trusted local eateries in ${dbDest.name}.`,
+        image: resolvedImg || '/images/hero-starry-lake.jpg',
+      })),
+    ],
+  };
+}
+
 export default function DestinationGuidePanel({
   originQuery,
   destinationQuery,
   departureDate,
   returnDate,
+  suggestedRoutes = [],
   onFocusCoordinate,
   onSwitchToGlobeSection,
 }) {
@@ -146,7 +203,43 @@ export default function DestinationGuidePanel({
   const cleanOrigin = cleanPlaceLabel(originQuery) || 'Your City';
   const cleanDest = cleanPlaceLabel(destinationQuery) || 'Your Destination';
 
-  const guide = useMemo(() => findDestinationGuide(cleanDest), [cleanDest]);
+  const catalogGuide = useMemo(() => findDestinationGuide(cleanDest), [cleanDest]);
+  const [dbGuide, setDbGuide] = useState(null);
+
+  useEffect(() => {
+    if (catalogGuide || !destinationQuery || !destinationQuery.trim()) {
+      setDbGuide(null);
+      return undefined;
+    }
+    let cancelled = false;
+    api
+      .get('/destinations')
+      .then((res) => {
+        if (cancelled) return;
+        const list = Array.isArray(res?.data?.destinations)
+          ? res.data.destinations
+          : Array.isArray(res?.data)
+          ? res.data
+          : [];
+        const needle = cleanDest.toLowerCase();
+        const match = list.find(
+          (d) =>
+            String(d.name || '').toLowerCase() === needle ||
+            String(d.name || '').toLowerCase().includes(needle) ||
+            needle.includes(String(d.name || '').toLowerCase()) ||
+            String(d.state || '').toLowerCase().includes(needle)
+        );
+        setDbGuide(match ? buildGuideFromDbDestination(match) : null);
+      })
+      .catch(() => {
+        if (!cancelled) setDbGuide(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [catalogGuide, destinationQuery, cleanDest]);
+
+  const guide = catalogGuide || dbGuide;
   const computedDays = useMemo(
     () => computeTripDays(departureDate, returnDate),
     [departureDate, returnDate]
@@ -177,17 +270,71 @@ export default function DestinationGuidePanel({
     setActiveCategory('All');
     setSaveFeedback(null);
 
+    const topRouteHint =
+      suggestedRoutes?.length > 0
+        ? `\n\nTop suggested route: ${suggestedRoutes[0].name} (${suggestedRoutes[0].tagline || suggestedRoutes[0].badge}).`
+        : '';
+
+    const guideIntro = guide
+      ? `Welcome to ${guide.name}. ${guide.shortIntro}\n\nTop places & activities are ready below${
+          guide.attractions?.length
+            ? ` (including ${guide.attractions
+                .slice(0, 3)
+                .map((a) => a.name)
+                .join(', ')})`
+            : ''
+        }.${topRouteHint}`
+      : `Ready to plan your journey to ${cleanDest}.${topRouteHint}\n\n${
+          isAuthenticated
+            ? 'Fetching live AI route, place, and activity suggestions...'
+            : 'Sign in with your Aveora account for live AI Copilot route & activity suggestions, or build your schedule manually below.'
+        }`;
+
     setGuideMessages([
       {
         id: 'welcome',
         role: 'guide',
         sourceLabel: guide ? 'Curated Guide' : 'Travel Guide',
-        text: guide
-          ? `Welcome to ${guide.name}. ${guide.shortIntro}\n\nAsk me anything about places to visit, Day 1 pacing, local cuisine, or hidden walks.`
-          : `Ready to plan your journey to ${cleanDest}. Add custom activities to your ${computedDays}-day schedule below or ask a destination question.`,
+        text: guideIntro,
       },
     ]);
-  }, [guide?.id, cleanOrigin, cleanDest, computedDays]);
+
+    if (!isAuthenticated || !destinationQuery || !destinationQuery.trim()) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setIsAskingGuide(true);
+      try {
+        const prompt = `Suggest the best travel routes from ${cleanOrigin} to ${cleanDest}, top places/destinations to visit, and must-do activities for a ${computedDays}-day trip${
+          departureDate ? ` starting ${departureDate}` : ''
+        }. Keep it concise and structured.`;
+        const res = await aiStudioApi.queryCopilot(prompt);
+        const answerText = res?.reasoning || res?.summary || res?.answer;
+        if (!cancelled && answerText) {
+          setGuideMessages((prev) => [
+            ...prev.filter((m) => m.id !== 'auto-ai-suggestion'),
+            {
+              id: 'auto-ai-suggestion',
+              role: 'guide',
+              sourceLabel: 'Live AI Route & Activity Suggestions',
+              text: answerText,
+            },
+          ]);
+        }
+      } catch {
+        // Keep curated guide response if AI Copilot is unavailable
+      } finally {
+        if (!cancelled) setIsAskingGuide(false);
+      }
+    }, 450);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [guide?.id, cleanOrigin, cleanDest, computedDays, destinationQuery, isAuthenticated, departureDate, suggestedRoutes]);
 
   const handleDaysCountChange = (nextDays) => {
     const bounded = Math.max(1, Math.min(10, nextDays));
