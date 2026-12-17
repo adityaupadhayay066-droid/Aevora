@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, ArrowRight, Compass, Loader2, MapPin, Search, X } from 'lucide-react';
 import Container from '../components/ui/Container';
 import FeaturedDestination3D from '../components/destination/FeaturedDestination3D';
@@ -23,10 +23,29 @@ const QUICK_SUGGESTIONS = [
 
 export default function DestinationsPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const reducedMotion = usePrefersReducedMotion();
+
+  const routeFrom = (searchParams.get('from') || '').trim();
+  const routeToRaw = (
+    searchParams.get('to') ||
+    searchParams.get('destination') ||
+    searchParams.get('search') ||
+    ''
+  ).trim();
+  const routeToClean = routeToRaw.replace(/\s*\([A-Z0-9]{2,6}\)\s*$/, '').trim();
+  const routeDate = (searchParams.get('date') || '').trim();
+
   const [activeCategory, setActiveCategory] = useState('All Escapes');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => routeToClean);
+  const [debouncedQuery, setDebouncedQuery] = useState(() => routeToClean);
+
+  useEffect(() => {
+    if (routeToClean) {
+      setSearchQuery(routeToClean);
+      setDebouncedQuery(routeToClean);
+    }
+  }, [routeToClean]);
   const [destinations, setDestinations] = useState([]);
   const [allCategories, setAllCategories] = useState(['All Escapes']);
   const [isLoading, setIsLoading] = useState(true);
@@ -198,6 +217,32 @@ export default function DestinationsPage() {
             extraordinary destinations.
           </motion.p>
         </header>
+
+        {/* Route Search Context Banner when arriving from From → To search */}
+        {routeFrom && routeToRaw && (
+          <div className="max-w-4xl mx-auto mb-5 px-4 py-3 rounded-[6px] bg-[#101A14]/90 border border-[#C8AD80]/30 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#F3F1E9]">
+              <span className="font-mono uppercase tracking-[0.18em] text-[#C8AD80]">
+                Route Search
+              </span>
+              <span className="text-[#809587]">&bull;</span>
+              <span className="font-medium">
+                {routeFrom} &rarr; {routeToRaw}
+              </span>
+              {routeDate && (
+                <span className="text-[#A4ADA4] font-mono">({routeDate})</span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate(`/book?${searchParams.toString()}`)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[4px] bg-[#C8AD80] hover:bg-[#d8be92] text-[#0B120E] text-[11px] font-semibold uppercase tracking-[0.16em] transition-colors cursor-pointer"
+            >
+              <span>Book Route</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* 2. Wide Destination Search Bar with Suggested Destinations Dropdown */}
         <motion.div

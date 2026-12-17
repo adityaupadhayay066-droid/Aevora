@@ -24,8 +24,8 @@ import WalletPopover, { formatINR } from '../wallet/WalletPopover';
 
 const PUBLIC_NAV_LINKS = [
   { name: 'Home', path: '/' },
-  { name: 'Destinations', path: '/destinations', hasDropdown: true },
   { name: 'Book Trip', path: '/book' },
+  { name: 'Destinations', path: '/destinations', hasDropdown: true },
   { name: 'Experiences', path: '/explore' },
   { name: 'AI Studio', path: '/ai-studio', icon: Sparkles, isAiStudio: true },
   { name: 'About', path: '/about' },
@@ -33,9 +33,9 @@ const PUBLIC_NAV_LINKS = [
 
 const DASHBOARD_NAV_LINKS = [
   { name: 'Home', path: '/' },
+  { name: 'Book Trip', path: '/book' },
   { name: 'Destinations', path: '/destinations', hasDropdown: true },
   { name: 'My Trips', path: '/dashboard/trips' },
-  { name: 'Book Trip', path: '/book' },
   { name: 'AI Studio', path: '/ai-studio', icon: Sparkles, isAiStudio: true },
 ];
 

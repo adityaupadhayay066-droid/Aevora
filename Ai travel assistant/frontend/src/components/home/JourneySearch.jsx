@@ -84,7 +84,7 @@ export default function JourneySearch({ initialSource = '', initialDestination =
       ...(returnDate ? { returnDate } : {}),
     });
 
-    navigate(`/book?${params.toString()}`);
+    navigate(`/destinations?${params.toString()}`);
   };
 
   const labelCls =
