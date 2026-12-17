@@ -113,6 +113,7 @@ const DashboardSupportPage = lazy(() =>
 
 const AIStudioLayout = lazy(() => import('./layouts/AIStudioLayout'));
 const AIStudioOverviewPage = lazy(() => import('../pages/ai-studio/AIStudioOverviewPage'));
+const DiscoverPage = lazy(() => import('../pages/ai-studio/DiscoverPage'));
 const AssistantPage = lazy(() => import('../pages/ai-studio/AssistantPage'));
 const TripPlannerPage = lazy(() => import('../pages/ai-studio/TripPlannerPage'));
 const RouteIntelligencePage = lazy(() => import('../pages/ai-studio/RouteIntelligencePage'));
@@ -303,6 +304,7 @@ export const router = createBrowserRouter([
         element: withSuspense(<AIStudioLayout />),
         children: [
           { index: true, element: <AIStudioOverviewPage /> },
+          { path: 'discover', element: <DiscoverPage /> },
           { path: 'assistant', element: <AssistantPage /> },
           { path: 'trip-planner', element: <TripPlannerPage /> },
           { path: 'route-intelligence', element: <RouteIntelligencePage /> },

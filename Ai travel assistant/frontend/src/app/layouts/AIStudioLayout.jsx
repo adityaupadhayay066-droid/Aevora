@@ -1,319 +1,272 @@
-import React, { useState, useEffect } from 'react';
-import { NavLink, Outlet, useLocation, Link } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard,
-  MessageSquare,
-  CalendarRange,
-  Route,
-  LineChart,
   BookOpen,
   Bot,
-  Mic,
-  Share2,
-  Workflow,
+  CalendarRange,
+  Compass,
   History,
-  Bookmark,
-  Sliders,
-  PanelLeftClose,
-  PanelLeftOpen,
+  LayoutDashboard,
+  LineChart,
   Menu,
+  MessageSquare,
+  Mic,
+  Route,
+  Search,
+  Share2,
+  Sliders,
+  Sparkles,
+  Workflow,
   X,
-  Lock,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
-import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
-import {
-  AtelierEmblem,
-  AtelierStatusDot,
-} from '../../features/ai-studio/components/StudioPrimitives';
+import { resolveMediaUrl } from '../../services/api';
+import { AtelierStatusDot } from '../../features/ai-studio/components/StudioPrimitives';
 
-const NAV_GROUPS = [
-  {
-    label: 'Atelier',
-    items: [
-      { code: '01', name: 'Overview', to: '/ai-studio', end: true, icon: LayoutDashboard, auth: 'public' },
-      { code: '02', name: 'AI Assistant', to: '/ai-studio/assistant', icon: MessageSquare, auth: 'optionalAuth' },
-      { code: '03', name: 'Trip Planner', to: '/ai-studio/trip-planner', icon: CalendarRange, auth: 'optionalAuth' },
-      { code: '04', name: 'Route Intelligence', to: '/ai-studio/route-intelligence', icon: Route, auth: 'public' },
-      { code: '05', name: 'Predictions', to: '/ai-studio/predictions', icon: LineChart, auth: 'auth' },
-    ],
-  },
-  {
-    label: 'Intelligence',
-    items: [
-      { code: '06', name: 'Knowledge Explorer', to: '/ai-studio/knowledge', icon: BookOpen, auth: 'optionalAuth' },
-      { code: '07', name: 'AI Agents', to: '/ai-studio/agents', icon: Bot, auth: 'auth' },
-      { code: '08', name: 'Voice Studio', to: '/ai-studio/voice', icon: Mic, auth: 'optionalAuth' },
-      { code: '09', name: 'Knowledge Graph', to: '/ai-studio/knowledge-graph', icon: Share2, auth: 'auth' },
-      { code: '10', name: 'Automation Studio', to: '/ai-studio/automation', icon: Workflow, auth: 'admin' },
-    ],
-  },
-  {
-    label: 'Archive',
-    items: [
-      { code: '11', name: 'AI History', to: '/ai-studio/history', icon: History, auth: 'optionalAuth' },
-      { code: '12', name: 'Saved Results', to: '/ai-studio/saved', icon: Bookmark, auth: 'optionalAuth' },
-      { code: '13', name: 'AI Preferences', to: '/ai-studio/preferences', icon: Sliders, auth: 'auth' },
-    ],
-  },
+const STUDIO_NAV_ITEMS = [
+  { name: 'Dashboard', to: '/ai-studio', end: true, icon: LayoutDashboard },
+  { name: 'AI Copilot', to: '/ai-studio/assistant', icon: MessageSquare },
+  { name: 'Discover', to: '/ai-studio/discover', icon: Compass },
+  { name: 'Archive', to: '/ai-studio/knowledge', icon: BookOpen },
+  { name: 'Trip Architect', to: '/ai-studio/trip-planner', icon: CalendarRange },
+  { name: 'Route Intelligence', to: '/ai-studio/route-intelligence', icon: Route },
+  { name: 'Predictions', to: '/ai-studio/predictions', icon: LineChart },
+  { name: 'Autonomous Agents', to: '/ai-studio/agents', icon: Bot },
+  { name: 'Voice Assistant', to: '/ai-studio/voice', icon: Mic },
+  { name: 'Knowledge Graph', to: '/ai-studio/knowledge-graph', icon: Share2 },
+  { name: 'My Workspace', to: '/ai-studio/history', icon: History },
 ];
 
-/**
- * Midnight Obsidian & Champagne Gold Atelier Layout for Aveora AI Studio (/ai-studio/*).
- * Preserves all 13 disciplines while fixing navbar clearance & eliminating sticky subheader overlap.
- */
 export default function AIStudioLayout() {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [backendStatus, setBackendStatus] = useState({ state: 'checking', uptime: null });
-
   const { user, isAuthenticated } = useAuth();
   const location = useLocation();
-  const reducedMotion = usePrefersReducedMotion();
+  const navigate = useNavigate();
+
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [quickSearch, setQuickSearch] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [backendStatus, setBackendStatus] = useState({ state: 'checking' });
 
   const isAdmin = Boolean(
     user && (user.role === 'admin' || user.admin_role === 'super_admin')
   );
 
   useEffect(() => {
-    setMobileDrawerOpen(false);
+    setMobileMenuOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
     let cancelled = false;
-    const check = async () => {
-      try {
-        const res = await aiStudioApi.getHealth();
-        if (!cancelled && res?.status === 'ok') {
-          setBackendStatus({ state: 'online', uptime: res.uptime, service: res.service });
-        } else if (!cancelled) {
-          setBackendStatus({ state: 'degraded', uptime: null });
-        }
-      } catch {
+    aiStudioApi
+      .getHealth()
+      .then((res) => {
         if (!cancelled) {
-          setBackendStatus({ state: 'offline', uptime: null });
+          setBackendStatus({ state: res?.status === 'ok' ? 'online' : 'degraded' });
         }
-      }
-    };
-    check();
+      })
+      .catch(() => {
+        if (!cancelled) setBackendStatus({ state: 'offline' });
+      });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const currentItem = (() => {
-    for (const group of NAV_GROUPS) {
-      const match = group.items.find((item) =>
-        item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)
-      );
-      if (match) return match;
-    }
-    return { code: '00', name: 'Atelier' };
-  })();
+  const searchResults = useMemo(() => {
+    const q = quickSearch.trim().toLowerCase();
+    if (!q) return [];
+    return STUDIO_NAV_ITEMS.filter((item) => item.name.toLowerCase().includes(q));
+  }, [quickSearch]);
 
-  const isGated = (authReq) => {
-    if (authReq === 'auth' && !isAuthenticated) return true;
-    if (authReq === 'admin' && !isAdmin) return true;
-    return false;
-  };
+  const avatarUrl = user?.avatar ? resolveMediaUrl(user.avatar) : null;
+  const userInitial = (user?.name || user?.email || 'A').charAt(0).toUpperCase();
 
-  const renderNavContent = (compact = false) => (
-    <div className="flex flex-col gap-3 py-2.5">
-      {NAV_GROUPS.map((group) => (
-        <div key={group.label} className="px-3">
-          {!compact && (
-            <div className="px-2.5 mb-1 text-[9.5px] font-mono uppercase tracking-[0.26em] text-[#858D99]">
-              {group.label}
+  return (
+    <div className="relative min-h-screen bg-[#071113] text-[#F5F2EA] pt-20 pb-10 px-3 sm:px-6 font-sans overflow-x-clip">
+      {/* Full-Screen Cinematic Nature Backdrop */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-0 bg-cover bg-center"
+        style={{ backgroundImage: "url('/images/ai-studio-bg.jpg')" }}
+      />
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-0 bg-gradient-to-b from-[#071316]/75 via-[#09181B]/70 to-[#060D0F]/88"
+      />
+
+      {/* Large Translucent Frosted-Glass Dashboard Shell */}
+      <div className="relative z-10 max-w-[1460px] mx-auto rounded-3xl bg-[#102022]/65 backdrop-blur-2xl border border-white/20 shadow-[0_32px_90px_rgba(0,0,0,0.65)] overflow-hidden">
+        {/* Top Studio Bar */}
+        <header className="px-4 sm:px-6 py-3.5 border-b border-white/[0.14] bg-[#0D1A1C]/45 flex flex-wrap items-center justify-between gap-3">
+          {/* Left: Aveora AI Studio Brand */}
+          <div className="flex items-center gap-3 shrink-0">
+            <Link to="/ai-studio" className="inline-flex items-center gap-2.5 group">
+              <div className="w-8 h-8 rounded-xl bg-[#C7AD85]/20 border border-[#C7AD85]/45 flex items-center justify-center">
+                <Sparkles className="w-4 h-4 text-[#C7AD85]" />
+              </div>
+              <div className="leading-tight">
+                <span className="font-atelier text-lg text-[#F5F2EA] tracking-tight block">
+                  Aveora <span className="text-[#C7AD85] italic">AI Studio</span>
+                </span>
+              </div>
+            </Link>
+          </div>
+
+          {/* Right Controls: Quick Search, Preferences, Status, Avatar, Mobile Toggle */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <div className="relative hidden sm:block">
+              <Search className="w-3.5 h-3.5 text-[#A5A8AD] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={quickSearch}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => window.setTimeout(() => setSearchFocused(false), 180)}
+                onChange={(e) => setQuickSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && searchResults.length > 0) {
+                    navigate(searchResults[0].to);
+                    setQuickSearch('');
+                  }
+                }}
+                placeholder="Search AI Studio..."
+                aria-label="Search AI Studio modules"
+                className="h-9 w-48 lg:w-60 pl-8 pr-3 rounded-full bg-white/[0.10] border border-white/[0.18] focus:border-[#C7AD85]/70 focus:outline-none text-xs text-[#F5F2EA] placeholder:text-[#A5A8AD]"
+              />
+              {searchFocused && searchResults.length > 0 && (
+                <div className="absolute right-0 mt-2 w-56 rounded-xl bg-[#0D1A1C]/95 backdrop-blur-xl border border-white/20 shadow-2xl z-40 py-1.5">
+                  {searchResults.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.to}
+                        type="button"
+                        onMouseDown={() => {
+                          navigate(item.to);
+                          setQuickSearch('');
+                        }}
+                        className="w-full px-3.5 py-2 flex items-center gap-2.5 text-left text-xs text-[#F5F2EA] hover:bg-white/10 cursor-pointer"
+                      >
+                        <Icon className="w-3.5 h-3.5 text-[#C7AD85]" />
+                        <span>{item.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          )}
-          <div className="space-y-0.5">
-            {group.items.map((item) => {
+
+            <div className="hidden md:flex items-center px-2.5 py-1.5 rounded-full bg-white/[0.08] border border-white/[0.14]">
+              <AtelierStatusDot status={backendStatus.state} />
+            </div>
+
+            <Link
+              to="/ai-studio/preferences"
+              title="Personal AI Memory & Preferences"
+              className="w-9 h-9 rounded-full bg-white/[0.10] hover:bg-white/[0.18] border border-white/[0.16] flex items-center justify-center text-[#F5F2EA] transition-colors"
+            >
+              <Sliders className="w-4 h-4 text-[#C7AD85]" />
+            </Link>
+
+            {isAdmin && (
+              <Link
+                to="/ai-studio/automation"
+                title="Admin Automation Studio"
+                className="w-9 h-9 rounded-full bg-white/[0.10] hover:bg-white/[0.18] border border-white/[0.16] flex items-center justify-center text-[#F5F2EA] transition-colors"
+              >
+                <Workflow className="w-4 h-4 text-[#C7AD85]" />
+              </Link>
+            )}
+
+            <Link
+              to={isAuthenticated ? '/ai-studio/history' : '/login'}
+              title={isAuthenticated ? user?.name || 'My Workspace' : 'Sign In'}
+              className="w-9 h-9 rounded-full overflow-hidden border border-[#C7AD85]/50 bg-[#132629] flex items-center justify-center text-xs font-mono text-[#C7AD85]"
+            >
+              {avatarUrl ? (
+                <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
+              ) : (
+                userInitial
+              )}
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="Toggle AI Studio navigation"
+              className="lg:hidden w-9 h-9 rounded-full bg-white/[0.10] border border-white/[0.18] flex items-center justify-center text-[#F5F2EA] cursor-pointer"
+            >
+              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
+          </div>
+
+          {/* Desktop Compact Horizontal Studio Navigation */}
+          <nav
+            aria-label="AI Studio Navigation"
+            className="hidden lg:flex w-full items-center gap-1 pt-2 border-t border-white/[0.08] overflow-x-auto aveora-scroll"
+          >
+            {STUDIO_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
-              const locked = isGated(item.auth);
               return (
                 <NavLink
                   key={item.to}
                   to={item.to}
                   end={item.end}
-                  title={compact ? item.name : undefined}
                   className={({ isActive }) =>
-                    `flex items-center ${
-                      compact ? 'justify-center px-2' : 'justify-between px-2.5'
-                    } py-[6px] rounded-lg text-[12px] font-sans transition-all duration-200 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#C7AD85] ${
+                    `inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11.5px] whitespace-nowrap transition-colors ${
                       isActive
-                        ? 'bg-[#101927] text-white border border-[#C7AD85]/45 shadow-[inset_2px_0_0_#C7AD85]'
-                        : 'text-[#9BA3B2] hover:text-white hover:bg-white/[0.04] border border-transparent'
+                        ? 'bg-white/[0.18] text-white border border-white/25 font-medium shadow-sm'
+                        : 'text-[#D0D7D8] hover:text-white hover:bg-white/[0.08] border border-transparent'
                     }`
                   }
                 >
                   {({ isActive }) => (
-                    <span className="flex items-center justify-between w-full gap-2">
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        {!compact && (
-                          <span
-                            className={`text-[9.5px] font-mono tabular-nums w-4 shrink-0 ${
-                              isActive ? 'text-[#C7AD85]' : 'text-[#858D99]/65'
-                            }`}
-                          >
-                            {item.code}
-                          </span>
-                        )}
-                        <Icon
-                          className={`w-3.5 h-3.5 shrink-0 ${
-                            isActive ? 'text-[#C7AD85]' : 'text-[#858D99]'
-                          }`}
-                        />
-                        {!compact && (
-                          <span className={`truncate ${isActive ? 'font-medium' : ''}`}>
-                            {item.name}
-                          </span>
-                        )}
-                      </span>
-                      {!compact && locked && (
-                        <Lock
-                          className="w-3 h-3 text-[#858D99] shrink-0"
-                          aria-label="Requires sign-in or admin access"
-                        />
-                      )}
-                    </span>
+                    <>
+                      <Icon
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          isActive ? 'text-[#C7AD85]' : 'text-[#A5A8AD]'
+                        }`}
+                      />
+                      <span>{item.name}</span>
+                    </>
                   )}
                 </NavLink>
               );
             })}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+          </nav>
 
-  return (
-    <div className="relative min-h-screen bg-[#05080D] text-[#F5F3EF] pt-16 flex font-sans overflow-x-clip">
-      {/* Subtle Celestial Horizon Backdrop matching Aveora Landing Page */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 h-[420px] z-0 bg-cover bg-center opacity-[0.14]"
-        style={{ backgroundImage: "url('/images/hero-starry-lake.jpg')" }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 h-[440px] z-0 bg-gradient-to-b from-[#05080D]/40 via-[#05080D]/85 to-[#05080D]"
-      />
-
-      {/* Desktop Atelier Rail (Sticky below 64px SaaS header, independent scroll) */}
-      <aside
-        aria-label="AI Studio Navigation"
-        className={`relative z-10 hidden lg:flex flex-col shrink-0 bg-[#0B111A]/90 border-r border-white/[0.10] lg:sticky lg:top-16 lg:h-[calc(100dvh-4rem)] ${
-          reducedMotion ? '' : 'transition-[width] duration-300 ease-out'
-        } ${sidebarCollapsed ? 'w-[68px]' : 'w-[252px]'}`}
-      >
-        <div className="h-12 px-4 flex items-center justify-between border-b border-white/[0.08] shrink-0">
-          {!sidebarCollapsed && (
-            <span className="inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.22em] text-[#C7AD85]">
-              <AtelierEmblem className="w-3.5 h-3.5 text-[#C7AD85]" />
-              <span>Atelier Index</span>
-            </span>
+          {/* Mobile Navigation Drawer */}
+          {mobileMenuOpen && (
+            <nav
+              aria-label="Mobile AI Studio Navigation"
+              className="lg:hidden w-full grid grid-cols-2 sm:grid-cols-3 gap-1.5 pt-3 border-t border-white/[0.1]"
+            >
+              {STUDIO_NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    className={({ isActive }) =>
+                      `inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs transition-colors ${
+                        isActive
+                          ? 'bg-white/[0.18] text-white border border-white/25 font-medium'
+                          : 'bg-white/[0.05] text-[#D0D7D8] border border-white/[0.08]'
+                      }`
+                    }
+                  >
+                    <Icon className="w-3.5 h-3.5 text-[#C7AD85] shrink-0" />
+                    <span className="truncate">{item.name}</span>
+                  </NavLink>
+                );
+              })}
+            </nav>
           )}
-          <button
-            type="button"
-            onClick={() => setSidebarCollapsed((v) => !v)}
-            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="p-1.5 rounded-md text-[#858D99] hover:text-[#C7AD85] hover:bg-white/[0.04] transition-colors cursor-pointer ml-auto"
-          >
-            {sidebarCollapsed ? (
-              <PanelLeftOpen className="w-4 h-4" />
-            ) : (
-              <PanelLeftClose className="w-4 h-4" />
-            )}
-          </button>
-        </div>
+        </header>
 
-        <nav className="flex-1 overflow-y-auto aveora-scroll">{renderNavContent(sidebarCollapsed)}</nav>
-      </aside>
-
-      {/* Mobile Slide-Over Atelier Drawer */}
-      {mobileDrawerOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="AI Studio Navigation"
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setMobileDrawerOpen(false);
-          }}
-          className="fixed inset-0 z-50 lg:hidden flex"
-        >
-          <button
-            type="button"
-            aria-label="Close Studio Menu"
-            onClick={() => setMobileDrawerOpen(false)}
-            className="fixed inset-0 bg-black/75 backdrop-blur-sm"
-          />
-          <aside className="relative z-10 w-72 max-w-[85vw] bg-[#0B111A] border-r border-white/[0.12] h-full flex flex-col">
-            <div className="h-14 px-4 flex items-center justify-between border-b border-white/[0.08]">
-              <span className="inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.22em] text-[#C7AD85]">
-                <AtelierEmblem className="w-3.5 h-3.5 text-[#C7AD85]" />
-                <span>Aveora Atelier</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setMobileDrawerOpen(false)}
-                aria-label="Close navigation"
-                className="p-1.5 rounded-md text-[#858D99] hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <nav className="flex-1 overflow-y-auto aveora-scroll">{renderNavContent(false)}</nav>
-          </aside>
-        </div>
-      )}
-
-      {/* Main Atelier Workspace */}
-      <div className="relative z-10 flex-1 min-w-0 flex flex-col">
-        {/* Sticky Workspace Context Bar (pinned flush at top-16 alongside Atelier Index) */}
-        <div className="sticky top-16 z-20 h-12 bg-[#0B111A]/90 backdrop-blur-md border-b border-white/[0.08] shrink-0">
-          <div className="h-full max-w-7xl w-full mx-auto px-4 sm:px-8 lg:px-10 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={() => setMobileDrawerOpen(true)}
-                aria-label="Open Studio sidebar"
-                className="lg:hidden p-1.5 rounded-md border border-white/[0.14] bg-[#060A10] text-white"
-              >
-                <Menu className="w-4 h-4" />
-              </button>
-
-              <span className="text-[10px] font-mono tabular-nums tracking-[0.2em] text-[#C7AD85] hidden sm:inline">
-                {currentItem.code} /
-              </span>
-              <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#F5F3EF] truncate">
-                {currentItem.name}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-4 shrink-0">
-              <AtelierStatusDot
-                tone={
-                  backendStatus.state === 'online'
-                    ? 'live'
-                    : backendStatus.state === 'checking'
-                    ? 'standby'
-                    : 'offline'
-                }
-                label={
-                  backendStatus.state === 'online'
-                    ? 'API Live'
-                    : backendStatus.state === 'checking'
-                    ? 'Verifying'
-                    : 'API Offline'
-                }
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Active Atelier View (Ample breathing room, never clipped) */}
-        <main className="flex-1 px-4 sm:px-8 lg:px-10 py-6 lg:py-7 max-w-7xl w-full mx-auto">
+        {/* Active Studio Workspace Content */}
+        <main className="p-4 sm:p-6 lg:p-8 min-h-[72vh]">
           <Outlet />
         </main>
       </div>

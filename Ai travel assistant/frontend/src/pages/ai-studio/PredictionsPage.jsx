@@ -9,7 +9,7 @@ import {
   CartesianGrid,
   Cell,
 } from 'recharts';
-import { LineChart as LineChartIcon, Play, Clock, Users, Armchair, TrendingUp } from 'lucide-react';
+import { LineChart as LineChartIcon, Play, Clock, Users, Armchair, TrendingUp, RefreshCw, Sparkles } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
 import { useAtelierReveal } from '../../features/ai-studio/hooks/useAtelierReveal';
@@ -28,7 +28,10 @@ import {
  * and GET /api/ai/model-metrics (protected).
  */
 export default function PredictionsPage() {
-  const { isAuthenticated } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+  const isAdmin = Boolean(
+    user && (user.role === 'admin' || user.admin_role === 'super_admin')
+  );
   const pageRef = useRef(null);
   useAtelierReveal(pageRef, []);
 
@@ -44,6 +47,9 @@ export default function PredictionsPage() {
   const [modelMetrics, setModelMetrics] = useState(null);
   const [isRunning, setIsRunning] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [confirmRetrain, setConfirmRetrain] = useState(false);
+  const [retraining, setRetraining] = useState(false);
+  const [retrainStatus, setRetrainStatus] = useState('');
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -65,7 +71,7 @@ export default function PredictionsPage() {
     setErrorMsg('');
 
     try {
-      const [delayRes, crowdRes, occRes, fareRes] = await Promise.allSettled([
+      const [delayRes, crowdRes, occRes, fareRes, behaviorRes] = await Promise.allSettled([
         aiStudioApi.predictDelay({
           train_number: trainNumber.trim(),
           route: `${source.trim().toUpperCase()}-${destination.trim().toUpperCase()}`,
@@ -91,14 +97,20 @@ export default function PredictionsPage() {
           current_fare: Number(currentFare),
           month: new Date().getMonth() + 1,
         }),
+        aiStudioApi.predictBehavior({
+          preferred_class: classCode,
+          current_fare: Number(currentFare),
+          route: `${source.trim().toUpperCase()}-${destination.trim().toUpperCase()}`,
+        }),
       ]);
 
       const delay = delayRes.status === 'fulfilled' ? delayRes.value : null;
       const crowd = crowdRes.status === 'fulfilled' ? crowdRes.value : null;
       const occupancy = occRes.status === 'fulfilled' ? occRes.value : null;
       const fare = fareRes.status === 'fulfilled' ? fareRes.value : null;
+      const behavior = behaviorRes.status === 'fulfilled' ? behaviorRes.value : null;
 
-      if (!delay && !crowd && !occupancy && !fare) {
+      if (!delay && !crowd && !occupancy && !fare && !behavior) {
         setErrorMsg('All /api/ai prediction endpoints failed. Verify Express and FastAPI services.');
       } else {
         setResults({
@@ -107,6 +119,7 @@ export default function PredictionsPage() {
           crowd,
           occupancy,
           fare,
+          behavior,
         });
       }
     } catch (err) {
@@ -438,12 +451,87 @@ export default function PredictionsPage() {
         </div>
       )}
 
+      {results?.behavior && (
+        <div className="p-5 rounded-lg bg-[#0B111A] border atelier-hairline space-y-2 text-xs">
+          <div className="flex items-center gap-2 text-[#C7AD85] font-mono uppercase text-[10.5px]">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>E. Travel Behavior Profile (POST /api/ai/predict-behavior)</span>
+          </div>
+          <p className="text-[#F5F3EF]">
+            Segment: <strong className="text-[#C7AD85]">{results.behavior.traveler_segment || results.behavior.segment || 'Verified Traveler'}</strong>
+            {results.behavior.preferred_class ? ` • Preferred Class: ${results.behavior.preferred_class}` : ''}
+            {results.behavior.budget_tier ? ` • Budget Tier: ${results.behavior.budget_tier}` : ''}
+          </p>
+          {results.behavior.recommendation && (
+            <p className="text-[#B8BEC7]">{results.behavior.recommendation}</p>
+          )}
+        </div>
+      )}
+
       {modelMetrics && (
         <div className="px-4 py-3 border-t atelier-hairline text-[11px] font-mono tabular-nums text-[#858D99] flex flex-wrap items-center justify-between gap-3">
           <span>
             Database Predictions Logged: <strong className="text-[#F5F3EF]">{modelMetrics.total_predictions ?? 0}</strong>
           </span>
           <span className="text-[#B8BEC7]">GET /api/ai/model-metrics</span>
+        </div>
+      )}
+
+      {isAdmin && (
+        <div className="p-5 rounded-lg bg-[#0B111A] border border-[#C7AD85]/35 space-y-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#C7AD85] block">
+                Administrator Model Controls (POST /api/ai/retrain)
+              </span>
+              <p className="text-[#B8BEC7] mt-0.5">
+                Trigger ML model retraining across delay, fare, crowd, and occupancy pipelines.
+              </p>
+            </div>
+            {!confirmRetrain ? (
+              <button
+                type="button"
+                onClick={() => setConfirmRetrain(true)}
+                className="atelier-btn-brass px-4 py-2 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Retrain Models</span>
+              </button>
+            ) : (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmRetrain(false)}
+                  className="atelier-btn-ghost px-3 py-1.5 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={retraining}
+                  onClick={async () => {
+                    setRetraining(true);
+                    setRetrainStatus('');
+                    setErrorMsg('');
+                    try {
+                      const res = await aiStudioApi.retrainModels();
+                      setRetrainStatus(res?.message || 'Model retraining completed.');
+                    } catch (err) {
+                      setErrorMsg(err?.response?.data?.message || 'Model retraining failed.');
+                    } finally {
+                      setRetraining(false);
+                      setConfirmRetrain(false);
+                    }
+                  }}
+                  className="atelier-btn-ivory px-4 py-1.5 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${retraining ? 'animate-spin' : ''}`} />
+                  <span>{retraining ? 'Retraining...' : 'Confirm Retrain'}</span>
+                </button>
+              </div>
+            )}
+          </div>
+          {retrainStatus && <p className="text-[#91B39A] font-mono">{retrainStatus}</p>}
         </div>
       )}
     </div>

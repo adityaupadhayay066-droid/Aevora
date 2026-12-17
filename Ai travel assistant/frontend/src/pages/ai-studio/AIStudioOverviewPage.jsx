@@ -1,447 +1,597 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { ArrowRight, Lock, Sparkles } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Calendar,
+  Compass,
+  Heart,
+  MapPin,
+  Share2,
+  Sparkles,
+  Train,
+} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
-import { useStudioStorage } from '../../features/ai-studio/hooks/useStudioStorage';
-import { useAtelierReveal } from '../../features/ai-studio/hooks/useAtelierReveal';
-import {
-  StudioSectionHeader,
-  StudioLoadingSkeleton,
-  AtelierStatusDot,
-} from '../../features/ai-studio/components/StudioPrimitives';
+import { resolveMediaUrl } from '../../services/api';
 
-const ATELIER_MODULES = [
-  {
-    numeral: 'I',
-    name: 'Concierge Assistant',
-    desc: 'Grounded transit dialogue via /api/chatbot/message with zero-hallucination rail timetable lookups.',
-    to: '/ai-studio/assistant',
-    auth: 'optionalAuth',
-  },
-  {
-    numeral: 'II',
-    name: 'Itinerary Atelier',
-    desc: 'Structured multi-day trip composition powered by /api/ai/copilot/query and culinary guidance.',
-    to: '/ai-studio/trip-planner',
-    auth: 'auth',
-  },
-  {
-    numeral: 'III',
-    name: 'Route Intelligence',
-    desc: 'Authoritative multimodal search (/api/travel) paired with 3D spatial arc cartography.',
-    to: '/ai-studio/route-intelligence',
-    auth: 'public',
-  },
-  {
-    numeral: 'IV',
-    name: 'Predictive Intelligence',
-    desc: 'Delay, station density, coach occupancy, and 7-day fare estimates from /api/ai neural models.',
-    to: '/ai-studio/predictions',
-    auth: 'auth',
-  },
-  {
-    numeral: 'V',
-    name: 'Archive RAG Explorer',
-    desc: 'Semantic retrieval against indexed travel dossiers via /api/rag/query with similarity scores.',
-    to: '/ai-studio/knowledge',
-    auth: 'optionalAuth',
-  },
-  {
-    numeral: 'VI',
-    name: 'Autonomous Agents',
-    desc: 'Eight-agent corridor, safety, carbon, and budget simulation (/api/agents/simulate).',
-    to: '/ai-studio/agents',
-    auth: 'auth',
-  },
-  {
-    numeral: 'VII',
-    name: 'Voice Salon',
-    desc: 'English and Hindi spoken intent routing via /api/voice/respond with text command fallback.',
-    to: '/ai-studio/voice',
-    auth: 'optionalAuth',
-  },
-  {
-    numeral: 'VIII',
-    name: 'Knowledge Graph',
-    desc: 'Interactive three-dimensional network of cities, stations, and bookings (/api/graph/data).',
-    to: '/ai-studio/knowledge-graph',
-    auth: 'auth',
-  },
-  {
-    numeral: 'IX',
-    name: 'Automation Studio',
-    desc: 'Administrator-only n8n workflow diagnostics and webhook testing (/api/n8n).',
-    to: '/ai-studio/automation',
-    auth: 'admin',
-  },
-];
+function resolveDestImage(url) {
+  if (!url) return '/images/hero-starry-lake.jpg';
+  if (url.startsWith('/images/')) return url;
+  return resolveMediaUrl(url) || '/images/hero-starry-lake.jpg';
+}
 
-const LAUNCHER_MODES = [
-  { id: 'assistant', label: 'Concierge', placeholder: 'Inquire regarding train #12801, verified corridors, or travel etiquette...' },
-  { id: 'trip-planner', label: 'Itinerary', placeholder: 'Specify a destination to compose an itinerary draft (e.g., Shimla, Jaipur)...' },
-  { id: 'knowledge', label: 'Archive RAG', placeholder: 'Search indexed travel guides and curated knowledge excerpts...' },
-];
+function RadialMetric({ value, max = 100, label, displayValue }) {
+  const pct = Math.max(0, Math.min(100, Math.round((Number(value || 0) / max) * 100)));
+  const r = 34;
+  const c = 2 * Math.PI * r;
+  const offset = c - (pct / 100) * c;
 
-/**
- * Aveora Atelier Overview (/ai-studio)
- * Midnight Obsidian & Champagne Gold UI/UX with all options preserved intact.
- */
-export default function AIStudioOverviewPage() {
-  const [promptInput, setPromptInput] = useState('');
-  const [targetTool, setTargetTool] = useState('assistant');
-  const [suggestedPrompts, setSuggestedPrompts] = useState([]);
-  const [healthData, setHealthData] = useState(null);
-  const [sourcesHealth, setSourcesHealth] = useState(null);
-  const [recentTrips, setRecentTrips] = useState([]);
-  const [loadingHealth, setLoadingHealth] = useState(true);
-
-  const pageRef = useRef(null);
-  const navigate = useNavigate();
-  const { user, isAuthenticated } = useAuth();
-  const { savedResults, sessionHistory } = useStudioStorage();
-
-  useAtelierReveal(pageRef, []);
-
-  const isAdmin = Boolean(
-    user && (user.role === 'admin' || user.admin_role === 'super_admin')
+  return (
+    <div className="flex flex-col items-center text-center gap-1.5">
+      <div className="relative w-20 h-20 flex items-center justify-center">
+        <svg className="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
+          <circle
+            cx="40"
+            cy="40"
+            r={r}
+            fill="none"
+            stroke="rgba(255,255,255,0.16)"
+            strokeWidth="7"
+          />
+          <circle
+            cx="40"
+            cy="40"
+            r={r}
+            fill="none"
+            stroke="#C7AD85"
+            strokeWidth="7"
+            strokeLinecap="round"
+            strokeDasharray={c}
+            strokeDashoffset={offset}
+          />
+        </svg>
+        <span className="absolute font-mono text-sm font-semibold text-white">
+          {displayValue}
+        </span>
+      </div>
+      <span className="text-[11px] text-[#D0D7D8]">{label}</span>
+    </div>
   );
+}
+
+export default function AIStudioOverviewPage() {
+  const { isAuthenticated } = useAuth();
+
+  const [destinations, setDestinations] = useState([]);
+  const [featuredIndex, setFeaturedIndex] = useState(0);
+  const [loadingDest, setLoadingDest] = useState(true);
+
+  const [favorites, setFavorites] = useState([]);
+  const [graphData, setGraphData] = useState({ nodes: [], links: [] });
+  const [selectedNode, setSelectedNode] = useState(null);
+  const [analytics, setAnalytics] = useState(null);
+  const [upcomingJourney, setUpcomingJourney] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
-
-    const loadOverviewData = async () => {
-      setLoadingHealth(true);
-      const [hRes, sRes, qRes] = await Promise.allSettled([
-        aiStudioApi.getHealth(),
-        aiStudioApi.getSourcesHealth(),
-        aiStudioApi.getCommonQuestions(),
-      ]);
-
-      if (cancelled) return;
-
-      setHealthData(hRes.status === 'fulfilled' ? hRes.value : { status: 'unreachable' });
-      setSourcesHealth(sRes.status === 'fulfilled' ? sRes.value : null);
-      if (qRes.status === 'fulfilled' && Array.isArray(qRes.value)) {
-        setSuggestedPrompts(qRes.value);
-      }
-
-      if (isAuthenticated) {
-        try {
-          const trips = await aiStudioApi.getTravelHistory();
-          if (!cancelled && Array.isArray(trips)) {
-            setRecentTrips(trips.slice(0, 4));
-          }
-        } catch {
-          // Ignore if unavailable
-        }
-      }
-
-      setLoadingHealth(false);
+    setLoadingDest(true);
+    aiStudioApi
+      .getDestinations()
+      .then((res) => {
+        if (cancelled) return;
+        const list = Array.isArray(res?.destinations)
+          ? res.destinations
+          : Array.isArray(res)
+          ? res
+          : [];
+        setDestinations(list);
+      })
+      .catch(() => {
+        if (!cancelled) setDestinations([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingDest(false);
+      });
+    return () => {
+      cancelled = true;
     };
+  }, []);
 
-    loadOverviewData();
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setFavorites([]);
+      setGraphData({ nodes: [], links: [] });
+      setAnalytics(null);
+      setUpcomingJourney(null);
+      return undefined;
+    }
+
+    let cancelled = false;
+    Promise.allSettled([
+      aiStudioApi.getFavorites(),
+      aiStudioApi.getGraphData(),
+      aiStudioApi.getUserAnalytics(),
+      aiStudioApi.getMyBookings({ page: 1, limit: 1 }),
+      aiStudioApi.getTravelHistory(),
+    ]).then(([favRes, graphRes, analyticsRes, bookingsRes, historyRes]) => {
+      if (cancelled) return;
+      if (favRes.status === 'fulfilled') {
+        const list = Array.isArray(favRes.value?.favorites)
+          ? favRes.value.favorites
+          : Array.isArray(favRes.value)
+          ? favRes.value
+          : [];
+        setFavorites(list);
+      }
+      if (graphRes.status === 'fulfilled' && graphRes.value) {
+        const nodes = Array.isArray(graphRes.value.nodes) ? graphRes.value.nodes : [];
+        const links = Array.isArray(graphRes.value.links) ? graphRes.value.links : [];
+        setGraphData({ nodes, links });
+        if (nodes.length > 0) setSelectedNode(nodes[0]);
+      }
+      if (analyticsRes.status === 'fulfilled' && analyticsRes.value) {
+        setAnalytics(analyticsRes.value);
+      }
+      const latestBooking =
+        bookingsRes.status === 'fulfilled' ? bookingsRes.value?.bookings?.[0] : null;
+      const latestTrip =
+        historyRes.status === 'fulfilled'
+          ? (Array.isArray(historyRes.value) ? historyRes.value[0] : historyRes.value?.trips?.[0])
+          : null;
+      setUpcomingJourney(latestBooking || latestTrip || null);
+    });
+
     return () => {
       cancelled = true;
     };
   }, [isAuthenticated]);
 
-  const handleLaunchPrompt = (e) => {
-    e.preventDefault();
-    const q = promptInput.trim();
-    if (!q) return;
-    const dest =
-      targetTool === 'trip-planner'
-        ? `/ai-studio/trip-planner?q=${encodeURIComponent(q)}`
-        : targetTool === 'knowledge'
-        ? `/ai-studio/knowledge?q=${encodeURIComponent(q)}`
-        : `/ai-studio/assistant?q=${encodeURIComponent(q)}`;
-    navigate(dest);
+  const featured = destinations[featuredIndex] || null;
+  const discoverCards = useMemo(() => {
+    if (destinations.length <= 1) return destinations;
+    return destinations.filter((_, idx) => idx !== featuredIndex).slice(0, 3);
+  }, [destinations, featuredIndex]);
+
+  const isFavorited = (dest) =>
+    Boolean(
+      dest &&
+        favorites.some(
+          (f) =>
+            String(f.dest_name || f.destination || f.route_name || '').toLowerCase() ===
+            String(dest.name || '').toLowerCase()
+        )
+    );
+
+  const handleToggleFavorite = async (dest) => {
+    if (!isAuthenticated || !dest) return;
+    const existing = favorites.find(
+      (f) =>
+        String(f.dest_name || f.destination || f.route_name || '').toLowerCase() ===
+        String(dest.name || '').toLowerCase()
+    );
+    try {
+      if (existing?.id) {
+        await aiStudioApi.deleteFavorite(existing.id);
+        setFavorites((prev) => prev.filter((f) => f.id !== existing.id));
+      } else {
+        const res = await aiStudioApi.createFavorite({
+          source_code: 'DEL',
+          dest_code: String(dest.name || 'DEST').slice(0, 4).toUpperCase(),
+          dest_name: dest.name,
+          route_name: `Explore ${dest.name}`,
+        });
+        if (res?.favorite) {
+          setFavorites((prev) => [res.favorite, ...prev]);
+        }
+      }
+    } catch {
+      // Ignore if rate-limited or offline
+    }
   };
 
-  const canUseTool = (auth) => {
-    if (auth === 'auth' && !isAuthenticated) return false;
-    if (auth === 'admin' && !isAdmin) return false;
-    return true;
-  };
+  // Layout compact SVG nodes in a circular ring for the Dashboard Graph card
+  const miniGraphNodes = useMemo(() => {
+    const list = graphData.nodes.slice(0, 10);
+    return list.map((node, i) => {
+      const angle = (i / Math.max(1, list.length)) * Math.PI * 2 - Math.PI / 2;
+      const rx = i === 0 ? 160 : 160 + Math.cos(angle) * 105;
+      const ry = i === 0 ? 95 : 95 + Math.sin(angle) * 65;
+      return { ...node, x: rx, y: ry };
+    });
+  }, [graphData.nodes]);
 
-  const activeModeObj = LAUNCHER_MODES.find((m) => m.id === targetTool) || LAUNCHER_MODES[0];
+  const miniNodeById = useMemo(() => {
+    const map = new Map();
+    miniGraphNodes.forEach((n) => map.set(n.id, n));
+    return map;
+  }, [miniGraphNodes]);
 
   return (
-    <div ref={pageRef} className="space-y-6">
-      <StudioSectionHeader
-        indexLabel="01 / Overview"
-        title={
-          <>
-            Aveora <span className="italic text-[#C7AD85]">Atelier</span>
-          </>
-        }
-        subtitle={`Private travel intelligence${user?.name ? ` prepared for ${user.name}` : ''}. Grounded exclusively in verified Express 5, FastAPI, and MySQL telemetry.`}
-        actions={
-          <div className="flex flex-wrap items-center gap-3 px-3.5 py-2 rounded-full bg-[#0B111A] border border-white/[0.10] text-[10px] font-mono tabular-nums uppercase tracking-[0.18em] text-[#B8BEC7]">
-            <AtelierStatusDot
-              tone={healthData?.status === 'ok' ? 'live' : 'offline'}
-              label={healthData?.status === 'ok' ? 'Express Online' : 'Express Offline'}
-            />
-            <span className="text-white/[0.18]">|</span>
-            <span className="text-[#C7AD85]">
-              {isAdmin ? 'Admin Tier' : isAuthenticated ? 'Patron Session' : 'Guest Session'}
-            </span>
-          </div>
-        }
-      />
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      {/* ─── LEFT COLUMN (7/12): FEATURED AI EXPERIENCE + DISCOVER DESTINATIONS ─── */}
+      <div className="lg:col-span-7 space-y-5">
+        {/* Featured AI Experience Card */}
+        <section className="relative h-[340px] sm:h-[380px] rounded-2xl overflow-hidden bg-[#0A1416] border border-white/20 shadow-xl">
+          {loadingDest ? (
+            <div className="w-full h-full animate-pulse bg-white/10" />
+          ) : featured ? (
+            <>
+              <img
+                src={resolveDestImage(featured.image_url)}
+                alt={featured.name}
+                className="w-full h-full object-cover"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-[#060E10] via-[#060E10]/40 to-black/25"
+              />
 
-      {/* Bespoke Concierge Desk Command Card */}
-      <section
-        data-atelier-row
-        className="p-4 sm:p-5 rounded-xl bg-[#0B111A] border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_20px_50px_rgba(0,0,0,0.5)] space-y-4"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-3.5 h-3.5 text-[#C7AD85]" />
-            <span className="atelier-kicker text-[#C7AD85]">Concierge Desk</span>
-          </div>
-
-          {/* Pill Mode Switcher */}
-          <div
-            role="tablist"
-            aria-label="Concierge Desk Mode"
-            className="inline-flex items-center p-1 rounded-full bg-[#060A10] border border-white/[0.10]"
-          >
-            {LAUNCHER_MODES.map((mode) => {
-              const active = targetTool === mode.id;
-              return (
-                <button
-                  key={mode.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setTargetTool(mode.id)}
-                  className={`px-4 py-1.5 rounded-full text-[10px] font-sans uppercase tracking-[0.18em] transition-all cursor-pointer ${
-                    active
-                      ? 'bg-[#C7AD85] text-[#05080D] font-semibold'
-                      : 'text-[#858D99] hover:text-white'
-                  }`}
-                >
-                  {mode.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <form
-          onSubmit={handleLaunchPrompt}
-          className="flex flex-col sm:flex-row items-stretch gap-2 p-1.5 rounded-xl bg-[#060A10] border border-white/[0.12] focus-within:border-[#C7AD85] transition-colors"
-        >
-          <input
-            type="text"
-            value={promptInput}
-            onChange={(e) => setPromptInput(e.target.value)}
-            placeholder={activeModeObj.placeholder}
-            aria-label="Atelier concierge inquiry"
-            className="flex-1 bg-transparent px-3.5 py-2 text-sm text-white placeholder-[#858D99] focus:outline-none"
-          />
-          <button
-            type="submit"
-            className="atelier-btn-ivory px-5 py-2.5 inline-flex items-center justify-center gap-2 cursor-pointer shrink-0"
-          >
-            <span>Inquire</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </form>
-
-        {/* Curated Inquiries */}
-        {suggestedPrompts.length > 0 && (
-          <div className="space-y-2">
-            <span className="atelier-kicker block">Curated Inquiries</span>
-            <div className="flex flex-wrap items-center gap-2">
-              {suggestedPrompts.map((q) => (
-                <button
-                  key={q.id}
-                  type="button"
-                  onClick={() =>
-                    navigate(`/ai-studio/assistant?q=${encodeURIComponent(q.question)}`)
-                  }
-                  className="px-3 py-1 rounded-full bg-[#060A10] hover:border-[#C7AD85]/55 border border-white/[0.10] text-[11.5px] text-[#B8BEC7] hover:text-white transition-colors cursor-pointer text-left"
-                >
-                  {q.question}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* 3-Column System Telemetry, Recent Inquiries & Saved Dossiers */}
-      <section
-        data-atelier-row
-        className="grid grid-cols-1 lg:grid-cols-3 gap-4"
-      >
-        {/* Col 1: System Telemetry */}
-        <div className="p-4 sm:p-5 rounded-xl bg-[#0B111A] border border-white/[0.10] flex flex-col gap-3.5 h-full">
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
-            <span className="atelier-kicker text-[#F5F3EF]">System Telemetry</span>
-            <AtelierStatusDot
-              tone={healthData?.status === 'ok' ? 'live' : 'offline'}
-              label={healthData?.status === 'ok' ? 'Nominal' : 'Offline'}
-            />
-          </div>
-
-          {loadingHealth ? (
-            <StudioLoadingSkeleton rows={1} />
-          ) : (
-            <dl className="space-y-2.5 text-xs">
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#858D99]">Express Engine</dt>
-                <dd className="font-mono tabular-nums text-white">
-                  {healthData?.status === 'ok'
-                    ? `Active • ${Math.round(healthData.uptime || 0)}s`
-                    : 'Unreachable'}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#858D99]">Timetable Registry</dt>
-                <dd className="font-mono tabular-nums text-white">
-                  {sourcesHealth?.counts
-                    ? `${sourcesHealth.counts.stations} stns / ${sourcesHealth.counts.trains} trains`
-                    : 'Unavailable'}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#858D99]">Authorization</dt>
-                <dd className="font-mono text-[#C7AD85]">
-                  {isAdmin ? 'Administrator' : isAuthenticated ? 'Authenticated' : 'Guest'}
-                </dd>
-              </div>
-            </dl>
-          )}
-        </div>
-
-        {/* Col 2: Recent Inquiries */}
-        <div className="p-4 sm:p-5 rounded-xl bg-[#0B111A] border border-white/[0.10] flex flex-col gap-3.5 h-full">
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
-            <span className="atelier-kicker text-[#F5F3EF]">Recent Inquiries</span>
-            <Link
-              to="/ai-studio/history"
-              className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C7AD85] hover:underline"
-            >
-              Archive
-            </Link>
-          </div>
-
-          {recentTrips.length > 0 ? (
-            <ul className="space-y-2 text-xs">
-              {recentTrips.map((t) => (
-                <li
-                  key={t.id}
-                  className="flex justify-between gap-2 px-2.5 py-1.5 rounded-md bg-[#060A10] border border-white/[0.06] text-white"
-                >
-                  <span className="truncate">{t.source} &rarr; {t.destination}</span>
-                  <span className="font-mono text-[#C7AD85] shrink-0">{t.travel_mode || 'Rail'}</span>
-                </li>
-              ))}
-            </ul>
-          ) : sessionHistory.length > 0 ? (
-            <ul className="space-y-2 text-xs">
-              {sessionHistory.slice(0, 3).map((h) => (
-                <li
-                  key={h.id}
-                  className="truncate px-2.5 py-1.5 rounded-md bg-[#060A10] border border-white/[0.06] text-[#B8BEC7]"
-                >
-                  &mdash; {h.prompt}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-[#858D99] leading-relaxed">
-              No recent inquiries recorded during this session.
-            </p>
-          )}
-        </div>
-
-        {/* Col 3: Saved Dossiers */}
-        <div className="p-4 sm:p-5 rounded-xl bg-[#0B111A] border border-white/[0.10] flex flex-col gap-3.5 h-full">
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
-            <span className="atelier-kicker text-[#F5F3EF]">Saved Dossiers</span>
-            <Link
-              to="/ai-studio/saved"
-              className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C7AD85] hover:underline"
-            >
-              Index ({savedResults.length})
-            </Link>
-          </div>
-
-          {savedResults.length > 0 ? (
-            <ul className="space-y-2 text-xs">
-              {savedResults.slice(0, 3).map((s) => (
-                <li
-                  key={s.id}
-                  className="truncate px-2.5 py-1.5 rounded-md bg-[#060A10] border border-white/[0.06] text-white"
-                >
-                  &mdash; {s.title || s.content?.slice(0, 48)}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-[#858D99] leading-relaxed">
-              Bookmark concierge notes, itineraries, or RAG findings to build your dossier.
-            </p>
-          )}
-        </div>
-      </section>
-
-      {/* Curated Atelier Modules Grid */}
-      <section className="space-y-5">
-        <div className="flex items-baseline justify-between" data-atelier-heading>
-          <span className="atelier-kicker text-[#C7AD85]">Atelier Modules</span>
-          <span className="text-[10px] font-mono tabular-nums text-[#858D99]">
-            09 Disciplines
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-          {ATELIER_MODULES.map((mod) => {
-            const enabled = canUseTool(mod.auth);
-            return (
-              <Link
-                key={mod.to}
-                to={mod.to}
-                data-atelier-row
-                className="atelier-card p-6 flex flex-col justify-between gap-6 group hover:-translate-y-0.5"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="w-7 h-7 rounded-full bg-[#060A10] border border-[#C7AD85]/30 flex items-center justify-center font-atelier italic text-xs text-[#C7AD85]">
-                      {mod.numeral}
+              {/* Top Row: Location Pill + AI Indicator + Prev/Next */}
+              <div className="absolute top-4 inset-x-4 flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#091416]/75 backdrop-blur-md border border-white/20 text-xs text-[#F5F2EA]">
+                    <MapPin className="w-3.5 h-3.5 text-[#C7AD85]" />
+                    <span>
+                      {featured.state}, {featured.country}
                     </span>
-                    {enabled ? (
-                      <AtelierStatusDot tone="live" label="Available" />
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] text-[#858D99]">
-                        <Lock className="w-3 h-3" />
-                        <span>{mod.auth === 'admin' ? 'Admin' : 'Sign In'}</span>
-                      </span>
-                    )}
-                  </div>
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#C7AD85]/20 backdrop-blur-md border border-[#C7AD85]/50 text-[10.5px] font-mono uppercase tracking-[0.14em] text-[#C7AD85]">
+                    <Sparkles className="w-3 h-3" />
+                    <span>AI Recommended</span>
+                  </span>
+                </div>
 
-                  <h3 className="font-atelier text-2xl font-normal text-white tracking-[-0.01em]">
-                    {mod.name}
-                  </h3>
-                  <p className="text-xs text-[#9BA3B2] leading-relaxed font-light">
-                    {mod.desc}
+                {destinations.length > 1 && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFeaturedIndex((i) => (i - 1 + destinations.length) % destinations.length)
+                      }
+                      aria-label="Previous destination"
+                      className="w-8 h-8 rounded-full bg-[#091416]/75 hover:bg-white/20 border border-white/25 flex items-center justify-center text-white cursor-pointer transition-colors"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFeaturedIndex((i) => (i + 1) % destinations.length)}
+                      aria-label="Next destination"
+                      className="w-8 h-8 rounded-full bg-white text-[#091416] hover:bg-[#C7AD85] flex items-center justify-center cursor-pointer transition-colors"
+                    >
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Bottom Overlay: Title, Description, Actions */}
+              <div className="absolute bottom-5 inset-x-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div className="max-w-lg space-y-1.5">
+                  <h2 className="font-atelier text-3xl sm:text-4xl text-white leading-tight">
+                    {featured.name}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#D0D7D8] font-light line-clamp-2">
+                    {featured.description}
                   </p>
                 </div>
 
-                <div className="pt-3 border-t border-white/[0.08] flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.2em] text-[#C7AD85]">
-                  <span>Enter Discipline</span>
-                  <ArrowRight className="w-3.5 h-3.5 atelier-arrow" />
+                <div className="flex items-center gap-2 shrink-0">
+                  {isAuthenticated && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleFavorite(featured)}
+                      aria-label="Toggle favorite destination"
+                      className={`w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
+                        isFavorited(featured)
+                          ? 'bg-[#C7AD85] border-[#C7AD85] text-[#091416]'
+                          : 'bg-[#091416]/75 border-white/25 text-white hover:border-[#C7AD85]'
+                      }`}
+                    >
+                      <Heart className={`w-4 h-4 ${isFavorited(featured) ? 'fill-current' : ''}`} />
+                    </button>
+                  )}
+                  <Link
+                    to={`/destinations/${featured.slug || featured.id}`}
+                    className="h-10 px-4 rounded-xl bg-white/95 hover:bg-[#C7AD85] text-[#091416] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <span>Explore</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
                 </div>
+              </div>
+            </>
+          ) : (
+            <div className="w-full h-full flex items-center justify-center text-sm text-[#A5A8AD]">
+              No destinations available in database.
+            </div>
+          )}
+        </section>
+
+        {/* Left Bottom: Discover Destinations */}
+        <section className="space-y-3">
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <h3 className="font-atelier text-2xl text-white">Discover Destinations</h3>
+              <p className="text-xs text-[#D0D7D8]">
+                {destinations.length > 0
+                  ? `${destinations.length} verified destinations synced from database`
+                  : 'Curated destinations from Aveora backend'}
+              </p>
+            </div>
+            <Link
+              to="/ai-studio/discover"
+              className="px-3.5 py-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/20 text-xs text-[#F5F2EA] transition-colors"
+            >
+              Explore destinations
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            {discoverCards.map((dest) => (
+              <article
+                key={dest.id}
+                className="group rounded-2xl overflow-hidden bg-white/[0.08] backdrop-blur-md border border-white/15 hover:border-[#C7AD85]/55 flex flex-col justify-between transition-colors"
+              >
+                <Link to={`/destinations/${dest.slug || dest.id}`} className="block relative h-32 bg-[#071113]">
+                  <img
+                    src={resolveDestImage(dest.image_url)}
+                    alt={dest.name}
+                    loading="lazy"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                  <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-[#071113]/75 border border-white/15 text-[10px] text-[#F5F2EA]">
+                    {dest.state || dest.country}
+                  </span>
+                </Link>
+
+                <div className="p-3.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Link
+                      to={`/destinations/${dest.slug || dest.id}`}
+                      className="font-atelier text-lg text-white group-hover:text-[#C7AD85] truncate transition-colors"
+                    >
+                      {dest.name}
+                    </Link>
+                    {isAuthenticated && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleFavorite(dest)}
+                        aria-label={`Favorite ${dest.name}`}
+                        className="text-[#C7AD85] cursor-pointer"
+                      >
+                        <Heart className={`w-3.5 h-3.5 ${isFavorited(dest) ? 'fill-current' : ''}`} />
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-[#D0D7D8] line-clamp-2">{dest.description}</p>
+                  <div className="pt-1 flex items-center justify-between text-[10px] font-mono text-[#C7AD85]">
+                    <span className="truncate">{dest.best_time_to_visit || 'Year-round'}</span>
+                    <Link to={`/destinations/${dest.slug || dest.id}`} className="hover:underline shrink-0">
+                      View &rarr;
+                    </Link>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      {/* ─── RIGHT COLUMN (5/12): INTELLIGENCE + JOURNEY + GRAPH MAP + ANALYTICS ─── */}
+      <div className="lg:col-span-5 space-y-5">
+        {/* Top Row: Two Compact Info Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Card A: Travel Intelligence */}
+          <div className="p-4 rounded-2xl bg-[#F5F2EA]/92 text-[#0D191B] border border-white/40 shadow-lg space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em]">
+                <Compass className="w-3.5 h-3.5 text-[#8B6F3D]" />
+                <span>Travel Intelligence</span>
+              </span>
+              <Link to="/ai-studio/trip-planner" className="text-[10px] font-mono text-[#8B6F3D] hover:underline">
+                AI Plan &rarr;
               </Link>
-            );
-          })}
+            </div>
+            <p className="font-atelier text-xl text-[#0D191B] leading-tight truncate">
+              {featured?.name || 'Select Destination'}
+            </p>
+            <div className="text-xs text-[#2E3D40] space-y-1">
+              <p>
+                <span className="font-semibold">Season:</span>{' '}
+                {featured?.best_time_to_visit || 'Available on destination'}
+              </p>
+              <p className="line-clamp-2">
+                {featured?.safety_info || featured?.local_transport || 'Verified destination intelligence.'}
+              </p>
+            </div>
+          </div>
+
+          {/* Card B: Journey Overview */}
+          <div className="p-4 rounded-2xl bg-[#F3E7E9]/92 text-[#1A1316] border border-white/40 shadow-lg space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em]">
+                <Train className="w-3.5 h-3.5 text-[#7A3E48]" />
+                <span>Journey Overview</span>
+              </span>
+              <Link to="/book" className="text-[10px] font-mono text-[#7A3E48] hover:underline">
+                Book &rarr;
+              </Link>
+            </div>
+            {upcomingJourney ? (
+              <>
+                <p className="font-atelier text-xl text-[#1A1316] truncate">
+                  {upcomingJourney.destination || upcomingJourney.destination_station_code || 'Active Trip'}
+                </p>
+                <div className="text-xs text-[#4A3237] space-y-1 font-mono">
+                  <p className="inline-flex items-center gap-1">
+                    <Calendar className="w-3 h-3" />
+                    <span>
+                      {String(
+                        upcomingJourney.journey_date ||
+                          upcomingJourney.departure_date ||
+                          upcomingJourney.booking_date ||
+                          ''
+                      ).slice(0, 10) || 'Scheduled'}
+                    </span>
+                  </p>
+                  <p className="truncate">
+                    {upcomingJourney.train_number
+                      ? `Train #${upcomingJourney.train_number}`
+                      : upcomingJourney.travel_mode || upcomingJourney.booking_status || 'Confirmed'}
+                  </p>
+                </div>
+              </>
+            ) : (
+              <div className="text-xs text-[#4A3237] space-y-1.5">
+                <p className="font-medium">No upcoming journeys yet</p>
+                <p>Search routes and stays in Book Trip to see your itinerary here.</p>
+              </div>
+            )}
+          </div>
         </div>
-      </section>
+
+        {/* Middle: Interactive Destination Network Graph */}
+        <section className="p-4 rounded-2xl bg-white/[0.10] backdrop-blur-md border border-white/20 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-2 text-xs font-medium text-white">
+              <Share2 className="w-4 h-4 text-[#C7AD85]" />
+              <span>Interactive Network Graph</span>
+            </span>
+            <Link
+              to="/ai-studio/knowledge-graph"
+              className="text-[11px] font-mono text-[#C7AD85] hover:underline"
+            >
+              Full Graph &rarr;
+            </Link>
+          </div>
+
+          {!isAuthenticated ? (
+            <div className="h-48 rounded-xl bg-[#091416]/60 border border-white/10 flex flex-col items-center justify-center text-center p-4 space-y-2">
+              <p className="text-xs text-[#D0D7D8]">
+                Sign in to explore your live city, station, and booking network.
+              </p>
+              <Link
+                to="/login"
+                className="px-4 py-1.5 rounded-full bg-[#C7AD85] text-[#091416] text-xs font-semibold"
+              >
+                Sign In
+              </Link>
+            </div>
+          ) : miniGraphNodes.length === 0 ? (
+            <div className="h-48 rounded-xl bg-[#091416]/60 border border-white/10 flex items-center justify-center text-xs text-[#A5A8AD]">
+              No graph relationships recorded yet.
+            </div>
+          ) : (
+            <div className="relative h-48 rounded-xl bg-[#091416]/55 border border-white/10 overflow-hidden">
+              <svg viewBox="0 0 320 190" className="w-full h-full">
+                {graphData.links.map((lk, idx) => {
+                  const s = miniNodeById.get(lk.source?.id || lk.source);
+                  const t = miniNodeById.get(lk.target?.id || lk.target);
+                  if (!s || !t) return null;
+                  return (
+                    <line
+                      key={idx}
+                      x1={s.x}
+                      y1={s.y}
+                      x2={t.x}
+                      y2={t.y}
+                      stroke="rgba(199,173,133,0.35)"
+                      strokeWidth="1.2"
+                    />
+                  );
+                })}
+                {miniGraphNodes.map((node) => {
+                  const isSelected = selectedNode?.id === node.id;
+                  const fill =
+                    node.group === 'user'
+                      ? '#C7AD85'
+                      : node.group === 'city'
+                      ? '#7DD3FC'
+                      : node.group === 'booking'
+                      ? '#86EFAC'
+                      : '#F5F2EA';
+                  return (
+                    <g
+                      key={node.id}
+                      onClick={() => setSelectedNode(node)}
+                      className="cursor-pointer"
+                    >
+                      <circle
+                        cx={node.x}
+                        cy={node.y}
+                        r={isSelected ? 8 : 5.5}
+                        fill={fill}
+                        stroke="#091416"
+                        strokeWidth="1.5"
+                      />
+                    </g>
+                  );
+                })}
+              </svg>
+
+              {selectedNode && (
+                <div className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-2 rounded-xl bg-[#F5F2EA]/95 text-[#091416] text-xs flex items-center justify-between gap-2 shadow-lg">
+                  <div className="min-w-0">
+                    <span className="text-[9px] font-mono uppercase tracking-wider text-[#8B6F3D] block">
+                      {selectedNode.group}
+                    </span>
+                    <span className="font-medium truncate block">{selectedNode.label}</span>
+                  </div>
+                  <Link
+                    to="/ai-studio/knowledge-graph"
+                    className="text-[10px] font-mono text-[#091416] underline shrink-0"
+                  >
+                    Inspect
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Bottom: Travel Analytics (GET /api/travel/analytics) */}
+        <section className="p-5 rounded-2xl bg-white/[0.10] backdrop-blur-md border border-white/20 space-y-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-white">Travel Analytics</span>
+            <Link to="/ai-studio/history" className="text-[11px] font-mono text-[#C7AD85] hover:underline">
+              Workspace &rarr;
+            </Link>
+          </div>
+
+          {!isAuthenticated ? (
+            <p className="text-xs text-[#D0D7D8]">
+              Sign in to view your route accuracy, AI prediction score, and travel savings.
+            </p>
+          ) : analytics ? (
+            <div className="grid grid-cols-3 gap-2">
+              <RadialMetric
+                value={analytics.route_accuracy ?? 0}
+                max={100}
+                label="Route Accuracy"
+                displayValue={analytics.route_accuracy != null ? `${analytics.route_accuracy}%` : '—'}
+              />
+              <RadialMetric
+                value={analytics.ai_prediction_score ?? 0}
+                max={100}
+                label="AI Score"
+                displayValue={
+                  analytics.ai_prediction_score != null ? `${analytics.ai_prediction_score}%` : '—'
+                }
+              />
+              <RadialMetric
+                value={Math.min(100, Number(analytics.total_saved_time || 0) * 5)}
+                max={100}
+                label={`Saved ₹${Number(analytics.total_saved_money || 0).toLocaleString('en-IN')}`}
+                displayValue={`${Number(analytics.total_saved_time || 0)}h`}
+              />
+            </div>
+          ) : (
+            <p className="text-xs text-[#D0D7D8]">No travel analytics recorded yet.</p>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

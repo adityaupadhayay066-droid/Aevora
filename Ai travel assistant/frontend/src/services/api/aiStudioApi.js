@@ -122,6 +122,8 @@ export const aiStudioApi = {
   predictFare: async (payload) => (await api.post('/ai/predict-fare', payload)).data,
   predictCrowd: async (payload) => (await api.post('/ai/predict-crowd', payload)).data,
   predictOccupancy: async (payload) => (await api.post('/ai/predict-occupancy', payload)).data,
+  predictBehavior: async (payload = {}) => (await api.post('/ai/predict-behavior', payload)).data,
+  retrainModels: async () => (await api.post('/ai/retrain')).data,
   getModelMetrics: async () => (await api.get('/ai/model-metrics')).data,
 
   // ─── RAG Knowledge Explorer ───
@@ -152,6 +154,9 @@ export const aiStudioApi = {
   getTravelHistory: async () => (await api.get('/travel/history')).data,
   saveTrip: async (payload) => (await api.post('/travel/save-trip', payload)).data,
   getUserAnalytics: async () => (await api.get('/travel/analytics')).data,
+  getDestinations: async () => (await api.get('/destinations')).data,
+  getMyBookings: async (params = { page: 1, limit: 5 }) =>
+    (await api.get('/profile/bookings', { params })).data,
   getFavorites: async () => (await api.get('/users/favorites')).data,
   createFavorite: async (payload) => (await api.post('/users/favorites', payload)).data,
   deleteFavorite: async (id) => (await api.delete(`/users/favorites/${encodeURIComponent(id)}`)).data,
