@@ -144,7 +144,11 @@ export const router = createBrowserRouter([
     children: [
       {
         index: true,
-        element: <HomePage />,
+        element: (
+          <RequireAuth>
+            <HomePage />
+          </RequireAuth>
+        ),
       },
       {
         path: 'explore',
@@ -160,7 +164,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'book',
-        element: withSuspense(<TravelBookingPage />),
+        element: <RequireAuth>{withSuspense(<TravelBookingPage />)}</RequireAuth>,
       },
 
       // ─── Authentication Suite (7 Core Routes inside <AuthLayout />) ───
