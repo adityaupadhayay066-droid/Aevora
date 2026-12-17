@@ -4,7 +4,13 @@ import axios from 'axios';
  * Authoritative API client for Aveora
  * Points to the Node.js Express 5 backend server.
  */
-export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+export const API_BASE_URL =
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.DEV
+    ? '/api'
+    : typeof window !== 'undefined'
+    ? `${window.location.protocol}//${window.location.hostname}:5000/api`
+    : 'http://localhost:5000/api');
 export const BACKEND_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, '');
 
 export function resolveMediaUrl(path) {
