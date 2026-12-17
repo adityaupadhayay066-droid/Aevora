@@ -4,12 +4,19 @@ import {
   ArrowLeft,
   ArrowRight,
   Calendar,
+  Cloud,
+  CloudRain,
+  CloudSun,
   Compass,
+  Droplets,
   Heart,
+  Loader2,
   MapPin,
   Share2,
   Sparkles,
+  Sun,
   Train,
+  Wind,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
@@ -21,43 +28,14 @@ function resolveDestImage(url) {
   return resolveMediaUrl(url) || '/images/hero-starry-lake.jpg';
 }
 
-function RadialMetric({ value, max = 100, label, displayValue }) {
-  const pct = Math.max(0, Math.min(100, Math.round((Number(value || 0) / max) * 100)));
-  const r = 34;
-  const c = 2 * Math.PI * r;
-  const offset = c - (pct / 100) * c;
-
-  return (
-    <div className="flex flex-col items-center text-center gap-1.5">
-      <div className="relative w-20 h-20 flex items-center justify-center">
-        <svg className="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
-          <circle
-            cx="40"
-            cy="40"
-            r={r}
-            fill="none"
-            stroke="rgba(255,255,255,0.16)"
-            strokeWidth="7"
-          />
-          <circle
-            cx="40"
-            cy="40"
-            r={r}
-            fill="none"
-            stroke="#C7AD85"
-            strokeWidth="7"
-            strokeLinecap="round"
-            strokeDasharray={c}
-            strokeDashoffset={offset}
-          />
-        </svg>
-        <span className="absolute font-mono text-sm font-semibold text-white">
-          {displayValue}
-        </span>
-      </div>
-      <span className="text-[11px] text-[#D0D7D8]">{label}</span>
-    </div>
-  );
+function describeWmoCode(code) {
+  if (code === 0) return { label: 'Clear Sky', icon: Sun };
+  if (code >= 1 && code <= 3) return { label: 'Partly Cloudy', icon: CloudSun };
+  if (code === 45 || code === 48) return { label: 'Misty / Fog', icon: Cloud };
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return { label: 'Rain / Showers', icon: CloudRain };
+  if (code >= 71 && code <= 77) return { label: 'Snowfall', icon: Cloud };
+  if (code >= 95) return { label: 'Thunderstorm', icon: CloudRain };
+  return { label: 'Cloudy', icon: Cloud };
 }
 
 export default function AIStudioOverviewPage() {
@@ -70,8 +48,8 @@ export default function AIStudioOverviewPage() {
   const [favorites, setFavorites] = useState([]);
   const [graphData, setGraphData] = useState({ nodes: [], links: [] });
   const [selectedNode, setSelectedNode] = useState(null);
-  const [analytics, setAnalytics] = useState(null);
   const [upcomingJourney, setUpcomingJourney] = useState(null);
+  const [weatherState, setWeatherState] = useState({ loading: false, data: null, error: '' });
 
   useEffect(() => {
     let cancelled = false;
@@ -102,7 +80,6 @@ export default function AIStudioOverviewPage() {
     if (!isAuthenticated) {
       setFavorites([]);
       setGraphData({ nodes: [], links: [] });
-      setAnalytics(null);
       setUpcomingJourney(null);
       return undefined;
     }
@@ -111,10 +88,9 @@ export default function AIStudioOverviewPage() {
     Promise.allSettled([
       aiStudioApi.getFavorites(),
       aiStudioApi.getGraphData(),
-      aiStudioApi.getUserAnalytics(),
       aiStudioApi.getMyBookings({ page: 1, limit: 1 }),
       aiStudioApi.getTravelHistory(),
-    ]).then(([favRes, graphRes, analyticsRes, bookingsRes, historyRes]) => {
+    ]).then(([favRes, graphRes, bookingsRes, historyRes]) => {
       if (cancelled) return;
       if (favRes.status === 'fulfilled') {
         const list = Array.isArray(favRes.value?.favorites)
@@ -129,9 +105,6 @@ export default function AIStudioOverviewPage() {
         const links = Array.isArray(graphRes.value.links) ? graphRes.value.links : [];
         setGraphData({ nodes, links });
         if (nodes.length > 0) setSelectedNode(nodes[0]);
-      }
-      if (analyticsRes.status === 'fulfilled' && analyticsRes.value) {
-        setAnalytics(analyticsRes.value);
       }
       const latestBooking =
         bookingsRes.status === 'fulfilled' ? bookingsRes.value?.bookings?.[0] : null;
@@ -148,6 +121,68 @@ export default function AIStudioOverviewPage() {
   }, [isAuthenticated]);
 
   const featured = destinations[featuredIndex] || null;
+
+  useEffect(() => {
+    if (!featured?.name) {
+      setWeatherState({ loading: false, data: null, error: '' });
+      return undefined;
+    }
+    let cancelled = false;
+    setWeatherState((prev) => ({ ...prev, loading: true, error: '' }));
+
+    const fetchLiveWeather = async () => {
+      try {
+        const geoRes = await fetch(
+          `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
+            featured.name
+          )}&count=1&language=en&format=json`
+        );
+        const geoJson = await geoRes.json();
+        const place = geoJson?.results?.[0];
+        if (!place) {
+          if (!cancelled) {
+            setWeatherState({ loading: false, data: null, error: 'Location coordinates unavailable.' });
+          }
+          return;
+        }
+        const forecastRes = await fetch(
+          `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&timezone=auto`
+        );
+        const forecastJson = await forecastRes.json();
+        if (!cancelled && forecastJson?.current) {
+          setWeatherState({
+            loading: false,
+            error: '',
+            data: {
+              city: place.name,
+              temp: Math.round(forecastJson.current.temperature_2m),
+              feelsLike: Math.round(forecastJson.current.apparent_temperature),
+              humidity: Math.round(forecastJson.current.relative_humidity_2m),
+              wind: Math.round(forecastJson.current.wind_speed_10m),
+              code: forecastJson.current.weather_code,
+              high:
+                forecastJson.daily?.temperature_2m_max?.[0] != null
+                  ? Math.round(forecastJson.daily.temperature_2m_max[0])
+                  : null,
+              low:
+                forecastJson.daily?.temperature_2m_min?.[0] != null
+                  ? Math.round(forecastJson.daily.temperature_2m_min[0])
+                  : null,
+            },
+          });
+        }
+      } catch {
+        if (!cancelled) {
+          setWeatherState({ loading: false, data: null, error: 'Live weather unavailable right now.' });
+        }
+      }
+    };
+
+    fetchLiveWeather();
+    return () => {
+      cancelled = true;
+    };
+  }, [featured?.name]);
   const discoverCards = useMemo(() => {
     if (destinations.length <= 1) return destinations;
     return destinations.filter((_, idx) => idx !== featuredIndex).slice(0, 3);
@@ -551,44 +586,65 @@ export default function AIStudioOverviewPage() {
           )}
         </section>
 
-        {/* Bottom: Travel Analytics (GET /api/travel/analytics) */}
+        {/* Bottom: Live Weather & Temperature */}
         <section className="p-5 rounded-2xl bg-white/[0.10] backdrop-blur-md border border-white/20 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-white">Travel Analytics</span>
-            <Link to="/ai-studio/history" className="text-[11px] font-mono text-[#C7AD85] hover:underline">
-              Workspace &rarr;
-            </Link>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-white">
+              Live Weather {featured?.name ? `• ${featured.name}` : ''}
+            </span>
+            <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#C7AD85]">
+              Open-Meteo Live
+            </span>
           </div>
 
-          {!isAuthenticated ? (
-            <p className="text-xs text-[#D0D7D8]">
-              Sign in to view your route accuracy, AI prediction score, and travel savings.
-            </p>
-          ) : analytics ? (
-            <div className="grid grid-cols-3 gap-2">
-              <RadialMetric
-                value={analytics.route_accuracy ?? 0}
-                max={100}
-                label="Route Accuracy"
-                displayValue={analytics.route_accuracy != null ? `${analytics.route_accuracy}%` : '—'}
-              />
-              <RadialMetric
-                value={analytics.ai_prediction_score ?? 0}
-                max={100}
-                label="AI Score"
-                displayValue={
-                  analytics.ai_prediction_score != null ? `${analytics.ai_prediction_score}%` : '—'
-                }
-              />
-              <RadialMetric
-                value={Math.min(100, Number(analytics.total_saved_time || 0) * 5)}
-                max={100}
-                label={`Saved ₹${Number(analytics.total_saved_money || 0).toLocaleString('en-IN')}`}
-                displayValue={`${Number(analytics.total_saved_time || 0)}h`}
-              />
+          {weatherState.loading ? (
+            <div className="py-4 flex items-center gap-2 text-xs text-[#D0D7D8]">
+              <Loader2 className="w-4 h-4 animate-spin text-[#C7AD85]" />
+              <span>Fetching live temperature &amp; weather...</span>
             </div>
+          ) : weatherState.data ? (
+            (() => {
+              const cond = describeWmoCode(weatherState.data.code);
+              const CondIcon = cond.icon;
+              return (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-11 h-11 rounded-xl bg-[#C7AD85]/18 border border-[#C7AD85]/40 flex items-center justify-center">
+                        <CondIcon className="w-5 h-5 text-[#C7AD85]" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-white">{cond.label}</p>
+                        <p className="text-[11px] font-mono text-[#D0D7D8]">
+                          Feels like {weatherState.data.feelsLike}°C
+                          {weatherState.data.high != null && weatherState.data.low != null
+                            ? ` • H:${weatherState.data.high}° L:${weatherState.data.low}°`
+                            : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="font-atelier text-4xl text-white tabular-nums">
+                      {weatherState.data.temp}°C
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-white/10 text-xs font-mono text-[#D0D7D8]">
+                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#091416]/55 border border-white/10">
+                      <Droplets className="w-3.5 h-3.5 text-[#C7AD85]" />
+                      <span>Humidity: {weatherState.data.humidity}%</span>
+                    </div>
+                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#091416]/55 border border-white/10">
+                      <Wind className="w-3.5 h-3.5 text-[#C7AD85]" />
+                      <span>Wind: {weatherState.data.wind} km/h</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()
           ) : (
-            <p className="text-xs text-[#D0D7D8]">No travel analytics recorded yet.</p>
+            <p className="text-xs text-[#D0D7D8]">
+              {weatherState.error || 'Select a destination to view live weather.'}
+            </p>
           )}
         </section>
       </div>
