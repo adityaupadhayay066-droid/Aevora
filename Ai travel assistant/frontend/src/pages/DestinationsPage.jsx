@@ -91,6 +91,25 @@ export default function DestinationsPage() {
           .map(mapDbDestination)
           .filter(Boolean);
 
+        if (
+          routeToClean &&
+          debouncedQuery.toLowerCase() === routeToClean.toLowerCase() &&
+          mapped.length > 0
+        ) {
+          const needle = routeToClean.toLowerCase();
+          const matched =
+            mapped.find((d) => String(d.name || '').toLowerCase() === needle) ||
+            mapped.find((d) => String(d.name || '').toLowerCase().includes(needle)) ||
+            (mapped.length === 1 ? mapped[0] : null);
+          if (matched) {
+            const qs = searchParams.toString();
+            navigate(`/destinations/${matched.slug || matched.id}${qs ? `?${qs}` : ''}`, {
+              replace: true,
+            });
+            return;
+          }
+        }
+
         setDestinations(mapped);
 
         if (!debouncedQuery && activeCategory === 'All Escapes' && mapped.length > 0) {

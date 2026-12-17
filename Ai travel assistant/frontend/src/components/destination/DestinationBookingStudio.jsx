@@ -37,7 +37,7 @@ function openDatePicker(e) {
   }
 }
 
-export default function DestinationBookingStudio({ destination }) {
+export default function DestinationBookingStudio({ destination, initialFrom, initialDate }) {
   const meta = useMemo(() => getDestinationBookingMeta(destination), [destination]);
   const todayISO = useMemo(() => getTodayLocalISO(), []);
   const staysSectionRef = useRef(null);
@@ -67,9 +67,9 @@ export default function DestinationBookingStudio({ destination }) {
     liveTrainStatus,
     isLiveStatusLoading,
   } = useMultiModalSearch({
-    from: meta.defaultOrigin,
+    from: initialFrom || meta.defaultOrigin,
     to: meta.stationQuery,
-    date: addLocalDaysISO(todayISO, 1),
+    date: initialDate || addLocalDaysISO(todayISO, 1),
     passengers: 1,
   });
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   AlertCircle,
@@ -28,6 +28,9 @@ import { useSavedDestinations } from '../hooks/useSavedDestinations';
 
 export default function DestinationDetailPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const initialFrom = (searchParams.get('from') || '').trim();
+  const initialDate = (searchParams.get('date') || '').trim();
   const { isSaved: checkSaved, toggleSave } = useSavedDestinations();
   const reducedMotion = usePrefersReducedMotion();
 
@@ -483,7 +486,12 @@ export default function DestinationDetailPage() {
       </section>
 
       {/* 3.5 Interactive AI Route Advisor, Destination Booking & Post-Booking Hotel / Hostel Stays */}
-      <DestinationBookingStudio key={destination.id} destination={destination} />
+      <DestinationBookingStudio
+        key={`${destination.id}-${initialFrom}-${initialDate}`}
+        destination={destination}
+        initialFrom={initialFrom}
+        initialDate={initialDate}
+      />
 
       {/* 4. Related Indian Sanctuaries */}
       {relatedDestinations.length > 0 && (

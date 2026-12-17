@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowRight,
@@ -124,6 +124,7 @@ function ModeIcon({ mode }) {
 }
 
 export default function TravelBookingPage() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { isAuthenticated } = useAuth();
   const todayISO = useMemo(() => getTodayLocalISO(), []);
@@ -174,8 +175,8 @@ export default function TravelBookingPage() {
   }, [departureDate, returnDate]);
 
   const fetchDestinationAndRoutes = useCallback(
-    async ({ fromCity, toCity, depDate, paxCount }) => {
-      const cleanTo = String(toCity || '').trim();
+    async ({ fromCity, toCity, depDate, paxCount, openDestinationRoute = false, queryParamsString = '' }) => {
+      const cleanTo = String(toCity || '').trim().replace(/\s*\([A-Z0-9]{2,6}\)\s*$/, '').trim();
       const cleanFrom = String(fromCity || '').trim();
       if (!cleanTo) return;
 
@@ -200,6 +201,13 @@ export default function TravelBookingPage() {
             needle.includes(String(d.name || '').toLowerCase()) ||
             String(d.state || '').toLowerCase().includes(needle)
         );
+        if (openDestinationRoute && matched) {
+          setTransportLoading(false);
+          navigate(
+            `/destinations/${matched.slug || matched.id}${queryParamsString ? `?${queryParamsString}` : ''}`
+          );
+          return;
+        }
         setDestInfo(matched || null);
       } catch {
         setDestInfo(null);
@@ -288,18 +296,21 @@ export default function TravelBookingPage() {
     }
     setStep(1);
     setSelectedRoute(null);
-    setSearchParams({
+    const nextParamsObj = {
       ...(cleanFrom ? { from: cleanFrom } : {}),
       to: cleanTo,
       date: departureDate,
       ...(returnDate ? { returnDate } : {}),
       guests: String(guests),
-    });
+    };
+    setSearchParams(nextParamsObj);
     fetchDestinationAndRoutes({
       fromCity: cleanFrom,
       toCity: cleanTo,
       depDate: departureDate,
       paxCount: guests,
+      openDestinationRoute: true,
+      queryParamsString: new URLSearchParams(nextParamsObj).toString(),
     });
   };
 
