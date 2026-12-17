@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { History, Search, Trash2, MapPin } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { History, Search, Trash2, MapPin, Sliders, Bookmark } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
 import { useStudioStorage } from '../../features/ai-studio/hooks/useStudioStorage';
@@ -80,14 +81,31 @@ export default function HistoryPage() {
   return (
     <div ref={pageRef} className="space-y-8">
       <StudioSectionHeader
-        indexLabel="11 / Archive History"
+        indexLabel="11 / My Workspace"
         title={
           <>
-            Inquiry <span className="italic text-[#C7AD85]">Ledger</span>
+            My <span className="italic text-[#C7AD85]">Workspace</span>
           </>
         }
-        subtitle="Searchable browser-session inquiries and account-saved trips from GET /api/travel/history."
+        subtitle="Saved journeys, travel & chat history, and quick access to Personal AI Memory."
       />
+
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Link
+          to="/ai-studio/preferences"
+          className="px-4 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-[#C7AD85]/35 text-xs text-[#F5F2EA] inline-flex items-center gap-2 transition-colors"
+        >
+          <Sliders className="w-3.5 h-3.5 text-[#C7AD85]" />
+          <span>Personal AI Memory &amp; Preferences</span>
+        </Link>
+        <Link
+          to="/ai-studio/saved"
+          className="px-4 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-xs text-[#F5F2EA] inline-flex items-center gap-2 transition-colors"
+        >
+          <Bookmark className="w-3.5 h-3.5 text-[#C7AD85]" />
+          <span>Saved Favorites</span>
+        </Link>
+      </div>
 
       <EstimateDisclaimer text="Account-saved trips from /api/travel/history and server chat transcripts from /api/chatbot/history sync with your Aveora profile; browser session prompts appear below as well." />
 
