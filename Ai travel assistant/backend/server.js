@@ -15,6 +15,7 @@ const { seedTrains } = require('./seeders/trainSeeder');
 const { seedFares } = require('./seeders/seed_fares');
 const { seedChatbotKnowledge } = require('./seeders/chatbotSeeder');
 const { seedAdminPanelData } = require('./seeders/adminPanelSeeder');
+const { seedStories } = require('./seeders/storySeeder');
 const { expirePendingBookings } = require('./services/bookingLifecycleService');
 const { apiLimiter } = require('./middleware/rateLimiter');
 const { antiScrapingShield, honeypotTrapHandler } = require('./middleware/antiScrapingMiddleware');
@@ -405,6 +406,7 @@ sequelize.query('SET FOREIGN_KEY_CHECKS = 0')
         await seedChatbotKnowledge();
         await loadHotelData();
         await seedAdminPanelData();
+        await seedStories();
         console.log('✅ Seeders completed.');
       } catch (seedErr) {
         console.error('⚠️  Seeder warning (non-fatal):', seedErr.message);
