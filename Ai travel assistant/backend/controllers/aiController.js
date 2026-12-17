@@ -1,4 +1,5 @@
 const aiService = require('../services/aiService');
+const geminiService = require('../services/geminiService');
 const { 
     AiPrediction, 
     FareForecast, 
@@ -281,6 +282,53 @@ const updateMemoryProfile = async (req, res) => {
     }
 };
 
+const generateGeminiItinerary = async (req, res) => {
+    try {
+        const {
+            destination,
+            origin,
+            startDate,
+            endDate,
+            durationDays,
+            budget,
+            travelers,
+            preferences
+        } = req.body || {};
+
+        if (!destination || !String(destination).trim()) {
+            return res.status(400).json({ message: 'Destination is required to generate an itinerary.' });
+        }
+
+        const result = await geminiService.generateTravelItinerary({
+            destination,
+            origin,
+            startDate,
+            endDate,
+            durationDays,
+            budget,
+            travelers,
+            preferences
+        });
+
+        logPrediction(
+            req.user?.id,
+            'GEMINI_ITINERARY',
+            { destination, origin, durationDays, budget, travelers, preferences },
+            { model: result.model, days: result.itinerary?.days?.length || 0 },
+            1.0
+        );
+
+        return res.json(result);
+    } catch (error) {
+        const status = error.statusCode || 500;
+        console.error('Gemini itinerary error:', error.message);
+        return res.status(status).json({
+            success: false,
+            message: error.message || 'Unable to generate AI itinerary.'
+        });
+    }
+};
+
 module.exports = {
     getDelayPrediction,
     getFareForecast,
@@ -292,6 +340,7 @@ module.exports = {
     triggerRetraining,
     getModelStatusMetrics,
     getCopilotQuery,
+    generateGeminiItinerary,
     getMemoryProfile,
     updateMemoryProfile
 };

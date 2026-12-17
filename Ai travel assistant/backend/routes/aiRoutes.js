@@ -13,6 +13,7 @@ const {
     triggerRetraining,
     getModelStatusMetrics,
     getCopilotQuery,
+    generateGeminiItinerary,
     getMemoryProfile,
     updateMemoryProfile
 } = require('../controllers/aiController');
@@ -31,6 +32,7 @@ router.post('/predict-behavior', protect, getUserBehaviorProfile);
 router.post('/retrain', adminProtect, triggerRetraining);
 router.get('/model-metrics', protect, getModelStatusMetrics);
 router.post('/copilot/query', protect, getCopilotQuery);
+router.post('/gemini-itinerary', protect, generateGeminiItinerary);
 router.get('/memory/profile', protect, getMemoryProfile);
 router.post('/memory/update', protect, updateMemoryProfile);
 
