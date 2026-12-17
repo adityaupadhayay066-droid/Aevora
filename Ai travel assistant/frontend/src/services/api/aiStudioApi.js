@@ -104,6 +104,8 @@ export const aiStudioApi = {
 
   // ─── Copilot & Trip Planning ───
   queryCopilot: async (query) => (await api.post('/ai/copilot/query', { query })).data,
+  generateGeminiItinerary: async (payload) =>
+    (await api.post('/ai/gemini-itinerary', payload)).data,
   recommendRoute: async (payload) => (await api.post('/ai/recommend-route', payload)).data,
   recommendFood: async (payload) => (await api.post('/ai/recommend-food', payload)).data,
   optimizeRoute: async (payload) => (await api.post('/travel/optimize', payload)).data,

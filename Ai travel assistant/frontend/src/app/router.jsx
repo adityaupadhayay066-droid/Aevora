@@ -8,7 +8,7 @@ import RequireAdmin from '../components/auth/RequireAdmin';
 const RouteExplorerPage = lazy(() => import('../pages/RouteExplorerPage'));
 const DestinationsPage = lazy(() => import('../pages/DestinationsPage'));
 const DestinationDetailPage = lazy(() => import('../pages/DestinationDetailPage'));
-const JourneyPlannerPage = lazy(() => import('../pages/JourneyPlannerPage'));
+const TravelBookingPage = lazy(() => import('../pages/TravelBookingPage'));
 const LoginPage = lazy(() => import('../pages/LoginPage'));
 const ProfilePage = lazy(() => import('../pages/ProfilePage'));
 const SosPage = lazy(() => import('../pages/SosPage'));
@@ -158,8 +158,8 @@ export const router = createBrowserRouter([
         element: <RequireAuth>{withSuspense(<DestinationDetailPage />)}</RequireAuth>,
       },
       {
-        path: 'plan',
-        element: <RequireAuth>{withSuspense(<JourneyPlannerPage />)}</RequireAuth>,
+        path: 'book',
+        element: withSuspense(<TravelBookingPage />),
       },
 
       // ─── Authentication Suite (7 Core Routes inside <AuthLayout />) ───

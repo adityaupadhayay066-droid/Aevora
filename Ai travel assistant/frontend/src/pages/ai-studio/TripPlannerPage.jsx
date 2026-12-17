@@ -39,6 +39,7 @@ export default function TripPlannerPage() {
   const [refinement, setRefinement] = useState('');
 
   const [planResult, setPlanResult] = useState(null);
+  const [geminiResult, setGeminiResult] = useState(null);
   const [foodResult, setFoodResult] = useState(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -66,8 +67,16 @@ export default function TripPlannerPage() {
     }`;
 
     try {
-      const [copilotRes, foodRes] = await Promise.allSettled([
-        aiStudioApi.queryCopilot(promptText),
+      const [geminiRes, foodRes] = await Promise.allSettled([
+        aiStudioApi.generateGeminiItinerary({
+          destination: destination.trim(),
+          origin: origin.trim(),
+          startDate,
+          durationDays: Number(days) || 3,
+          budget: Number(budget) || 12000,
+          travelers: Number(travelers) || 2,
+          preferences: extraNote ? [...interests, extraNote] : interests,
+        }),
         aiStudioApi.recommendFood({
           destination,
           budget: budget < 6000 ? 'Low' : budget > 18000 ? 'High' : 'Moderate',
@@ -78,17 +87,27 @@ export default function TripPlannerPage() {
         }),
       ]);
 
-      if (copilotRes.status === 'fulfilled') {
-        setPlanResult(copilotRes.value);
+      if (geminiRes.status === 'fulfilled' && geminiRes.value?.itinerary) {
+        const it = geminiRes.value.itinerary;
+        setGeminiResult(geminiRes.value);
+        setPlanResult({
+          reasoning: `${it.days.length}-day itinerary for ${it.destination}. Best season: ${it.bestSeason}. ${it.weatherConsiderations}`,
+          sources: [`Gemini (${geminiRes.value.model || 'gemini'})`],
+          cost_breakdown: {
+            ticket_fare: 0,
+            catering_meals: 0,
+            predicted_total: it.estimatedTotalActivityCostInr || Number(budget),
+          },
+        });
         appendSessionHistory({
           module: 'trip-planner',
           prompt: promptText,
-          response: copilotRes.value?.reasoning || 'Copilot itinerary generated',
+          response: `${it.days.length}-day Gemini itinerary for ${it.destination}`,
         });
       } else {
         setErrorMsg(
-          copilotRes.reason?.response?.data?.message ||
-            'Failed to reach /api/ai/copilot/query. Ensure Express and FastAPI services are active.'
+          geminiRes.reason?.response?.data?.message ||
+            'Failed to generate Gemini itinerary. Please check your connection and try again.'
         );
       }
 
@@ -333,6 +352,33 @@ export default function TripPlannerPage() {
                   </div>
                 )}
               </div>
+
+              {geminiResult?.itinerary?.days?.length > 0 && (
+                <div className="space-y-4">
+                  <h3 className="atelier-kicker text-[#C7AD85]">Day-by-Day Gemini Itinerary</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {geminiResult.itinerary.days.map((d) => (
+                      <div key={d.day} className="p-4 rounded-lg bg-[#0B111A] border atelier-hairline space-y-2.5">
+                        <p className="font-atelier text-xl text-white">
+                          Day {d.day}: <span className="text-[#C7AD85]">{d.title}</span>
+                        </p>
+                        <ul className="space-y-2 text-xs">
+                          {d.activities.map((act, idx) => (
+                            <li key={idx} className="p-2.5 rounded bg-[#060A10] border border-white/[0.06]">
+                              <div className="flex justify-between font-mono text-[10px] text-[#C7AD85]">
+                                <span>{act.timeSlot}</span>
+                                <span>₹{Number(act.estimatedCostInr || 0).toLocaleString('en-IN')}</span>
+                              </div>
+                              <p className="text-[#F5F3EF] font-medium mt-0.5">{act.title}</p>
+                              <p className="text-[#858D99] mt-0.5">{act.description}</p>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* 3-Column Architectural Breakdown */}
               <div className="grid grid-cols-1 md:grid-cols-3 border-y atelier-hairline divide-y md:divide-y-0 md:divide-x divide-[#C7AD85]/16">

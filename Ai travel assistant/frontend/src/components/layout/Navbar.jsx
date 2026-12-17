@@ -9,6 +9,7 @@ import {
   LogOut,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   User as UserIcon,
   Wallet,
 } from 'lucide-react';
@@ -24,9 +25,9 @@ import WalletPopover, { formatINR } from '../wallet/WalletPopover';
 const PUBLIC_NAV_LINKS = [
   { name: 'Home', path: '/' },
   { name: 'Destinations', path: '/destinations', hasDropdown: true },
-  { name: 'AI Planner', path: '/plan' },
+  { name: 'Book Trip', path: '/book' },
   { name: 'Experiences', path: '/explore' },
-  { name: 'AI Studio', path: '/ai-studio', icon: AtelierEmblem },
+  { name: 'AI Studio', path: '/ai-studio', icon: Sparkles, isAiStudio: true },
   { name: 'About', path: '/about' },
 ];
 
@@ -34,8 +35,8 @@ const DASHBOARD_NAV_LINKS = [
   { name: 'Home', path: '/' },
   { name: 'Destinations', path: '/destinations', hasDropdown: true },
   { name: 'My Trips', path: '/dashboard/trips' },
-  { name: 'AI Planner', path: '/plan' },
-  { name: 'Experiences', path: '/explore' },
+  { name: 'Book Trip', path: '/book' },
+  { name: 'AI Studio', path: '/ai-studio', icon: Sparkles, isAiStudio: true },
 ];
 
 const focusRing =
@@ -433,15 +434,25 @@ export default function Navbar() {
                   key={link.name}
                   to={link.path}
                   aria-current={active ? 'page' : undefined}
-                  className={`relative inline-flex items-center gap-1.5 py-1.5 font-sans text-[10.5px] lg:text-[11px] uppercase tracking-[0.16em] whitespace-nowrap transition-all duration-200 ${
-                    reducedMotion ? '' : 'hover:-translate-y-0.5'
-                  } ${focusRing} ${
-                    active ? 'text-white font-medium' : 'text-[#B8BEC7] hover:text-white'
-                  }`}
+                  className={
+                    link.isAiStudio
+                      ? `relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border font-sans text-[10.5px] lg:text-[11px] uppercase tracking-[0.16em] whitespace-nowrap transition-all duration-200 ${
+                          reducedMotion ? '' : 'hover:-translate-y-0.5'
+                        } ${focusRing} ${
+                          active
+                            ? 'border-[#C7AD85] bg-[#C7AD85]/20 text-[#F5F2EA] font-medium'
+                            : 'border-[#C7AD85]/35 bg-[#C7AD85]/10 text-[#C7AD85] hover:border-[#C7AD85]/70 hover:bg-[#C7AD85]/18 hover:text-[#F5F2EA]'
+                        }`
+                      : `relative inline-flex items-center gap-1.5 py-1.5 font-sans text-[10.5px] lg:text-[11px] uppercase tracking-[0.16em] whitespace-nowrap transition-all duration-200 ${
+                          reducedMotion ? '' : 'hover:-translate-y-0.5'
+                        } ${focusRing} ${
+                          active ? 'text-white font-medium' : 'text-[#B8BEC7] hover:text-white'
+                        }`
+                  }
                 >
-                  {LinkIcon && <LinkIcon className="w-3 h-3 text-[#C7AD85] shrink-0" />}
+                  {LinkIcon && <LinkIcon className="w-3.5 h-3.5 text-[#C7AD85] shrink-0" />}
                   <span>{link.name}</span>
-                  {active && (
+                  {active && !link.isAiStudio && (
                     <motion.span
                       layoutId="navbarActiveUnderline"
                       className="absolute inset-x-0 -bottom-0.5 h-[1.5px] bg-[#C7AD85] rounded-full"
@@ -594,12 +605,12 @@ export default function Navbar() {
 
                     <Link
                       role="menuitem"
-                      to="/plan"
+                      to="/book"
                       onClick={() => setUserMenuOpen(false)}
                       className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[#B8BEC7] hover:text-white hover:bg-white/[0.06] transition-colors ${focusRing}`}
                     >
                       <Compass className="w-3.5 h-3.5 text-[#C7AD85]" />
-                      <span>My Itineraries</span>
+                      <span>Book a Trip</span>
                     </Link>
 
                     <Link

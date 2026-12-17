@@ -1,6 +1,6 @@
 const axios = require('axios');
 
-const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash'];
 
 function sanitizeText(val, maxLen = 120) {
   return String(val || '').trim().slice(0, maxLen);

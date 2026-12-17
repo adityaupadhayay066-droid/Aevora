@@ -66,15 +66,15 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* AI Planner */}
+          {/* Travel & AI */}
           <div className="col-span-1 md:col-span-2 space-y-3">
             <h4 className="text-[10px] uppercase tracking-[0.24em] text-white font-semibold">
-              AI Planner
+              Travel &amp; AI
             </h4>
             <ul className="space-y-2.5 text-xs text-[#B8BEC7]">
               <li>
-                <Link to="/plan" className="hover:text-[#C7AD85] transition-colors">
-                  Journey Planner
+                <Link to="/book" className="hover:text-[#C7AD85] transition-colors">
+                  Book &amp; Plan Trip
                 </Link>
               </li>
               <li>
