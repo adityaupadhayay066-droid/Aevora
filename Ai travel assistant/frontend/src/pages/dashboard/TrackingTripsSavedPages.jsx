@@ -280,7 +280,7 @@ export function DashboardTripsPage() {
             <Link to="/dashboard/hotels" className="atelier-btn-ghost px-3.5 py-2 text-xs">
               + Book Hotel
             </Link>
-            <Link to="/plan" className="atelier-btn-brass px-4 py-2 text-xs">
+            <Link to="/book" className="atelier-btn-brass px-4 py-2 text-xs">
               + Plan Trip
             </Link>
           </div>
@@ -446,7 +446,7 @@ export function DashboardTripsPage() {
                     </p>
                     <div className="pt-2">
                       <Link
-                        to={`/plan?from=${encodeURIComponent(trip.source || '')}&to=${encodeURIComponent(trip.destination || '')}`}
+                        to={`/book?from=${encodeURIComponent(trip.source || '')}&to=${encodeURIComponent(trip.destination || '')}`}
                         className="text-[11px] font-mono text-[#C4A77D] hover:underline"
                       >
                         Open in Guide &amp; Planner &rarr;

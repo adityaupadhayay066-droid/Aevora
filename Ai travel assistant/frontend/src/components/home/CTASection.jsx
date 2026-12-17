@@ -35,7 +35,7 @@ export default function CTASection() {
 
           <div className="flex flex-wrap items-center justify-center gap-4">
             <Button
-              to="/plan"
+              to="/book"
               variant="forest"
               size="lg"
               icon={ArrowRight}

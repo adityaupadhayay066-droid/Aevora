@@ -175,7 +175,7 @@ export default function ProfilePage() {
                     </p>
                   </div>
                 </div>
-                <Button to="/plan" variant="forest" size="sm" className="w-full justify-center mt-2">
+                <Button to="/book" variant="forest" size="sm" className="w-full justify-center mt-2">
                   <span>Open Journey Planner</span>
                   <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
                 </Button>

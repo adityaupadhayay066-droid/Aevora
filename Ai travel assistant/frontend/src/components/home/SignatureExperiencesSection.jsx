@@ -62,7 +62,7 @@ const EXPERIENCES = [
       'Restorative sanctuaries spanning heritage havelis, lakeside properties, and design-forward social hostels.',
     image:
       'https://images.unsplash.com/photo-1599661046289-e31897846e41?auto=format&fit=crop&w=1400&q=85',
-    to: '/plan',
+    to: '/book',
   },
 ];
 
@@ -92,7 +92,7 @@ export default function SignatureExperiencesSection() {
           </div>
 
           <Link
-            to="/plan"
+            to="/book"
             className="self-start lg:self-auto inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-white/15 bg-[#0B111A] hover:border-[#C7AD85]/60 text-[11px] font-sans uppercase tracking-[0.18em] text-[#C7AD85] hover:text-white transition-colors"
           >
             <Compass className="w-3.5 h-3.5" />

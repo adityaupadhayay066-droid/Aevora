@@ -19,7 +19,7 @@ export default function PlaceholderPage({ title, description }) {
       desc: 'Discover secluded mountain retreats, coastal cliff trails, ancient biosphere reserves, and heritage sanctuaries.',
       tag: 'Destination Index',
     },
-    '/plan': {
+    '/book': {
       title: 'Autonomous Journey Planner',
       desc: 'Plan end-to-end itineraries with calculated telescopic fares, cluster transfers, and optimal connection windows.',
       tag: 'Phase 2 Architecture',

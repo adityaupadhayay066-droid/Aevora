@@ -32,10 +32,10 @@ export default function DestinationCTA() {
 
         <div className="flex flex-wrap items-center gap-3 shrink-0">
           <Link
-            to="/plan"
+            to="/book"
             className="px-7 py-3.5 rounded-[4px] bg-[#C8AD80] hover:bg-[#d6be96] text-[#080E0B] text-xs font-semibold uppercase tracking-[0.2em] inline-flex items-center gap-2 transition-colors group"
           >
-            <span>Open AI Planner</span>
+            <span>Book & Plan Trip</span>
             <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
           </Link>
         </div>

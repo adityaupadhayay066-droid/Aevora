@@ -172,7 +172,7 @@ export default function StoryDetailPage() {
               <span>Explore More Stories</span>
             </Link>
             <Link
-              to="/plan"
+              to="/book"
               className="px-5 py-2.5 bg-[#191E24] border border-[#C6A76A]/50 text-[10.5px] font-sans uppercase tracking-[0.2em] text-[#F5F2EA] hover:border-[#C6A76A] transition-colors"
             >
               Plan This Journey

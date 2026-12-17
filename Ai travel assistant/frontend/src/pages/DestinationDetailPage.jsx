@@ -253,7 +253,7 @@ export default function DestinationDetailPage() {
               </button>
 
               <Link
-                to={`/plan?to=${encodeURIComponent(destination.name)}`}
+                to={`/book?to=${encodeURIComponent(destination.name)}`}
                 className="px-5 py-3 rounded-[4px] bg-[#101A14]/85 hover:border-[#C8AD80]/60 border border-[rgba(200,173,128,0.22)] text-[#F3F1E9] text-xs uppercase tracking-[0.18em] inline-flex items-center gap-2 transition-colors"
               >
                 <Navigation className="w-3.5 h-3.5 text-[#C8AD80]" />
@@ -470,10 +470,10 @@ export default function DestinationDetailPage() {
                     <ArrowUpRight className="w-4 h-4" />
                   </button>
                   <Link
-                    to={`/plan?to=${encodeURIComponent(destination.name)}`}
+                    to={`/book?to=${encodeURIComponent(destination.name)}`}
                     className="w-full py-2.5 rounded-[4px] bg-[#142019] hover:border-[#C8AD80] border border-[rgba(200,173,128,0.22)] text-[#F3F1E9] text-[11px] font-mono uppercase tracking-[0.16em] flex items-center justify-center gap-2 transition-colors"
                   >
-                    <span>Open 3D AI Planner</span>
+                    <span>Book & Plan Journey</span>
                   </Link>
                 </div>
               </div>

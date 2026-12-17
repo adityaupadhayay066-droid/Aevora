@@ -212,13 +212,13 @@ export default function DashboardOverviewPage() {
         }
       }
       navigate(
-        `/plan?to=${encodeURIComponent(query)}&date=${encodeURIComponent(
+        `/book?to=${encodeURIComponent(query)}&date=${encodeURIComponent(
           departureDate
         )}&returnDate=${encodeURIComponent(returnDate)}&passengers=${travelers}`
       );
     } catch {
       navigate(
-        `/plan?to=${encodeURIComponent(query)}&date=${encodeURIComponent(
+        `/book?to=${encodeURIComponent(query)}&date=${encodeURIComponent(
           departureDate
         )}&returnDate=${encodeURIComponent(returnDate)}&passengers=${travelers}`
       );

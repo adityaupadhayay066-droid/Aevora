@@ -98,7 +98,7 @@ export default function AIConciergePreview({ onPickDestination }) {
           summary: replyText,
           highlights: matchedPreset?.highlights || [
             'Matches verified corridor preferences and seasonal climate windows.',
-            'Explore multi-modal connections inside the AI Planner or Route Atlas.',
+            'Explore multi-modal connections inside AI Studio or Route Atlas.',
           ],
           destinations: matchedPreset?.destinations || ['Kashmir', 'Japan', 'Switzerland'],
           to: matchedPreset?.to || '/ai-studio/assistant',

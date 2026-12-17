@@ -146,7 +146,7 @@ export default function RouteExplorerPage() {
           </button>
 
           <Link
-            to="/plan"
+            to="/book"
             className="px-3.5 py-1.5 rounded-[2px] bg-[#142219]/90 hover:bg-[#315B40] border border-[#C4A77D]/40 backdrop-blur-md text-[10px] uppercase tracking-[0.18em] text-[#F1F3ED] flex items-center gap-1.5 transition-colors"
           >
             <LayoutGrid className="w-3 h-3 text-[#C4A77D]" />

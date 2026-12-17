@@ -27,8 +27,8 @@ const STEPS = [
     image:
       'https://images.unsplash.com/photo-1599661046289-e31897846e41?auto=format&fit=crop&w=1400&q=85',
     alt: 'Sandstone palace courtyard and heritage architecture in Jaipur',
-    ctaLabel: 'Open AI Planner',
-    to: '/plan',
+    ctaLabel: 'Book & Plan Trip',
+    to: '/book',
   },
   {
     number: '03',

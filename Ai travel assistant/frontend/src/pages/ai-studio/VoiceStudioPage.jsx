@@ -275,7 +275,7 @@ export default function VoiceStudioPage() {
                       ? '/explore'
                       : intent.includes('hotel') || intent.includes('stay')
                       ? '/dashboard/hotels'
-                      : '/plan';
+                      : '/book';
                   return (
                     <div className="pt-2">
                       <Link
