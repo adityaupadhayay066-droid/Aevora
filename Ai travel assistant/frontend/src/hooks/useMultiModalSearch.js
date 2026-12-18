@@ -25,19 +25,23 @@ function normalizeBackendTransport(item, idx, sourceMeta, destMeta, topLevelDist
       ? 'transit'
       : 'rail';
 
-  const sLat = Number(sourceMeta?.latitude ?? 22.5);
-  const sLng = Number(sourceMeta?.longitude ?? 78.9);
-  const dLat = Number(destMeta?.latitude ?? sourceMeta?.latitude ?? 22.5);
-  const dLng = Number(destMeta?.longitude ?? sourceMeta?.longitude ?? 78.9);
+  const hasSrcCoords =
+    item.source_lat != null || (sourceMeta?.latitude != null && sourceMeta?.longitude != null);
+  const hasDstCoords =
+    item.dest_lat != null || (destMeta?.latitude != null && destMeta?.longitude != null);
+  const sLat = Number(item.source_lat ?? sourceMeta?.latitude ?? 22.5);
+  const sLng = Number(item.source_lng ?? sourceMeta?.longitude ?? 78.9);
+  const dLat = Number(item.dest_lat ?? destMeta?.latitude ?? sLat);
+  const dLng = Number(item.dest_lng ?? destMeta?.longitude ?? sLng);
 
   const srcCode = item.source_station_code || item.source_code || sourceMeta?.station_code || 'ORG';
   const dstCode = item.destination_station_code || item.destination_code || destMeta?.station_code || 'DST';
 
   const durationMin = item.duration_hours
     ? Math.round(Number(item.duration_hours) * 60)
-    : Number(item.durationMin || 240);
+    : Number(item.durationMin || 0);
 
-  const fare = Number(item.price || item.fare_inr || item.fare || 1450);
+  const fare = Number(item.price || item.fare_inr || item.fare || 0);
 
   const normalizedLegs =
     Array.isArray(item.legs) && item.legs.length > 0

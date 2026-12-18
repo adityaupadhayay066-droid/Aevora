@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import gsap from 'gsap';
 import {
   Search, Train, Plane, Bus, Ship,
-  ChevronDown, ChevronUp, RotateCcw, ArrowUpDown
+  ChevronDown, ChevronUp, RotateCcw, ArrowUpDown, ArrowRightLeft
 } from 'lucide-react';
 import { CAMERA_PRESETS, TRANSPORT_MODES, formatDuration } from '../../data/routeExplorerData';
 import StationAutocompleteInput from '../search/StationAutocompleteInput';
@@ -25,6 +25,8 @@ export default function RouteFilterBar({
   setOriginQuery,
   destinationQuery,
   setDestinationQuery,
+  departureDate,
+  setDepartureDate,
   activeModes,
   toggleMode,
   sortBy,
@@ -32,6 +34,8 @@ export default function RouteFilterBar({
   isLoading,
   dataSource,
   searchMessage,
+  searchError,
+  hasSearched,
   reducedMotion,
   onSelectRoute,
   onSearch,
@@ -41,6 +45,10 @@ export default function RouteFilterBar({
   const [collapsed, setCollapsed] = useState(false);
   const [activePreset, setActivePreset] = useState('india-hub');
   const panelRef = useRef(null);
+  const todayISO = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  })();
 
   useEffect(() => {
     if (reducedMotion || !panelRef.current) return;
@@ -60,7 +68,7 @@ export default function RouteFilterBar({
     <aside
       ref={panelRef}
       aria-label="Corridor Index and Multi-Modal Search"
-      className="w-full sm:w-[348px] lg:w-[310px] xl:w-[372px] rounded-[2px] bg-[#0E1511]/88 backdrop-blur-md border border-[#C4A77D]/18 shadow-[0_24px_60px_rgba(0,0,0,0.65)] overflow-hidden font-atelier-sans"
+      className="w-full sm:w-[360px] lg:w-[320px] xl:w-[380px] rounded-[2px] bg-[#0E1511]/90 backdrop-blur-md border border-[#C4A77D]/18 shadow-[0_24px_60px_rgba(0,0,0,0.65)] overflow-visible font-atelier-sans"
     >
       {/* Editorial Header */}
       <div className="px-4 py-3 flex items-center justify-between border-b border-[#C4A77D]/16">
@@ -88,16 +96,16 @@ export default function RouteFilterBar({
       </div>
 
       {!collapsed && (
-        <div className="p-4 space-y-4 max-h-[58vh] lg:max-h-[calc(100vh-18rem)] overflow-y-auto">
-          {/* Station Autocomplete Search */}
+        <div className="p-4 space-y-4">
+          {/* Station Autocomplete Search (outside scroll area so dropdowns never clip) */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               onSearch?.();
             }}
-            className="space-y-2.5"
+            className="relative z-30 space-y-2.5"
           >
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-[1fr_auto_1fr] gap-1.5 items-center">
               <StationAutocompleteInput
                 compact
                 value={originQuery}
@@ -105,6 +113,18 @@ export default function RouteFilterBar({
                 placeholder="Origin (e.g. NDLS)"
                 iconColor="#91B39A"
               />
+              <button
+                type="button"
+                onClick={() => {
+                  setOriginQuery?.(destinationQuery);
+                  setDestinationQuery?.(originQuery);
+                }}
+                title="Swap origin and destination"
+                aria-label="Swap origin and destination"
+                className="h-9 w-8 rounded-[2px] border border-[#C4A77D]/20 hover:border-[#C4A77D]/55 bg-[#142219]/60 flex items-center justify-center text-[#C4A77D] hover:text-white transition-colors cursor-pointer"
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+              </button>
               <StationAutocompleteInput
                 compact
                 value={destinationQuery}
@@ -113,6 +133,17 @@ export default function RouteFilterBar({
                 iconColor="#C4A77D"
               />
             </div>
+
+            {setDepartureDate && (
+              <input
+                type="date"
+                min={todayISO}
+                value={departureDate || ''}
+                onChange={(e) => setDepartureDate(e.target.value)}
+                aria-label="Departure date"
+                className="w-full h-9 px-2.5 rounded-[2px] bg-[#0B100D]/80 border border-[#C4A77D]/20 focus:border-[#C4A77D] focus:outline-none text-[11px] font-mono tabular-nums text-[#F1F3ED] [color-scheme:dark]"
+              />
+            )}
 
             <div className="flex items-center gap-2">
               <button
@@ -134,12 +165,20 @@ export default function RouteFilterBar({
               </button>
             </div>
 
-            {searchMessage && (
+            {searchError && (
+              <p className="text-[10.5px] font-mono text-[#FCA5A5] leading-snug">
+                {searchError}
+              </p>
+            )}
+
+            {searchMessage && !searchError && (
               <p className="text-[10px] font-mono text-[#91B39A] leading-snug">
                 {searchMessage}
               </p>
             )}
           </form>
+
+          <div className="space-y-4 max-h-[42vh] lg:max-h-[calc(100vh-26rem)] overflow-y-auto pr-0.5">
 
           {/* Transport Modes */}
           <div className="pt-2 border-t border-[#C4A77D]/14">
@@ -238,18 +277,22 @@ export default function RouteFilterBar({
             ) : routes.length === 0 ? (
               <div className="p-4 rounded-[2px] bg-[#111A14]/80 border border-[#C4A77D]/16 text-center space-y-2.5">
                 <p className="font-atelier text-lg text-[#F1F3ED]">
-                  No Matching Corridors
+                  {hasSearched ? 'No Matching Corridors' : 'Search Live Corridors'}
                 </p>
                 <p className="text-[11px] text-[#8E9B90]">
-                  Clear your station filter or enable additional transport disciplines.
+                  {hasSearched
+                    ? 'Try another origin/destination, travel date, or enable more transport modes.'
+                    : 'Enter an origin and destination above to query verified live routes.'}
                 </p>
-                <button
-                  type="button"
-                  onClick={onReset}
-                  className="atelier-btn-brass px-3.5 py-1.5 cursor-pointer"
-                >
-                  Reset Filters
-                </button>
+                {hasSearched && (
+                  <button
+                    type="button"
+                    onClick={onReset}
+                    className="atelier-btn-brass px-3.5 py-1.5 cursor-pointer"
+                  >
+                    Reset Filters
+                  </button>
+                )}
               </div>
             ) : (
               <div className="divide-y divide-[#C4A77D]/16 border-y border-[#C4A77D]/16">
@@ -290,6 +333,7 @@ export default function RouteFilterBar({
                 })}
               </div>
             )}
+          </div>
           </div>
         </div>
       )}
