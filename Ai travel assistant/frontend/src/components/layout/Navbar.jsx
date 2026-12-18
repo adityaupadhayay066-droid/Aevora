@@ -26,7 +26,7 @@ const PUBLIC_NAV_LINKS = [
   { name: 'Home', path: '/' },
   { name: 'Book Trip', path: '/book' },
   { name: 'Destinations', path: '/destinations', hasDropdown: true },
-  { name: 'Experiences', path: '/explore' },
+  { name: 'Route Explorer', path: '/explore' },
   { name: 'AI Studio', path: '/ai-studio', icon: Sparkles, isAiStudio: true },
   { name: 'About', path: '/about' },
 ];

@@ -130,6 +130,7 @@ function normalizeBackendTransport(item, idx, sourceMeta, destMeta, topLevelDist
 
   return {
     id: `live-${item.id || item.train_number || idx}-${mode}`,
+    hasCoordinates: hasSrcCoords && hasDstCoords,
     name: `${item.depStation || srcCode} → ${item.arrStation || dstCode}`,
     tagline: `${item.name || item.train_name || mode.toUpperCase()} • ${item.route_type || (normalizedLegs.length > 1 ? 'Multi-Modal' : 'Direct')}`,
     badge: item.route_type === 'Connecting' ? 'Multi-Modal Transfer' : `Verified ${mode.toUpperCase()}`,
@@ -204,16 +205,8 @@ export function useMultiModalSearch(initialParams = {}) {
   const { isAuthenticated } = useAuth();
   const initialModeParam = initialParams.mode || 'all';
   const hasExplicitEndpoints = Boolean(initialParams.from && initialParams.to);
-  const [routes, setRoutes] = useState(() =>
-    hasExplicitEndpoints ? [] : EXTENDED_MULTIMODAL_ROUTES
-  );
-  const [selectedRouteId, setSelectedRouteId] = useState(
-    initialParams.corridor && EXTENDED_MULTIMODAL_ROUTES.some((r) => r.id === initialParams.corridor)
-      ? initialParams.corridor
-      : hasExplicitEndpoints
-      ? null
-      : EXTENDED_MULTIMODAL_ROUTES[0].id
-  );
+  const [routes, setRoutes] = useState([]);
+  const [selectedRouteId, setSelectedRouteId] = useState(null);
   const [activeLegIndex, setActiveLegIndex] = useState(0);
   const [selectedWaypoint, setSelectedWaypoint] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -231,13 +224,11 @@ export function useMultiModalSearch(initialParams = {}) {
       : ['rail', 'air', 'road', 'transit']
   );
   const [sortBy, setSortBy] = useState('recommended'); // 'recommended' | 'fastest' | 'cheapest' | 'fewest_transfers'
-  const [cameraTarget, setCameraTarget] = useState(() =>
-    computeCorridorCamera(EXTENDED_MULTIMODAL_ROUTES[0])
-  );
+  const [cameraTarget, setCameraTarget] = useState({ lat: 22.5, lng: 78.9, distance: 7.4 });
 
   // Network & intelligence state
   const [isLoading, setIsLoading] = useState(false);
-  const [dataSource, setDataSource] = useState(hasExplicitEndpoints ? 'live' : 'curated'); // 'live' | 'curated'
+  const [dataSource, setDataSource] = useState('live'); // 'live'
   const [searchMessage, setSearchMessage] = useState('');
   const [searchError, setSearchError] = useState('');
   const [hasSearched, setHasSearched] = useState(hasExplicitEndpoints);
@@ -331,11 +322,10 @@ export function useMultiModalSearch(initialParams = {}) {
     let cancelled = false;
     const loadForecasts = async () => {
       setIsForecastLoading(true);
-      const heuristic = buildHeuristicForecasts(activeRoute, { travelDate: departureDate });
 
       if (!isAuthenticated) {
         if (!cancelled) {
-          setForecasts(heuristic);
+          setForecasts(null);
           setIsForecastLoading(false);
         }
         return;
@@ -344,10 +334,12 @@ export function useMultiModalSearch(initialParams = {}) {
       try {
         const primaryLeg = activeRoute.legs?.[0];
         const [delayRes, fareRes, crowdRes, occRes] = await Promise.allSettled([
-          aiApi.predictDelay({
-            train_number: activeRoute.serviceNumber || '12005',
-            route: `${activeRoute.origin.code}-${activeRoute.destination.code}`,
-          }),
+          activeRoute.serviceNumber && activeRoute.serviceNumber !== 'SVC'
+            ? aiApi.predictDelay({
+                train_number: activeRoute.serviceNumber,
+                route: `${activeRoute.origin.code}-${activeRoute.destination.code}`,
+              })
+            : Promise.reject(new Error('No service number')),
           aiApi.predictFare({
             source: activeRoute.origin.code,
             destination: activeRoute.destination.code,
@@ -501,28 +493,10 @@ export function useMultiModalSearch(initialParams = {}) {
     }
 
     if (!nextOrigin || !nextDest) {
-      if (nextDest) {
-        const matchedToDest = EXTENDED_MULTIMODAL_ROUTES.filter((r) =>
-          matchesLocationEndpoint(r.destination, r.name, nextDest)
-        );
-        if (matchedToDest.length > 0) {
-          setRoutes(matchedToDest);
-          setSelectedRouteId(matchedToDest[0].id);
-          setDataSource('curated');
-          setSearchMessage(
-            `Showing ${matchedToDest.length} suggested route(s) to ${nextDest}. Enter a departure city for exact live schedules.`
-          );
-          return;
-        }
-      }
-      setRoutes(EXTENDED_MULTIMODAL_ROUTES);
-      setSelectedRouteId(EXTENDED_MULTIMODAL_ROUTES[0]?.id || null);
-      setDataSource('curated');
-      setSearchMessage(
-        nextDest
-          ? `Showing available corridors. Enter a departure city to check live schedules to ${nextDest}.`
-          : 'Showing verified corridors across available hubs.'
-      );
+      setRoutes([]);
+      setSelectedRouteId(null);
+      setDataSource('live');
+      setSearchError('Enter both origin and destination to search live schedules.');
       return;
     }
 
@@ -560,44 +534,19 @@ export function useMultiModalSearch(initialParams = {}) {
         setDataSource('live');
         setSearchMessage(`Synced ${normalized.length} verified routes from Aveora backend.`);
       } else {
-        const matchedCurated = EXTENDED_MULTIMODAL_ROUTES.filter(
-          (r) =>
-            matchesLocationEndpoint(r.origin, r.name, nextOrigin) &&
-            matchesLocationEndpoint(r.destination, r.name, nextDest)
-        );
-        setRoutes(matchedCurated);
-        setSelectedRouteId(matchedCurated[0]?.id || null);
-        setDataSource(matchedCurated.length > 0 ? 'curated' : 'live');
-        setSearchMessage(
-          matchedCurated.length > 0
-            ? `Showing ${matchedCurated.length} curated corridor(s) matching ${nextOrigin} → ${nextDest}.`
-            : `No direct or connecting schedules matched between ${nextOrigin} and ${nextDest} on ${nextDate}.`
-        );
-      }
-    } catch (err) {
-      const status = err?.response?.status;
-      const serverMsg = err?.response?.data?.message;
-      const matchedCurated = EXTENDED_MULTIMODAL_ROUTES.filter(
-        (r) =>
-          matchesLocationEndpoint(r.origin, r.name, nextOrigin) &&
-          matchesLocationEndpoint(r.destination, r.name, nextDest)
-      );
-      if (matchedCurated.length > 0) {
-        setRoutes(matchedCurated);
-        setSelectedRouteId(matchedCurated[0].id);
-        setDataSource('curated');
-        setSearchMessage(`Showing curated corridor for ${nextOrigin} → ${nextDest}.`);
-      } else if (status >= 400 && status < 500) {
         setRoutes([]);
         setSelectedRouteId(null);
         setDataSource('live');
-        setSearchError(serverMsg || `No verified transit station resolved for "${nextOrigin}" or "${nextDest}".`);
-      } else {
-        setRoutes([]);
-        setSelectedRouteId(null);
-        setDataSource('curated');
-        setSearchError(serverMsg || 'Unable to reach route search service.');
+        setSearchMessage(
+          `No direct or connecting schedules matched between ${nextOrigin} and ${nextDest} on ${nextDate}.`
+        );
       }
+    } catch (err) {
+      const serverMsg = err?.response?.data?.message;
+      setRoutes([]);
+      setSelectedRouteId(null);
+      setDataSource('live');
+      setSearchError(serverMsg || 'Unable to reach route search service.');
     } finally {
       setIsLoading(false);
     }
@@ -605,7 +554,11 @@ export function useMultiModalSearch(initialParams = {}) {
 
   const fetchLiveTrainTracking = useCallback(
     async (trainNumber) => {
-      const targetNum = trainNumber || activeRoute?.serviceNumber || '12005';
+      const targetNum = trainNumber || activeRoute?.serviceNumber;
+      if (!targetNum || targetNum === 'SVC') {
+        setLiveTrainStatus(null);
+        return;
+      }
       setIsLiveStatusLoading(true);
       try {
         const res = await travelApi.getLiveTrainStatus(targetNum, {
@@ -631,10 +584,10 @@ export function useMultiModalSearch(initialParams = {}) {
             source: 'live',
           });
         } else {
-          setLiveTrainStatus(buildFallbackTrainStatus(targetNum, activeRoute));
+          setLiveTrainStatus(null);
         }
       } catch {
-        setLiveTrainStatus(buildFallbackTrainStatus(targetNum, activeRoute));
+        setLiveTrainStatus(null);
       } finally {
         setIsLiveStatusLoading(false);
       }
@@ -672,9 +625,10 @@ export function useMultiModalSearch(initialParams = {}) {
     setPassengers(1);
     setActiveModes(['rail', 'air', 'road', 'transit']);
     setSortBy('recommended');
-    setRoutes(EXTENDED_MULTIMODAL_ROUTES);
-    setSelectedRouteId(EXTENDED_MULTIMODAL_ROUTES[0].id);
+    setRoutes([]);
+    setSelectedRouteId(null);
     setSelectedWaypoint(null);
+    setCameraTarget({ lat: 22.5, lng: 78.9, distance: 7.4 });
     setSearchMessage('');
     setSearchError('');
     setHasSearched(false);
