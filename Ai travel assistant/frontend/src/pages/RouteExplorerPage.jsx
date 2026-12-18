@@ -42,6 +42,7 @@ export default function RouteExplorerPage() {
     destinationQuery,
     setDestinationQuery,
     departureDate,
+    setDepartureDate,
     passengers,
     setPassengers,
     activeModes,
@@ -58,6 +59,8 @@ export default function RouteExplorerPage() {
     isLoading,
     dataSource,
     searchMessage,
+    searchError,
+    hasSearched,
     forecasts,
     isForecastLoading,
     liveTrainStatus,
@@ -83,7 +86,7 @@ export default function RouteExplorerPage() {
   } = useBookingLifecycle();
 
   const [liveModalOpen, setLiveModalOpen] = useState(false);
-  const [trackedTrainNum, setTrackedTrainNum] = useState('12005');
+  const [trackedTrainNum, setTrackedTrainNum] = useState('');
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
   const [bookingClass, setBookingClass] = useState('3A');
   const [trackerOpen, setTrackerOpen] = useState(false);
@@ -100,10 +103,12 @@ export default function RouteExplorerPage() {
   }, [initialFrom, initialTo, initialDate, initialPassengers]);
 
   const handleOpenLiveTrack = (trainNum) => {
-    const num = trainNum || activeRoute?.serviceNumber || '12005';
+    const num = trainNum || activeRoute?.serviceNumber || '';
     setTrackedTrainNum(num);
     setLiveModalOpen(true);
-    fetchLiveTrainTracking(num);
+    if (num && num !== 'SVC') {
+      fetchLiveTrainTracking(num);
+    }
   };
 
   const handleOpenBooking = (_route, travelClass = '3A') => {
@@ -115,7 +120,7 @@ export default function RouteExplorerPage() {
   return (
     <div className="relative min-h-screen w-full bg-[#080C0A] text-[#F1F3ED] overflow-x-clip pt-16 sm:pt-[68px] font-atelier-sans">
       {/* 3D Luxury Cartography Globe */}
-      <div className="relative h-[46vh] min-h-[320px] lg:absolute lg:inset-0 lg:h-full w-full z-0">
+      <div className="relative h-[38vh] min-h-[260px] lg:absolute lg:inset-0 lg:h-full w-full z-0">
         <GlobeCanvas
           activeRoute={activeRoute}
           activeLegIndex={activeLegIndex}
@@ -156,9 +161,9 @@ export default function RouteExplorerPage() {
       </div>
 
       {/* Responsive HUD Overlay Grid */}
-      <div className="relative z-10 lg:pointer-events-none lg:h-[calc(100vh-68px)] p-4 sm:p-5 lg:p-4 lg:pb-5 flex flex-col justify-between gap-3">
+      <div className="relative z-10 lg:pointer-events-none lg:min-h-[calc(100vh-68px)] p-4 sm:p-5 lg:p-4 lg:pb-5 flex flex-col justify-between gap-3">
         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-          <div className="lg:pointer-events-auto">
+          <div className="lg:pointer-events-auto relative z-20">
             <RouteFilterBar
               routes={routes}
               activeRoute={activeRoute}
@@ -166,6 +171,8 @@ export default function RouteExplorerPage() {
               setOriginQuery={setOriginQuery}
               destinationQuery={destinationQuery}
               setDestinationQuery={setDestinationQuery}
+              departureDate={departureDate}
+              setDepartureDate={setDepartureDate}
               activeModes={activeModes}
               toggleMode={toggleMode}
               sortBy={sortBy}
@@ -173,6 +180,8 @@ export default function RouteExplorerPage() {
               isLoading={isLoading}
               dataSource={dataSource}
               searchMessage={searchMessage}
+              searchError={searchError}
+              hasSearched={hasSearched}
               reducedMotion={reducedMotion}
               onSelectRoute={selectRoute}
               onSearch={searchMultiModalRoutes}
@@ -181,43 +190,47 @@ export default function RouteExplorerPage() {
             />
           </div>
 
-          <div className="lg:pointer-events-auto order-3 lg:order-2">
-            <RouteDetailsDrawer
+          {activeRoute && (
+            <div className="lg:pointer-events-auto order-2 lg:order-2">
+              <RouteDetailsDrawer
+                route={activeRoute}
+                alternativeRoutes={alternativeRoutes}
+                activeLegIndex={activeLegIndex}
+                selectedWaypoint={selectedWaypoint}
+                forecasts={forecasts}
+                isForecastLoading={isForecastLoading}
+                passengers={passengers}
+                onChangePassengers={setPassengers}
+                reducedMotion={reducedMotion}
+                onClearWaypoint={() => setSelectedWaypoint(null)}
+                onSelectLeg={(idx) => {
+                  setIsPlaying(false);
+                  setActiveLegIndex(idx);
+                }}
+                onSelectRoute={selectRoute}
+                onOpenLiveTrack={handleOpenLiveTrack}
+                onOpenBooking={handleOpenBooking}
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Bottom Scrubber Bar */}
+        {activeRoute && (
+          <div className="lg:pointer-events-auto order-3">
+            <JourneyTimelineHUD
               route={activeRoute}
-              alternativeRoutes={alternativeRoutes}
               activeLegIndex={activeLegIndex}
-              selectedWaypoint={selectedWaypoint}
-              forecasts={forecasts}
-              isForecastLoading={isForecastLoading}
-              passengers={passengers}
-              onChangePassengers={setPassengers}
+              isPlaying={isPlaying}
               reducedMotion={reducedMotion}
-              onClearWaypoint={() => setSelectedWaypoint(null)}
+              onTogglePlay={() => setIsPlaying((p) => !p)}
               onSelectLeg={(idx) => {
                 setIsPlaying(false);
                 setActiveLegIndex(idx);
               }}
-              onSelectRoute={selectRoute}
-              onOpenLiveTrack={handleOpenLiveTrack}
-              onOpenBooking={handleOpenBooking}
             />
           </div>
-        </div>
-
-        {/* Bottom Scrubber Bar */}
-        <div className="lg:pointer-events-auto order-2 lg:order-3">
-          <JourneyTimelineHUD
-            route={activeRoute}
-            activeLegIndex={activeLegIndex}
-            isPlaying={isPlaying}
-            reducedMotion={reducedMotion}
-            onTogglePlay={() => setIsPlaying((p) => !p)}
-            onSelectLeg={(idx) => {
-              setIsPlaying(false);
-              setActiveLegIndex(idx);
-            }}
-          />
-        </div>
+        )}
       </div>
 
       {/* Live Train Tracking Modal */}
