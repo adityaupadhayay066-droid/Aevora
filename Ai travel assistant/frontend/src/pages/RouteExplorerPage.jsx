@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Ticket, LayoutGrid, X } from 'lucide-react';
 import { useMultiModalSearch } from '../hooks/useMultiModalSearch';
+import { travelApi } from '../services/api';
 import { useBookingLifecycle } from '../hooks/useBookingLifecycle';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import GlobeCanvas from '../components/explorer/GlobeCanvas';
@@ -90,6 +91,24 @@ export default function RouteExplorerPage() {
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
   const [bookingClass, setBookingClass] = useState('3A');
   const [trackerOpen, setTrackerOpen] = useState(false);
+  const [corridors, setCorridors] = useState([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    travelApi
+      .getCorridors({ limit: 4 })
+      .then((res) => {
+        if (cancelled) return;
+        const list = res?.data?.corridors || res?.data || [];
+        if (Array.isArray(list)) setCorridors(list.slice(0, 4));
+      })
+      .catch(() => {
+        if (!cancelled) setCorridors([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (initialFrom && initialTo) {
@@ -118,7 +137,7 @@ export default function RouteExplorerPage() {
   };
 
   return (
-    <div className="relative min-h-screen w-full bg-[#080C0A] text-[#F1F3ED] overflow-x-clip pt-16 sm:pt-[68px] font-atelier-sans">
+    <div className="relative min-h-screen w-full bg-[#080C0A] text-[#F1F3ED] overflow-x-clip pt-20 sm:pt-24 font-atelier-sans">
       {/* 3D Luxury Cartography Globe */}
       <div className="relative h-[38vh] min-h-[260px] lg:absolute lg:inset-0 lg:h-full w-full z-0">
         <GlobeCanvas
@@ -134,39 +153,16 @@ export default function RouteExplorerPage() {
           }}
           onSelectWaypoint={focusWaypoint}
         />
-
-        {/* Quiet Top-Center Telemetry & Action Strip */}
-        <div className="absolute top-3 lg:top-[84px] left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 max-w-[95vw]">
-          <div className="pointer-events-none hidden md:flex items-center px-3.5 py-1.5 rounded-[2px] bg-[#0E1511]/85 border border-[#C4A77D]/18 backdrop-blur-md text-[10px] uppercase tracking-[0.22em] text-[#8E9B90]">
-            <span>Orbit • Zoom • Select Waypoint</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setTrackerOpen(true)}
-            className="px-3.5 py-1.5 rounded-[2px] bg-[#0E1511]/90 hover:bg-[#142219] border border-[#C4A77D]/30 backdrop-blur-md text-[10px] font-mono tabular-nums uppercase tracking-[0.18em] text-[#F1F3ED] flex items-center gap-1.5 cursor-pointer transition-colors"
-          >
-            <Ticket className="w-3 h-3 text-[#C4A77D]" />
-            <span>Bookings ({bookings.length})</span>
-          </button>
-
-          <Link
-            to="/book"
-            className="px-3.5 py-1.5 rounded-[2px] bg-[#142219]/90 hover:bg-[#315B40] border border-[#C4A77D]/40 backdrop-blur-md text-[10px] uppercase tracking-[0.18em] text-[#F1F3ED] flex items-center gap-1.5 transition-colors"
-          >
-            <LayoutGrid className="w-3 h-3 text-[#C4A77D]" />
-            <span>Compare Matrix</span>
-          </Link>
-        </div>
       </div>
 
       {/* Responsive HUD Overlay Grid */}
-      <div className="relative z-10 lg:pointer-events-none lg:min-h-[calc(100vh-68px)] p-4 sm:p-5 lg:p-4 lg:pb-5 flex flex-col justify-between gap-3">
+      <div className="relative z-10 lg:pointer-events-none lg:min-h-[calc(100vh-96px)] p-4 sm:p-5 lg:px-6 lg:pb-5 flex flex-col justify-between gap-3">
         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-          <div className="lg:pointer-events-auto relative z-20">
+          <div className="lg:pointer-events-auto relative z-20 shrink-0">
             <RouteFilterBar
               routes={routes}
               activeRoute={activeRoute}
+              corridors={corridors}
               originQuery={originQuery}
               setOriginQuery={setOriginQuery}
               destinationQuery={destinationQuery}
@@ -190,8 +186,32 @@ export default function RouteExplorerPage() {
             />
           </div>
 
+          {/* Quiet Top-Center Telemetry & Action Strip (in-flow so it never overlaps panels) */}
+          <div className="lg:pointer-events-auto order-first lg:order-2 flex flex-wrap items-center justify-center gap-2">
+            <div className="pointer-events-none hidden xl:flex items-center px-3.5 py-1.5 rounded-[2px] bg-[#0E1511]/85 border border-[#C4A77D]/18 backdrop-blur-md text-[10px] uppercase tracking-[0.22em] text-[#8E9B90]">
+              <span>Orbit &bull; Zoom &bull; Select Waypoint</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setTrackerOpen(true)}
+              className="px-3.5 py-1.5 rounded-[2px] bg-[#0E1511]/90 hover:bg-[#142219] border border-[#C4A77D]/30 backdrop-blur-md text-[10px] font-mono tabular-nums uppercase tracking-[0.18em] text-[#F1F3ED] flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Ticket className="w-3 h-3 text-[#C4A77D]" />
+              <span>Bookings ({bookings.length})</span>
+            </button>
+
+            <Link
+              to="/book"
+              className="px-3.5 py-1.5 rounded-[2px] bg-[#142219]/90 hover:bg-[#315B40] border border-[#C4A77D]/40 backdrop-blur-md text-[10px] uppercase tracking-[0.18em] text-[#F1F3ED] flex items-center gap-1.5 transition-colors"
+            >
+              <LayoutGrid className="w-3 h-3 text-[#C4A77D]" />
+              <span>Compare Matrix</span>
+            </Link>
+          </div>
+
           {activeRoute && (
-            <div className="lg:pointer-events-auto order-2 lg:order-2">
+            <div className="lg:pointer-events-auto order-3">
               <RouteDetailsDrawer
                 route={activeRoute}
                 alternativeRoutes={alternativeRoutes}
