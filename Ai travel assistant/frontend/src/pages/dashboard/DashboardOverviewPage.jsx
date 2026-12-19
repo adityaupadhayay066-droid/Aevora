@@ -119,6 +119,7 @@ export default function DashboardOverviewPage() {
   const [wallet, setWallet] = useState(null);
   const [destinations, setDestinations] = useState([]);
   const [journeyFilter, setJourneyFilter] = useState('all');
+  const [failedImages, setFailedImages] = useState({});
 
   // AI Assistant State
   const [aiInput, setAiInput] = useState('');
@@ -260,8 +261,8 @@ export default function DashboardOverviewPage() {
 
   // Match real destination photo without falling back to wrong unrelated cities
   const resolveVerifiedMedia = useCallback(
-    (cityOrCode) => {
-      const resolvedName = resolveStationCity(cityOrCode, cityOrCode);
+    (cityOrCode, fallbackCity = '') => {
+      const resolvedName = resolveStationCity(fallbackCity || cityOrCode, cityOrCode);
       const q = String(resolvedName || '').toLowerCase();
       const dbMatch = destinations.find(
         (d) =>
@@ -299,7 +300,7 @@ export default function DashboardOverviewPage() {
         });
 
         const linkedHotelName = linkedHotel?.hotel_name || linkedHotel?.hotelName;
-        const verifiedImage = resolveVerifiedMedia(bk.destination_station_code || destCity);
+        const verifiedImage = resolveVerifiedMedia(bk.destination_station_code || destCity, destCity);
 
         return {
           key: `rail-${bk.id}`,
@@ -693,12 +694,17 @@ export default function DashboardOverviewPage() {
                   >
                     {/* Header: Verified City Photo OR Intentional Typographic Architectural Crest */}
                     <div className="relative h-36 bg-[#0B0F17] overflow-hidden border-b border-white/[0.06]">
-                      {trip.image ? (
+                      {trip.image && !failedImages[trip.image] ? (
                         <>
                           <img
                             src={trip.image}
                             alt={trip.title}
                             loading="lazy"
+                            onError={() =>
+                              setFailedImages((prev) =>
+                                prev[trip.image] ? prev : { ...prev, [trip.image]: true }
+                              )
+                            }
                             className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                           />
                           <div className="absolute inset-0 bg-gradient-to-t from-[#11151D] via-[#11151D]/35 to-black/35" />

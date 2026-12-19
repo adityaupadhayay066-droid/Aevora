@@ -585,6 +585,155 @@ const SUPPLEMENTAL_DESTINATION_GUIDES = [
     localFoodNotes:
       'Regional favorites include Dalma lentil-vegetable stew, Pakhala fermented rice, and freshly steamed Chhena Poda caramelized cottage cheese.',
   },
+  {
+    id: 'jamshedpur',
+    aliases: ['jamshedpur', 'tatanagar', 'tata', 'dimna', 'dalma', 'jubilee park'],
+    name: 'Jamshedpur',
+    region: 'Jharkhand',
+    location: 'Subarnarekha Valley, Dalma Foothills & Jubilee Park',
+    elevation: '135m • Chota Nagpur Plateau',
+    weather: '20°C – 30°C Pleasant Plateau Breeze (Seasonal Estimate)',
+    bestSeason: 'October – March',
+    lat: 22.8046,
+    lng: 86.2029,
+    image:
+      'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1600&q=85',
+    shortIntro:
+      'Tree-lined boulevards, manicured Mughal-inspired gardens at Jubilee Park, and mist-draped Dalma Wildlife Sanctuary hills frame India’s cleanest planned steel city.',
+    whyVisit:
+      'Lush green avenues, tranquil Dimna Lake mornings, and forested Dalma ridge viewpoints just beyond the city.',
+    highlights: [
+      'Jubilee Park & Jayanti Sarovar Gardens',
+      'Dimna Lake & Dalma Hills Horizon',
+      'Dalma Wildlife Sanctuary Forest Trail',
+    ],
+    attractions: [
+      {
+        id: 'tata-dimna',
+        name: 'Dimna Lake & Dalma Foothills',
+        description:
+          'Scenic artificial reservoir nestled at the base of the Dalma mountain range with calm waters and sunrise viewpoints.',
+        whyWorthVisiting:
+          'Quiet lakeside promenade surrounded by forested hills just 13 km from Tatanagar.',
+        duration: '2 – 3 hrs',
+        location: 'Dimna, Jamshedpur',
+        lat: 22.8528,
+        lng: 86.2654,
+      },
+      {
+        id: 'tata-jubilee',
+        name: 'Jubilee Park & Rose Garden',
+        description:
+          '200-acre landscaped urban sanctuary featuring illuminated fountains, botanical groves, and lakeside walking paths.',
+        whyWorthVisiting:
+          'Iconic green heart of Jamshedpur ideal for unhurried evening strolls.',
+        duration: '1.5 – 2 hrs',
+        location: 'Sakchi, Jamshedpur',
+        lat: 22.8117,
+        lng: 86.1889,
+      },
+      {
+        id: 'tata-dalma',
+        name: 'Dalma Wildlife Sanctuary Ridge',
+        description:
+          'Forested Chota Nagpur hill reserve overlooking the Subarnarekha basin, known for sal forests and panoramic valley lookouts.',
+        whyWorthVisiting:
+          'Crisp hilltop air, ancient Shiva temple crest, and sweeping views across southern Jharkhand.',
+        duration: '3 – 4 hrs',
+        location: 'Dalma Hills (20 km north)',
+        lat: 22.8936,
+        lng: 86.2156,
+      },
+    ],
+    activities: [
+      {
+        id: 'act-tata-1',
+        title: 'Sunrise Walk at Dimna Lake & Dalma Base',
+        category: 'Nature',
+        duration: '2.5 hrs',
+        detail:
+          'Catch golden hour reflections across the reservoir before exploring the forested foothills.',
+      },
+      {
+        id: 'act-tata-2',
+        title: 'Jubilee Park & Bistupur Evening Café Trail',
+        category: 'Local Markets',
+        duration: '2 hrs',
+        detail:
+          'Stroll through Jubilee Park’s gardens followed by classic bakeries and street snacks in Bistupur.',
+      },
+    ],
+    travelTips: [
+      'Visit Dimna Lake early morning or just before sunset for the clearest reflections of Dalma Hills.',
+      'Tatanagar Junction (TATA) sits 15 minutes from Bistupur and Sakchi.',
+    ],
+    localFoodNotes:
+      'Local favorites include Litti Chokha, Dhuska with ghugni, and classic Bistupur café sweets.',
+  },
+  {
+    id: 'kolkata',
+    aliases: ['kolkata', 'calcutta', 'howrah', 'hwh', 'koaa', 'sdah', 'ccu'],
+    name: 'Kolkata',
+    region: 'West Bengal',
+    location: 'Hooghly Riverfront, Maidan & Heritage Precincts',
+    elevation: '9m • Lower Gangetic Delta',
+    weather: '22°C – 31°C Riverfront Breeze (Seasonal Estimate)',
+    bestSeason: 'November – February',
+    lat: 22.5726,
+    lng: 88.3639,
+    image:
+      'https://images.unsplash.com/photo-1558431382-27e303142255?auto=format&fit=crop&w=1600&q=85',
+    shortIntro:
+      'Marble domes, century-old book lanes on College Street, and ferry crossings beneath the cantilevered Howrah Bridge give Kolkata an unmistakable cultural rhythm.',
+    whyVisit:
+      'Rich literary heritage, grand neo-classical riverfront architecture, and celebrated Bengali culinary traditions.',
+    highlights: [
+      'Victoria Memorial & Maidan Lawns',
+      'Howrah Bridge & Prinsep Ghat Dusk Walk',
+      'Kumartuli Artisan Lanes & College Street',
+    ],
+    attractions: [
+      {
+        id: 'ccu-victoria',
+        name: 'Victoria Memorial & Maidan Gardens',
+        description:
+          'White Makrana marble monument surrounded by 64 acres of manicured gardens and reflecting pools.',
+        whyWorthVisiting:
+          'Iconic architectural centerpiece best experienced in soft morning or late-afternoon light.',
+        duration: '2 hrs',
+        location: 'Maidan, Kolkata',
+        lat: 22.5448,
+        lng: 88.3426,
+      },
+      {
+        id: 'ccu-prinsep',
+        name: 'Prinsep Ghat & Hooghly Riverfront',
+        description:
+          'Palladian riverside pavilion overlooking Vidyasagar Setu and traditional wooden boat moorings.',
+        whyWorthVisiting:
+          'Breezy sunset promenade along the Hooghly River.',
+        duration: '1.5 – 2 hrs',
+        location: 'Strand Road, Kolkata',
+        lat: 22.5565,
+        lng: 88.3312,
+      },
+    ],
+    activities: [
+      {
+        id: 'act-ccu-1',
+        title: 'North Kolkata Heritage & Coffee House Walk',
+        category: 'Heritage & Culture',
+        duration: '3 hrs',
+        detail:
+          'Explore marble mansions, Kumartuli clay studios, and Indian Coffee House on College Street.',
+      },
+    ],
+    travelTips: [
+      'Take a Hooghly river ferry from Babughat to Howrah for effortless traffic-free views of the bridge.',
+    ],
+    localFoodNotes:
+      'Don’t miss warm Nolen Gur Rasgulla, Kolkata Kathi Rolls, Kosha Mangsho, and traditional Mishti Doi.',
+  },
 ];
 
 function resolveRegionalBackdrop(dest, idx, kind = 'attr') {
