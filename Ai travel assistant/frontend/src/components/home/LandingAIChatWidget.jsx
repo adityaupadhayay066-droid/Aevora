@@ -84,10 +84,12 @@ export default function LandingAIChatWidget() {
         <div
           role="dialog"
           aria-label="Aveora AI Assistant Chat"
-          className="mb-3 w-[calc(100vw-2.5rem)] sm:w-[390px] rounded-xl bg-[#0B111A]/95 backdrop-blur-xl border border-[#C7AD85]/35 shadow-[0_24px_64px_rgba(0,0,0,0.75)] flex flex-col overflow-hidden"
+          data-lenis-prevent
+          onWheel={(e) => e.stopPropagation()}
+          className="mb-3 w-[calc(100vw-2.5rem)] sm:w-[390px] rounded-xl bg-[#070B12]/50 backdrop-blur-2xl border border-[#C7AD85]/30 shadow-[0_24px_64px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden"
         >
           {/* Header */}
-          <div className="px-4 py-3 bg-[#05080D]/90 border-b border-white/10 flex items-center justify-between gap-2">
+          <div className="px-4 py-3 bg-[#05080D]/45 backdrop-blur-md border-b border-white/10 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <div className="w-7 h-7 rounded-full bg-[#C7AD85]/15 border border-[#C7AD85]/40 flex items-center justify-center">
                 <Sparkles className="w-3.5 h-3.5 text-[#C7AD85]" />
@@ -122,7 +124,9 @@ export default function LandingAIChatWidget() {
           {/* Messages */}
           <div
             ref={scrollRef}
-            className="p-4 space-y-3 max-h-[320px] overflow-y-auto text-xs leading-relaxed"
+            data-lenis-prevent
+            onWheel={(e) => e.stopPropagation()}
+            className="p-4 space-y-3 max-h-[320px] overflow-y-auto overscroll-contain text-xs leading-relaxed [scrollbar-width:thin] [scrollbar-color:rgba(199,173,133,0.45)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-[#C7AD85]/35 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-[#C7AD85]/65"
           >
             {messages.map((msg) => (
               <div
@@ -132,10 +136,10 @@ export default function LandingAIChatWidget() {
                 <div
                   className={`max-w-[85%] px-3.5 py-2.5 rounded-lg whitespace-pre-wrap ${
                     msg.role === 'user'
-                      ? 'bg-[#C7AD85] text-[#05080D] font-medium'
+                      ? 'bg-[#C7AD85]/90 text-[#05080D] font-medium'
                       : msg.isError
-                      ? 'bg-red-500/10 border border-red-500/30 text-red-200'
-                      : 'bg-[#121923] border border-white/10 text-[#E5E7EB]'
+                      ? 'bg-red-500/15 border border-red-500/30 text-red-200 backdrop-blur-sm'
+                      : 'bg-white/[0.06] border border-white/12 text-[#F1F3F5] backdrop-blur-sm'
                   }`}
                 >
                   {msg.text}
@@ -145,7 +149,7 @@ export default function LandingAIChatWidget() {
 
             {loading && (
               <div className="flex justify-start">
-                <div className="px-3.5 py-2.5 rounded-lg bg-[#121923] border border-white/10 text-[#B8BEC7] inline-flex items-center gap-2">
+                <div className="px-3.5 py-2.5 rounded-lg bg-white/[0.06] border border-white/12 text-[#B8BEC7] backdrop-blur-sm inline-flex items-center gap-2">
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-[#C7AD85]" />
                   <span>Thinking...</span>
                 </div>
@@ -173,7 +177,7 @@ export default function LandingAIChatWidget() {
           {/* Input */}
           <form
             onSubmit={handleSubmit}
-            className="p-3 bg-[#05080D]/90 border-t border-white/10 flex items-center gap-2"
+            className="p-3 bg-[#05080D]/45 backdrop-blur-md border-t border-white/10 flex items-center gap-2"
           >
             <input
               ref={inputRef}
@@ -181,7 +185,7 @@ export default function LandingAIChatWidget() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask a travel question..."
-              className="flex-1 h-9 px-3 rounded-lg bg-[#0B111A] border border-white/15 focus:border-[#C7AD85] focus:outline-none text-xs text-white placeholder:text-[#7E8591]"
+              className="flex-1 h-9 px-3 rounded-lg bg-white/[0.06] border border-white/15 focus:border-[#C7AD85] focus:outline-none text-xs text-white placeholder:text-[#9CA3AF]"
             />
             <button
               type="submit"
@@ -202,7 +206,7 @@ export default function LandingAIChatWidget() {
           onClick={() => setIsOpen((v) => !v)}
           aria-expanded={isOpen}
           aria-label={isOpen ? 'Close Aveora AI Assistant' : 'Open Aveora AI Assistant'}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#05080D]/88 hover:bg-[#0B111A] backdrop-blur-md border border-[#C7AD85]/50 hover:border-[#C7AD85] text-[#F5F2EC] shadow-[0_14px_34px_rgba(0,0,0,0.65)] transition-all duration-300 cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#05080D]/60 hover:bg-[#0B111A]/80 backdrop-blur-xl border border-[#C7AD85]/45 hover:border-[#C7AD85] text-[#F5F2EC] shadow-[0_14px_34px_rgba(0,0,0,0.55)] transition-all duration-300 cursor-pointer"
         >
           {isOpen ? (
             <X className="w-4 h-4 text-[#C7AD85]" />
