@@ -10,6 +10,7 @@ import JourneySearch from '../components/home/JourneySearch';
 import HowAveoraWorksSection from '../components/home/HowAveoraWorksSection';
 import TravelStoriesSection from '../components/home/TravelStoriesSection';
 import NewsletterSection from '../components/home/NewsletterSection';
+import LandingAIChatWidget from '../components/home/LandingAIChatWidget';
 import Container from '../components/ui/Container';
 import { useInViewport } from '../hooks/useInViewport';
 
@@ -172,6 +173,9 @@ export default function HomePage() {
         {/* 9. Newsletter / Travel Updates */}
         <NewsletterSection />
       </div>
+
+      {/* Floating Landing Page AI Assistant Chat */}
+      <LandingAIChatWidget />
     </main>
   );
 }

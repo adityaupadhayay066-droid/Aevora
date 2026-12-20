@@ -1,89 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, Compass, Volume2, VolumeX } from 'lucide-react';
+import { ArrowRight, Compass } from 'lucide-react';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 
 export default function HeroSection() {
   const reducedMotion = usePrefersReducedMotion();
-  const [soundEnabled, setSoundEnabled] = useState(false);
-  const audioCtxRef = useRef(null);
-  const gainNodeRef = useRef(null);
-
-  // Optional gentle ambient Web Audio pad (strictly OFF by default, zero external assets)
-  useEffect(() => {
-    return () => {
-      try {
-        if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
-          audioCtxRef.current.close();
-        }
-      } catch {
-        // Ignore cleanup errors
-      }
-    };
-  }, []);
-
-  const toggleSound = async () => {
-    try {
-      if (!soundEnabled) {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-
-        if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
-          const ctx = new AudioCtx();
-          const masterGain = ctx.createGain();
-          masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
-
-          // Warm low ambient harmonic chord (C2 + G2) through soft lowpass filter
-          const filter = ctx.createBiquadFilter();
-          filter.type = 'lowpass';
-          filter.frequency.setValueAtTime(220, ctx.currentTime);
-
-          const osc1 = ctx.createOscillator();
-          osc1.type = 'sine';
-          osc1.frequency.setValueAtTime(65.41, ctx.currentTime);
-
-          const osc2 = ctx.createOscillator();
-          osc2.type = 'triangle';
-          osc2.frequency.setValueAtTime(98.0, ctx.currentTime);
-
-          osc1.connect(filter);
-          osc2.connect(filter);
-          filter.connect(masterGain);
-          masterGain.connect(ctx.destination);
-
-          osc1.start();
-          osc2.start();
-
-          audioCtxRef.current = ctx;
-          gainNodeRef.current = masterGain;
-        }
-
-        if (audioCtxRef.current.state === 'suspended') {
-          await audioCtxRef.current.resume();
-        }
-        gainNodeRef.current?.gain.exponentialRampToValueAtTime(
-          0.035,
-          audioCtxRef.current.currentTime + 0.8
-        );
-        setSoundEnabled(true);
-      } else {
-        if (audioCtxRef.current && gainNodeRef.current) {
-          gainNodeRef.current.gain.exponentialRampToValueAtTime(
-            0.0001,
-            audioCtxRef.current.currentTime + 0.4
-          );
-          window.setTimeout(() => {
-            if (audioCtxRef.current?.state === 'running') {
-              audioCtxRef.current.suspend();
-            }
-          }, 420);
-        }
-        setSoundEnabled(false);
-      }
-    } catch {
-      setSoundEnabled(false);
-    }
-  };
 
   const scrollToSection = (id) => (e) => {
     e.preventDefault();
@@ -156,14 +77,12 @@ export default function HeroSection() {
         </motion.div>
       </div>
 
-      {/* Bottom Cinematic Bar: Centered Scroll Prompt & Optional Ambient Sound Toggle */}
-      <div className="relative z-10 w-full max-w-7xl mx-auto flex items-end justify-between gap-4 pt-8">
-        <div className="hidden sm:block w-28" aria-hidden="true" />
-
+      {/* Bottom Cinematic Bar: Centered Scroll Prompt */}
+      <div className="relative z-10 w-full max-w-7xl mx-auto flex items-end justify-center pt-8">
         <a
           href="#destinations-section"
           onClick={scrollToSection('destinations-section')}
-          className="mx-auto inline-flex flex-col items-center gap-2.5 text-[10px] font-sans uppercase tracking-[0.34em] text-[#B8BEC7] hover:text-white transition-colors cursor-pointer"
+          className="inline-flex flex-col items-center gap-2.5 text-[10px] font-sans uppercase tracking-[0.34em] text-[#B8BEC7] hover:text-white transition-colors cursor-pointer"
         >
           <span>Scroll To Explore</span>
           <span className="relative w-px h-9 bg-white/20 overflow-hidden">
@@ -176,21 +95,6 @@ export default function HeroSection() {
             )}
           </span>
         </a>
-
-        <button
-          type="button"
-          onClick={toggleSound}
-          aria-pressed={soundEnabled}
-          aria-label={soundEnabled ? 'Mute ambient soundscape' : 'Enable subtle ambient soundscape'}
-          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[2px] bg-[#05080D]/55 border border-white/[0.16] hover:border-[#C7AD85]/60 text-[9.5px] font-sans uppercase tracking-[0.22em] text-[#B8BEC7] hover:text-white transition-colors cursor-pointer shrink-0"
-        >
-          {soundEnabled ? (
-            <Volume2 className="w-3.5 h-3.5 text-[#C7AD85]" />
-          ) : (
-            <VolumeX className="w-3.5 h-3.5 text-[#858D99]" />
-          )}
-          <span className="hidden sm:inline">{soundEnabled ? 'Sound On' : 'Sound Off'}</span>
-        </button>
       </div>
     </section>
   );
