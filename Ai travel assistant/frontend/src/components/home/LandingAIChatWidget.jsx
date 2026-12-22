@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpRight, Loader2, Send, X } from 'lucide-react';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
 import { useScrollState } from '../../hooks/useScrollState';
@@ -88,6 +88,7 @@ const QUICK_QUESTIONS = [
 
 export default function LandingAIChatWidget() {
   const { isScrolled } = useScrollState(320);
+  const reducedMotion = usePrefersReducedMotion();
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -156,14 +157,21 @@ export default function LandingAIChatWidget() {
 
   return (
     <div className={`fixed right-5 sm:right-8 z-50 transition-all duration-300 ${bottomOffsetClass}`}>
-      {isOpen && (
-        <div
-          role="dialog"
-          aria-label="Arora AI Assistant Chat"
-          data-lenis-prevent
-          onWheel={(e) => e.stopPropagation()}
-          className="mb-3 w-[calc(100vw-2.5rem)] sm:w-[390px] rounded-xl bg-[#070B12]/50 backdrop-blur-2xl border border-[#C7AD85]/30 shadow-[0_24px_64px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden"
-        >
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            key="arora-dialog"
+            role="dialog"
+            aria-label="Arora AI Assistant Chat"
+            data-lenis-prevent
+            onWheel={(e) => e.stopPropagation()}
+            initial={reducedMotion ? false : { opacity: 0, scale: 0.88, y: 16 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={reducedMotion ? undefined : { opacity: 0, scale: 0.9, y: 12 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 24 }}
+            style={{ transformOrigin: 'bottom right' }}
+            className="mb-3 w-[calc(100vw-2.5rem)] sm:w-[390px] rounded-xl bg-[#070B12]/50 backdrop-blur-2xl border border-[#C7AD85]/30 shadow-[0_24px_64px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden"
+          >
           {/* Header */}
           <div className="px-4 py-3 bg-[#05080D]/45 backdrop-blur-md border-b border-white/10 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -272,27 +280,56 @@ export default function LandingAIChatWidget() {
               <Send className="w-3.5 h-3.5" />
             </button>
           </form>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {/* Floating Launcher Pill */}
+      {/* Floating Launcher Pill with Pop-in Entrance on Load */}
       <div className="flex justify-end">
-        <button
-          type="button"
-          onClick={() => setIsOpen((v) => !v)}
-          aria-expanded={isOpen}
-          aria-label={isOpen ? 'Close Arora AI Assistant' : 'Open Arora AI Assistant'}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#05080D]/60 hover:bg-[#0B111A]/80 backdrop-blur-xl border border-[#C7AD85]/45 hover:border-[#C7AD85] text-[#F5F2EC] shadow-[0_14px_34px_rgba(0,0,0,0.55)] transition-all duration-300 cursor-pointer"
+        <motion.div
+          initial={reducedMotion ? false : { opacity: 0, scale: 0.35, y: 24 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={
+            reducedMotion
+              ? { duration: 0.01 }
+              : {
+                  delay: 0.35,
+                  type: 'spring',
+                  stiffness: 420,
+                  damping: 16,
+                  mass: 0.8,
+                }
+          }
+          className="relative"
         >
-          {isOpen ? (
-            <X className="w-4 h-4 text-[#C7AD85]" />
-          ) : (
-            <AroraRobotLogo size={18} />
+          {!reducedMotion && !isOpen && (
+            <motion.span
+              aria-hidden="true"
+              initial={{ opacity: 0, scale: 0.85 }}
+              animate={{ opacity: [0, 0.75, 0], scale: [0.95, 1.35, 1.55] }}
+              transition={{ delay: 0.55, duration: 1.1, ease: 'easeOut' }}
+              className="pointer-events-none absolute inset-0 rounded-full border border-[#C7AD85]"
+            />
           )}
-          <span className="font-sans text-[10.5px] uppercase tracking-[0.2em] font-medium">
-            {isOpen ? 'Close Arora' : 'Ask Arora'}
-          </span>
-        </button>
+          <motion.button
+            type="button"
+            onClick={() => setIsOpen((v) => !v)}
+            whileHover={reducedMotion ? undefined : { scale: 1.05 }}
+            whileTap={reducedMotion ? undefined : { scale: 0.94 }}
+            aria-expanded={isOpen}
+            aria-label={isOpen ? 'Close Arora AI Assistant' : 'Open Arora AI Assistant'}
+            className="relative inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#05080D]/60 hover:bg-[#0B111A]/80 backdrop-blur-xl border border-[#C7AD85]/45 hover:border-[#C7AD85] text-[#F5F2EC] shadow-[0_14px_34px_rgba(0,0,0,0.55)] transition-colors duration-300 cursor-pointer"
+          >
+            {isOpen ? (
+              <X className="w-4 h-4 text-[#C7AD85]" />
+            ) : (
+              <AroraRobotLogo size={18} />
+            )}
+            <span className="font-sans text-[10.5px] uppercase tracking-[0.2em] font-medium">
+              {isOpen ? 'Close Arora' : 'Ask Arora'}
+            </span>
+          </motion.button>
+        </motion.div>
       </div>
     </div>
   );
