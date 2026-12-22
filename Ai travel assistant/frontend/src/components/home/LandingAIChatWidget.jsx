@@ -87,7 +87,7 @@ const QUICK_QUESTIONS = [
 ];
 
 export default function LandingAIChatWidget() {
-  const { isScrolled } = useScrollState(320);
+  const { isScrolled, isScrolling } = useScrollState(320);
   const reducedMotion = usePrefersReducedMotion();
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
@@ -100,8 +100,21 @@ export default function LandingAIChatWidget() {
     },
   ]);
 
+  const widgetRef = useRef(null);
   const scrollRef = useRef(null);
   const inputRef = useRef(null);
+
+  // Close Arora chat when clicking anywhere outside the widget on the landing page
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleOutsideClick = (e) => {
+      if (widgetRef.current && !widgetRef.current.contains(e.target)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutsideClick);
+    return () => document.removeEventListener('pointerdown', handleOutsideClick);
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen && scrollRef.current) {
@@ -156,7 +169,14 @@ export default function LandingAIChatWidget() {
   const bottomOffsetClass = isScrolled ? 'bottom-20 sm:bottom-22' : 'bottom-6 sm:bottom-8';
 
   return (
-    <div className={`fixed right-5 sm:right-8 z-50 transition-all duration-300 ${bottomOffsetClass}`}>
+    <div
+      ref={widgetRef}
+      className={`fixed right-5 sm:right-8 z-50 transition-all duration-300 ${bottomOffsetClass} ${
+        isScrolling
+          ? 'opacity-0 translate-y-3 pointer-events-none'
+          : 'opacity-100 translate-y-0 pointer-events-auto'
+      }`}
+    >
       <AnimatePresence>
         {isOpen && (
           <motion.div
