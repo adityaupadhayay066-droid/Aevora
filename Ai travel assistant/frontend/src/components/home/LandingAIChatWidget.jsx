@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpRight, Loader2, Send, X } from 'lucide-react';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
+import { useAuth } from '../../context/AuthContext';
 import { useScrollState } from '../../hooks/useScrollState';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 
@@ -86,23 +87,69 @@ const QUICK_QUESTIONS = [
   'Packing tips for Manali',
 ];
 
+const WELCOME_MESSAGE = {
+  id: 'welcome',
+  role: 'assistant',
+  text: 'Hello! I am Arora, your AI travel assistant. Ask me any simple travel question — destinations, best seasons, packing tips, or trip ideas.',
+};
+
 export default function LandingAIChatWidget() {
+  const { isAuthenticated } = useAuth();
   const { isScrolled, isScrolling } = useScrollState(320);
   const reducedMotion = usePrefersReducedMotion();
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [messages, setMessages] = useState([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      text: 'Hello! I am Arora, your AI travel assistant. Ask me any simple travel question — destinations, best seasons, packing tips, or trip ideas.',
-    },
-  ]);
+  const [messages, setMessages] = useState([WELCOME_MESSAGE]);
 
   const widgetRef = useRef(null);
   const scrollRef = useRef(null);
   const inputRef = useRef(null);
+
+  // Hydrate Arora chat history from MySQL DB when signed in
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setMessages([WELCOME_MESSAGE]);
+      return undefined;
+    }
+
+    let cancelled = false;
+    aiStudioApi
+      .getChatHistory()
+      .then((res) => {
+        if (cancelled) return;
+        const rows = Array.isArray(res?.history) ? res.history : Array.isArray(res) ? res : [];
+        if (rows.length === 0) return;
+
+        const hydrated = rows
+          .slice(0, 15)
+          .reverse()
+          .flatMap((entry) => [
+            {
+              id: `db-u-${entry.id}`,
+              role: 'user',
+              text: entry.message,
+            },
+            {
+              id: `db-a-${entry.id}`,
+              role: 'assistant',
+              text: entry.bot_reply || entry.response || '',
+            },
+          ])
+          .filter((m) => m.text);
+
+        if (hydrated.length > 0) {
+          setMessages([WELCOME_MESSAGE, ...hydrated]);
+        }
+      })
+      .catch(() => {
+        // Keep welcome message if history fetch fails
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated]);
 
   // Close Arora chat when clicking anywhere outside the widget on the landing page
   useEffect(() => {
