@@ -99,6 +99,7 @@ export const aiStudioApi = {
   sendChatMessage: async (message) => (await api.post('/chatbot/message', { message })).data,
   getCommonQuestions: async () => (await api.get('/chatbot/questions')).data,
   getChatHistory: async () => (await api.get('/chatbot/history')).data,
+  clearChatHistory: async () => (await api.delete('/chatbot/history')).data,
   deleteChatHistory: async (id) =>
     (await api.delete(`/chatbot/history/${encodeURIComponent(id)}`)).data,
 

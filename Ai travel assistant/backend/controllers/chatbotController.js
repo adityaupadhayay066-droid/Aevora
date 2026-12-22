@@ -399,6 +399,17 @@ const deleteChatHistoryItem = async (req, res) => {
     }
 };
 
+const clearChatHistory = async (req, res) => {
+    try {
+        await ChatHistory.destroy({
+            where: { user_id: req.user.id }
+        });
+        res.json({ success: true, message: 'Chat history cleared.' });
+    } catch {
+        res.status(500).json({ message: 'Failed to clear chat history.' });
+    }
+};
+
 module.exports = {
     sendMessage,
     getCommonQuestions,
@@ -407,5 +418,6 @@ module.exports = {
     updateKnowledge,
     deleteKnowledge,
     getChatHistory,
-    deleteChatHistoryItem
+    deleteChatHistoryItem,
+    clearChatHistory
 };

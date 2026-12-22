@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowUpRight, Loader2, Send, X } from 'lucide-react';
+import { ArrowUpRight, Loader2, Send, Trash2, X } from 'lucide-react';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
 import { useAuth } from '../../context/AuthContext';
 import { useScrollState } from '../../hooks/useScrollState';
@@ -100,6 +100,7 @@ export default function LandingAIChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [messages, setMessages] = useState([WELCOME_MESSAGE]);
 
   const widgetRef = useRef(null);
@@ -213,6 +214,29 @@ export default function LandingAIChatWidget() {
     sendQuestion(input);
   };
 
+  const handleClearHistory = async () => {
+    if (clearing || loading) return;
+    setClearing(true);
+    try {
+      if (isAuthenticated) {
+        await aiStudioApi.clearChatHistory();
+      }
+      setMessages([WELCOME_MESSAGE]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `e-clear-${Date.now()}`,
+          role: 'assistant',
+          text: 'Could not clear saved history from the database. Please try again.',
+          isError: true,
+        },
+      ]);
+    } finally {
+      setClearing(false);
+    }
+  };
+
   const bottomOffsetClass = isScrolled ? 'bottom-20 sm:bottom-22' : 'bottom-6 sm:bottom-8';
 
   return (
@@ -254,6 +278,22 @@ export default function LandingAIChatWidget() {
             </div>
 
             <div className="flex items-center gap-1.5">
+              {messages.length > 1 && (
+                <button
+                  type="button"
+                  onClick={handleClearHistory}
+                  disabled={clearing || loading}
+                  title="Remove chat history"
+                  aria-label="Remove chat history"
+                  className="p-1.5 rounded-md text-[#8E95A2] hover:text-red-300 hover:bg-white/5 disabled:opacity-45 transition-colors cursor-pointer"
+                >
+                  {clearing ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              )}
               <Link
                 to="/ai-studio/assistant"
                 title="Open full AI Studio"
