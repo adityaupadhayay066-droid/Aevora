@@ -22,7 +22,7 @@ export default function HeroSection() {
         <motion.div
           initial={reducedMotion ? false : { opacity: 0, y: -12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
           className="inline-flex items-center gap-3 mb-6"
         >
           <span className="h-px w-8 bg-[#C7AD85]/70" />
@@ -35,7 +35,7 @@ export default function HeroSection() {
         <motion.h1
           initial={reducedMotion ? false : { opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.9, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.48, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
           className="font-atelier font-normal text-5xl sm:text-7xl lg:text-[88px] text-white tracking-[0.14em] uppercase leading-[1.02] drop-shadow-[0_10px_42px_rgba(0,0,0,0.85)]"
         >
           AVEORA
@@ -44,7 +44,7 @@ export default function HeroSection() {
         <motion.p
           initial={reducedMotion ? false : { opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.9, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.48, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
           className="mt-5 font-atelier italic text-xl sm:text-2xl lg:text-[28px] text-[#F1F3ED]/95 font-light tracking-[0.02em] max-w-2xl drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)]"
         >
           Discover extraordinary places. Experience the world differently.
@@ -54,7 +54,7 @@ export default function HeroSection() {
         <motion.div
           initial={reducedMotion ? false : { opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.9, delay: 0.36, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.48, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
           className="flex flex-wrap items-center justify-center gap-4 mt-10"
         >
           <a

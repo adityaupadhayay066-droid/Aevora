@@ -313,11 +313,11 @@ export default function LandingAIChatWidget() {
             reducedMotion
               ? { duration: 0.01 }
               : {
-                  delay: 0.35,
+                  delay: 0,
                   type: 'spring',
-                  stiffness: 420,
-                  damping: 16,
-                  mass: 0.8,
+                  stiffness: 460,
+                  damping: 18,
+                  mass: 0.75,
                 }
           }
           className="relative"
@@ -327,7 +327,7 @@ export default function LandingAIChatWidget() {
               aria-hidden="true"
               initial={{ opacity: 0, scale: 0.85 }}
               animate={{ opacity: [0, 0.75, 0], scale: [0.95, 1.35, 1.55] }}
-              transition={{ delay: 0.55, duration: 1.1, ease: 'easeOut' }}
+              transition={{ delay: 0.15, duration: 0.85, ease: 'easeOut' }}
               className="pointer-events-none absolute inset-0 rounded-full border border-[#C7AD85]"
             />
           )}

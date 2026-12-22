@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
  * Hook to track whether the user has scrolled past a threshold and whether
  * active window scrolling is currently in progress.
  */
-export function useScrollState(threshold = 24, idleDelay = 220) {
+export function useScrollState(threshold = 24, idleDelay = 150) {
   const [isScrolled, setIsScrolled] = useState(() =>
     typeof window !== 'undefined' ? window.scrollY > threshold : false
   );
