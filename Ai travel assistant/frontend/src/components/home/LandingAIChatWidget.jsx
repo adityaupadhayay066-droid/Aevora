@@ -1,8 +1,84 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, Loader2, MessageSquare, Send, Sparkles, X } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { ArrowUpRight, Loader2, Send, X } from 'lucide-react';
 import { aiStudioApi } from '../../services/api/aiStudioApi';
 import { useScrollState } from '../../hooks/useScrollState';
+import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+
+function AroraRobotLogo({ size = 18 }) {
+  const reducedMotion = usePrefersReducedMotion();
+
+  return (
+    <motion.svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      animate={reducedMotion ? undefined : { y: [0, -1.5, 0] }}
+      transition={reducedMotion ? undefined : { duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+      className="shrink-0"
+    >
+      {/* Antenna stem */}
+      <line x1="12" y1="3.5" x2="12" y2="6.5" stroke="#C7AD85" strokeWidth="1.5" strokeLinecap="round" />
+      {/* Glowing antenna orb */}
+      <motion.circle
+        cx="12"
+        cy="2.6"
+        r="1.4"
+        fill="#C7AD85"
+        animate={reducedMotion ? undefined : { opacity: [0.45, 1, 0.45], scale: [0.9, 1.15, 0.9] }}
+        transition={reducedMotion ? undefined : { duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+      />
+      {/* Ear sensors */}
+      <rect x="2.2" y="10.5" width="1.8" height="4" rx="0.9" fill="#C7AD85" opacity="0.75" />
+      <rect x="20" y="10.5" width="1.8" height="4" rx="0.9" fill="#C7AD85" opacity="0.75" />
+      {/* Robot head */}
+      <rect
+        x="4.5"
+        y="6.5"
+        width="15"
+        height="12.5"
+        rx="4"
+        stroke="#C7AD85"
+        strokeWidth="1.6"
+        fill="rgba(199, 173, 133, 0.1)"
+      />
+      {/* Animated blinking eyes */}
+      <motion.rect
+        x="8"
+        y="11"
+        width="2.2"
+        height="2.6"
+        rx="1.1"
+        fill="#F5F2EC"
+        animate={reducedMotion ? undefined : { scaleY: [1, 1, 0.15, 1, 1] }}
+        transition={reducedMotion ? undefined : { duration: 3.6, repeat: Infinity, times: [0, 0.45, 0.5, 0.55, 1] }}
+        style={{ transformOrigin: '9.1px 12.3px' }}
+      />
+      <motion.rect
+        x="13.8"
+        y="11"
+        width="2.2"
+        height="2.6"
+        rx="1.1"
+        fill="#F5F2EC"
+        animate={reducedMotion ? undefined : { scaleY: [1, 1, 0.15, 1, 1] }}
+        transition={reducedMotion ? undefined : { duration: 3.6, repeat: Infinity, times: [0, 0.45, 0.5, 0.55, 1] }}
+        style={{ transformOrigin: '14.9px 12.3px' }}
+      />
+      {/* Smile / visor line */}
+      <path
+        d="M9.5 15.8C10.3 16.5 13.7 16.5 14.5 15.8"
+        stroke="#C7AD85"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </motion.svg>
+  );
+}
 
 const QUICK_QUESTIONS = [
   'Best time to visit Kashmir?',
@@ -19,7 +95,7 @@ export default function LandingAIChatWidget() {
     {
       id: 'welcome',
       role: 'assistant',
-      text: 'Hello! I am Aveora AI. Ask me any simple travel question — destinations, best seasons, packing tips, or trip ideas.',
+      text: 'Hello! I am Arora, your AI travel assistant. Ask me any simple travel question — destinations, best seasons, packing tips, or trip ideas.',
     },
   ]);
 
@@ -61,7 +137,7 @@ export default function LandingAIChatWidget() {
     } catch (err) {
       const errMsg =
         err?.response?.data?.message ||
-        'Unable to reach Aveora AI right now. Make sure the backend server is running.';
+        'Unable to reach Arora right now. Make sure the backend server is running.';
       setMessages((prev) => [
         ...prev,
         { id: `e-${Date.now()}`, role: 'assistant', text: errMsg, isError: true },
@@ -83,7 +159,7 @@ export default function LandingAIChatWidget() {
       {isOpen && (
         <div
           role="dialog"
-          aria-label="Aveora AI Assistant Chat"
+          aria-label="Arora AI Assistant Chat"
           data-lenis-prevent
           onWheel={(e) => e.stopPropagation()}
           className="mb-3 w-[calc(100vw-2.5rem)] sm:w-[390px] rounded-xl bg-[#070B12]/50 backdrop-blur-2xl border border-[#C7AD85]/30 shadow-[0_24px_64px_rgba(0,0,0,0.65)] flex flex-col overflow-hidden"
@@ -91,14 +167,14 @@ export default function LandingAIChatWidget() {
           {/* Header */}
           <div className="px-4 py-3 bg-[#05080D]/45 backdrop-blur-md border-b border-white/10 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-full bg-[#C7AD85]/15 border border-[#C7AD85]/40 flex items-center justify-center">
-                <Sparkles className="w-3.5 h-3.5 text-[#C7AD85]" />
+              <div className="w-8 h-8 rounded-full bg-[#C7AD85]/15 border border-[#C7AD85]/40 flex items-center justify-center">
+                <AroraRobotLogo size={19} />
               </div>
               <div>
-                <h3 className="text-xs font-semibold tracking-[0.06em] text-white uppercase">
-                  Aveora AI Assistant
+                <h3 className="text-xs font-semibold tracking-[0.08em] text-white uppercase">
+                  Arora
                 </h3>
-                <p className="text-[10px] text-[#8E95A2]">Instant Gemini Travel Q&amp;A</p>
+                <p className="text-[10px] text-[#8E95A2]">AI Travel Assistant • Gemini</p>
               </div>
             </div>
 
@@ -205,16 +281,16 @@ export default function LandingAIChatWidget() {
           type="button"
           onClick={() => setIsOpen((v) => !v)}
           aria-expanded={isOpen}
-          aria-label={isOpen ? 'Close Aveora AI Assistant' : 'Open Aveora AI Assistant'}
+          aria-label={isOpen ? 'Close Arora AI Assistant' : 'Open Arora AI Assistant'}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#05080D]/60 hover:bg-[#0B111A]/80 backdrop-blur-xl border border-[#C7AD85]/45 hover:border-[#C7AD85] text-[#F5F2EC] shadow-[0_14px_34px_rgba(0,0,0,0.55)] transition-all duration-300 cursor-pointer"
         >
           {isOpen ? (
             <X className="w-4 h-4 text-[#C7AD85]" />
           ) : (
-            <MessageSquare className="w-4 h-4 text-[#C7AD85]" />
+            <AroraRobotLogo size={18} />
           )}
           <span className="font-sans text-[10.5px] uppercase tracking-[0.2em] font-medium">
-            {isOpen ? 'Close AI' : 'Ask AI'}
+            {isOpen ? 'Close Arora' : 'Ask Arora'}
           </span>
         </button>
       </div>
