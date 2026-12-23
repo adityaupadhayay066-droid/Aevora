@@ -134,13 +134,20 @@ function normalizeBackendTransport(item, idx, sourceMeta, destMeta, topLevelDist
 
   return {
     id: `live-${item.id || item.train_number || idx}-${mode}`,
-    hasCoordinates: hasSrcCoords && hasDstCoords,
+    mode,
+    provider: item.operator || item.airline || item.train_name || item.name || normalizedLegs[0]?.carrier || 'Verified Carrier',
+    hasCoordinates: hasSrcCoords && hasDstCoords && !(Math.abs(sLat - dLat) < 0.001 && Math.abs(sLng - dLng) < 0.001),
     name: `${item.depStation || srcCode} → ${item.arrStation || dstCode}`,
     tagline: `${item.name || item.train_name || mode.toUpperCase()} • ${item.route_type || (normalizedLegs.length > 1 ? 'Multi-Modal' : 'Direct')}`,
     badge: item.route_type === 'Connecting' ? 'Multi-Modal Transfer' : `Verified ${mode.toUpperCase()}`,
     tier: item.service_type || (mode === 'air' ? 'Priority Air' : 'Standard'),
     categoryTag: normalizedLegs.length > 1 ? 'Multi-Modal' : 'Direct',
     serviceNumber: item.train_number || item.number || item.flight_number || 'SVC',
+    departureTime: item.depTime || normalizedLegs[0]?.from?.departure || '—',
+    arrivalTime: item.arrTime || normalizedLegs[normalizedLegs.length - 1]?.to?.arrival || '—',
+    transfersCount: Math.max(0, normalizedLegs.length - 1),
+    availability: item.availability || item.seat_availability || item.status || 'Available',
+    bookingStatus: item.booking_status || (mode === 'rail' && normalizedLegs.length === 1 ? 'Bookable Now' : 'Schedule Listed'),
     isBookableTrain: mode === 'rail' && normalizedLegs.length === 1 && Boolean(item.train_number || item.number),
     classes: item.available_classes?.length ? item.available_classes : defaultClassesByMode,
     availableClasses: item.available_classes?.length ? item.available_classes : defaultClassesByMode,
@@ -511,7 +518,7 @@ export function useMultiModalSearch(initialParams = {}) {
         source: nextOrigin,
         destination: nextDest,
         departureDate: nextDate,
-        transportMode: nextModes.length === 4 ? 'all' : nextModes[0],
+        transportMode: nextModes.length === 1 ? nextModes[0] : 'all',
         passengers: nextPassengers,
       });
 

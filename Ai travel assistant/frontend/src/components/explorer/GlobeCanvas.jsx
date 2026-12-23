@@ -339,7 +339,7 @@ export default function GlobeCanvas({
             <OrbitalAstrolabe reducedMotion={reducedMotion} />
 
             <RouteArcs
-              route={activeRoute}
+              route={activeRoute?.hasCoordinates !== false ? activeRoute : null}
               activeLegIndex={activeLegIndex}
               activeModes={activeModes}
               reducedMotion={reducedMotion}
@@ -347,7 +347,7 @@ export default function GlobeCanvas({
             />
 
             <WaypointMarkers
-              route={activeRoute}
+              route={activeRoute?.hasCoordinates !== false ? activeRoute : null}
               activeLegIndex={activeLegIndex}
               selectedWaypoint={selectedWaypoint}
               reducedMotion={reducedMotion}
@@ -365,6 +365,8 @@ export default function GlobeCanvas({
               enableDamping
               dampingFactor={0.07}
               enablePan={false}
+              autoRotate={!activeRoute && !reducedMotion}
+              autoRotateSpeed={0.35}
               minDistance={4.8}
               maxDistance={12.0}
               rotateSpeed={0.62}
