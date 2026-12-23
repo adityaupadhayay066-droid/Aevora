@@ -179,9 +179,9 @@ export default function DestinationDetailPage() {
   const tips = destination.travelTips || [];
 
   return (
-    <div className="min-h-screen bg-[#080E0B] text-[#F3F1E9] pt-20 pb-20 selection:bg-[#C8AD80]/30 selection:text-white">
-      {/* 1. Cinematic Cover Photograph Hero */}
-      <section className="relative min-h-[66vh] lg:min-h-[76vh] flex items-end pb-14 overflow-hidden border-b border-[rgba(200,173,128,0.18)]">
+    <div className="min-h-screen bg-[#080E0B] text-[#F3F1E9] pb-20 selection:bg-[#C8AD80]/30 selection:text-white">
+      {/* 1. Cinematic Cover Photograph Hero (full-bleed behind floating navbar) */}
+      <section className="relative min-h-[76vh] lg:min-h-[82vh] flex items-end pt-32 sm:pt-36 pb-16 sm:pb-20 overflow-hidden border-b border-[rgba(200,173,128,0.18)]">
         <div
           className={`absolute inset-0 bg-cover bg-center ${
             reducedMotion ? '' : 'scale-105 transition-transform duration-1000'
@@ -189,13 +189,13 @@ export default function DestinationDetailPage() {
           style={{ backgroundImage: `url('${destination.image}')` }}
         />
 
-        <div className="absolute inset-0 bg-gradient-to-t from-[#080E0B] via-[#080E0B]/58 to-black/35" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#080E0B] via-[#080E0B]/55 to-[#05080D]/45" />
 
         <Container className="relative z-10 w-full">
-          <div className="mb-7">
+          <div className="mb-6">
             <Link
               to="/destinations"
-              className="inline-flex items-center gap-2 text-xs text-[#A4ADA4] hover:text-[#F3F1E9] bg-[#101A14]/85 px-3.5 py-1.5 rounded-[4px] border border-[rgba(200,173,128,0.2)] backdrop-blur-md transition-colors group"
+              className="inline-flex items-center gap-2 text-xs text-[#C7D0C7] hover:text-[#F3F1E9] bg-[#101A14]/80 px-3.5 py-2 rounded-[4px] border border-[rgba(200,173,128,0.22)] backdrop-blur-md transition-colors group"
             >
               <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-1 transition-transform" />
               <span>All Destinations</span>
@@ -224,11 +224,11 @@ export default function DestinationDetailPage() {
               {destination.name}
             </motion.h1>
 
-            <p className="text-sm sm:text-lg text-[#A4ADA4] font-light max-w-2xl leading-relaxed mb-7">
+            <p className="text-sm sm:text-lg text-[#B8C2B8] font-light max-w-2xl leading-relaxed mb-7">
               {destination.description}
             </p>
 
-            <div className="flex flex-wrap items-center gap-3.5">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={() =>
@@ -236,7 +236,7 @@ export default function DestinationDetailPage() {
                     .getElementById('destination-booking-studio')
                     ?.scrollIntoView({ behavior: 'smooth' })
                 }
-                className="px-6 py-3 rounded-[4px] bg-[#C8AD80] hover:bg-[#d6be96] text-[#080E0B] text-xs font-semibold uppercase tracking-[0.2em] inline-flex items-center gap-2 transition-colors cursor-pointer"
+                className="h-11 px-6 rounded-[4px] bg-[#C8AD80] hover:bg-[#d6be96] text-[#080E0B] text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Book Journey &amp; Stay</span>
@@ -249,7 +249,7 @@ export default function DestinationDetailPage() {
                     .getElementById('ai-route-advisor')
                     ?.scrollIntoView({ behavior: 'smooth' })
                 }
-                className="px-6 py-3 rounded-[4px] bg-[#142019] hover:bg-[#1a2b21] border border-[rgba(200,173,128,0.3)] text-[#F3F1E9] text-xs uppercase tracking-[0.2em] inline-flex items-center gap-2 transition-colors cursor-pointer"
+                className="h-11 px-5 rounded-[4px] bg-[#142019]/90 hover:bg-[#1a2b21] border border-[rgba(200,173,128,0.3)] text-[#F3F1E9] text-xs uppercase tracking-[0.18em] inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <Train className="w-3.5 h-3.5 text-[#C8AD80]" />
                 <span>AI Route Advice</span>
@@ -257,7 +257,7 @@ export default function DestinationDetailPage() {
 
               <Link
                 to={`/book?to=${encodeURIComponent(destination.name)}`}
-                className="px-5 py-3 rounded-[4px] bg-[#101A14]/85 hover:border-[#C8AD80]/60 border border-[rgba(200,173,128,0.22)] text-[#F3F1E9] text-xs uppercase tracking-[0.18em] inline-flex items-center gap-2 transition-colors"
+                className="h-11 px-5 rounded-[4px] bg-[#101A14]/85 hover:border-[#C8AD80]/60 border border-[rgba(200,173,128,0.22)] text-[#F3F1E9] text-xs uppercase tracking-[0.18em] inline-flex items-center gap-2 transition-colors"
               >
                 <Navigation className="w-3.5 h-3.5 text-[#C8AD80]" />
                 <span>3D Planner</span>
@@ -272,7 +272,7 @@ export default function DestinationDetailPage() {
                     // Ignore bookmark failure
                   }
                 }}
-                className={`px-4 py-3 rounded-[4px] border text-xs flex items-center gap-2 transition-colors cursor-pointer ${
+                className={`h-11 px-4 rounded-[4px] border text-xs uppercase tracking-[0.14em] inline-flex items-center gap-2 transition-colors cursor-pointer ${
                   isSaved
                     ? 'bg-[#C8AD80] text-[#080E0B] border-[#C8AD80] font-medium'
                     : 'bg-[#101A14]/80 text-[#F3F1E9] border-[rgba(200,173,128,0.22)] hover:border-[#C8AD80]/60'
@@ -287,46 +287,60 @@ export default function DestinationDetailPage() {
       </section>
 
       {/* 2. Key Metrics Strip */}
-      <section className="relative z-20 -mt-6">
+      <section className="relative z-20 -mt-8">
         <Container>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-5 sm:p-6 rounded-[6px] bg-[#101A14] border border-[rgba(200,173,128,0.22)] shadow-2xl">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-[4px] bg-[#142019] border border-[rgba(200,173,128,0.18)] flex items-center justify-center shrink-0">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 p-5 sm:p-6 rounded-[6px] bg-[#101A14]/95 backdrop-blur-md border border-[rgba(200,173,128,0.22)] shadow-2xl">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-[4px] bg-[#142019] border border-[rgba(200,173,128,0.18)] flex items-center justify-center shrink-0">
                 <Mountain className="w-4 h-4 text-[#C8AD80]" />
               </div>
-              <div>
-                <span className="block text-[10px] uppercase tracking-[0.18em] text-[#809587]">Elevation</span>
-                <span className="text-xs sm:text-sm font-medium text-[#F3F1E9]">{destination.elevation}</span>
+              <div className="min-w-0">
+                <span className="block text-[10px] uppercase tracking-[0.18em] text-[#809587]">
+                  {destination.hasExactElevation ? 'Elevation' : 'Region'}
+                </span>
+                <span className="text-xs sm:text-sm font-medium text-[#F3F1E9] block truncate">
+                  {destination.elevation}
+                </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-[4px] bg-[#142019] border border-[rgba(200,173,128,0.18)] flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-[4px] bg-[#142019] border border-[rgba(200,173,128,0.18)] flex items-center justify-center shrink-0">
                 <Sun className="w-4 h-4 text-[#C8AD80]" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="block text-[10px] uppercase tracking-[0.18em] text-[#809587]">Climate</span>
-                <span className="text-xs sm:text-sm font-medium text-[#F3F1E9]">{destination.weather || 'Temperate'}</span>
+                <span className="text-xs sm:text-sm font-medium text-[#F3F1E9] block truncate">
+                  {destination.weather || 'Temperate'}
+                </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-[4px] bg-[#142019] border border-[rgba(200,173,128,0.18)] flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-[4px] bg-[#142019] border border-[rgba(200,173,128,0.18)] flex items-center justify-center shrink-0">
                 <Calendar className="w-4 h-4 text-[#C8AD80]" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="block text-[10px] uppercase tracking-[0.18em] text-[#809587]">Best Time to Visit</span>
-                <span className="text-xs sm:text-sm font-medium text-[#F3F1E9]">{destination.bestSeason}</span>
+                <span className="text-xs sm:text-sm font-medium text-[#F3F1E9] block truncate">
+                  {destination.bestSeason}
+                </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-[4px] bg-[#142019] border border-[rgba(200,173,128,0.18)] flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-[4px] bg-[#142019] border border-[rgba(200,173,128,0.18)] flex items-center justify-center shrink-0">
                 <Clock className="w-4 h-4 text-[#C8AD80]" />
               </div>
-              <div>
-                <span className="block text-[10px] uppercase tracking-[0.18em] text-[#809587]">Estimated Duration</span>
-                <span className="text-xs sm:text-sm font-medium text-[#F3F1E9]">{destination.duration}</span>
+              <div className="min-w-0">
+                <span className="block text-[10px] uppercase tracking-[0.18em] text-[#809587]">
+                  {destination.estimatedBudget && destination.duration.startsWith('Est.')
+                    ? 'Est. Budget'
+                    : 'Estimated Duration'}
+                </span>
+                <span className="text-xs sm:text-sm font-medium text-[#F3F1E9] block truncate" title={destination.duration}>
+                  {destination.duration}
+                </span>
               </div>
             </div>
           </div>
