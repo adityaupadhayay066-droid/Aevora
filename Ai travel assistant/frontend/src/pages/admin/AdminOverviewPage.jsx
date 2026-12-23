@@ -162,6 +162,12 @@ export default function AdminOverviewPage() {
                   <span>AI &amp; Model Ops</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
+                <Link
+                  to="/admin/editorial?tab=newsletter"
+                  className="px-4 py-2 rounded-[2px] border border-[#C4A77D]/30 bg-[#142219] hover:border-[#C4A77D]/60 text-[10.5px] font-mono uppercase tracking-[0.18em] text-[#F1F3ED] inline-flex items-center gap-2 transition-colors"
+                >
+                  <span>Newsletter Subscribers</span>
+                </Link>
               </div>
             </div>
 

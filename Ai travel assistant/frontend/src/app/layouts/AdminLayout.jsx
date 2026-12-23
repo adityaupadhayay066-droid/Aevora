@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   LogOut,
+  Mail,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -95,9 +96,16 @@ export const ADMIN_NAV_ITEMS = [
   },
   {
     code: '10',
-    name: 'Stories & Newsletter',
+    name: 'Stories & Editorial',
     to: '/admin/editorial',
     icon: BookOpen,
+    roles: ['super_admin', 'admin', 'data_manager'],
+  },
+  {
+    code: '11',
+    name: 'Newsletter Subscribers',
+    to: '/admin/editorial?tab=newsletter',
+    icon: Mail,
     roles: ['super_admin', 'admin', 'data_manager'],
   },
 ];
@@ -164,14 +172,17 @@ export default function AdminLayout() {
   const drawerSheetRef = useRef(null);
 
   const activeItem = useMemo(() => {
+    const fullPath = `${location.pathname}${location.search}`;
+    const exactQueryMatch = visibleNavItems.find((item) => item.to === fullPath);
+    if (exactQueryMatch) return exactQueryMatch;
     return (
       visibleNavItems.find((item) =>
-        item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)
+        item.end ? location.pathname === item.to : location.pathname.startsWith(item.to.split('?')[0])
       ) ||
       visibleNavItems[0] ||
       ADMIN_NAV_ITEMS[0]
     );
-  }, [location.pathname, visibleNavItems]);
+  }, [location.pathname, location.search, visibleNavItems]);
 
   // Live system status ticker & active SOS check
   useEffect(() => {

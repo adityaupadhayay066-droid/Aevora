@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   BookOpen,
   CheckCircle2,
@@ -63,7 +64,21 @@ function formatDate(ts) {
 }
 
 export default function AdminEditorialPage() {
-  const [activeTab, setActiveTab] = useState('stories');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab') === 'newsletter' ? 'newsletter' : 'stories';
+  const [activeTab, setActiveTabState] = useState(initialTab);
+
+  useEffect(() => {
+    const t = searchParams.get('tab');
+    if (t === 'newsletter' || t === 'stories') {
+      setActiveTabState(t);
+    }
+  }, [searchParams]);
+
+  const setActiveTab = (tab) => {
+    setActiveTabState(tab);
+    setSearchParams(tab === 'newsletter' ? { tab: 'newsletter' } : {}, { replace: true });
+  };
 
   // Stories State
   const [stories, setStories] = useState([]);
