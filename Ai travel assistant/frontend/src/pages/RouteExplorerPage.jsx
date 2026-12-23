@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
-import { Ticket, LayoutGrid, X } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Ticket, LayoutGrid, Sparkles } from 'lucide-react';
 import { useMultiModalSearch } from '../hooks/useMultiModalSearch';
 import { travelApi } from '../services/api';
 import { useBookingLifecycle } from '../hooks/useBookingLifecycle';
@@ -9,6 +9,8 @@ import GlobeCanvas from '../components/explorer/GlobeCanvas';
 import RouteFilterBar from '../components/explorer/RouteFilterBar';
 import JourneyTimelineHUD from '../components/explorer/JourneyTimelineHUD';
 import RouteDetailsDrawer from '../components/explorer/RouteDetailsDrawer';
+import RouteComparisonModal from '../components/explorer/RouteComparisonModal';
+import RouteIntelligenceModal from '../components/explorer/RouteIntelligenceModal';
 import LiveTrainTrackerModal from '../components/intelligence/LiveTrainTrackerModal';
 import BookingModal from '../components/booking/BookingModal';
 import BookingTrackerPanel from '../components/booking/BookingTrackerPanel';
@@ -91,7 +93,18 @@ export default function RouteExplorerPage() {
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
   const [bookingClass, setBookingClass] = useState('3A');
   const [trackerOpen, setTrackerOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [comparedIds, setComparedIds] = useState([]);
   const [corridors, setCorridors] = useState([]);
+
+  const toggleCompareRoute = useCallback((routeId) => {
+    setComparedIds((prev) => {
+      if (prev.includes(routeId)) return prev.filter((id) => id !== routeId);
+      if (prev.length >= 4) return [...prev.slice(1), routeId];
+      return [...prev, routeId];
+    });
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -169,10 +182,14 @@ export default function RouteExplorerPage() {
               setDestinationQuery={setDestinationQuery}
               departureDate={departureDate}
               setDepartureDate={setDepartureDate}
+              passengers={passengers}
+              setPassengers={setPassengers}
               activeModes={activeModes}
               toggleMode={toggleMode}
               sortBy={sortBy}
               setSortBy={setSortBy}
+              comparedIds={comparedIds}
+              onToggleCompare={toggleCompareRoute}
               isLoading={isLoading}
               dataSource={dataSource}
               searchMessage={searchMessage}
@@ -201,13 +218,23 @@ export default function RouteExplorerPage() {
               <span>Bookings ({bookings.length})</span>
             </button>
 
-            <Link
-              to="/book"
-              className="px-3.5 py-1.5 rounded-[2px] bg-[#142219]/90 hover:bg-[#315B40] border border-[#C4A77D]/40 backdrop-blur-md text-[10px] uppercase tracking-[0.18em] text-[#F1F3ED] flex items-center gap-1.5 transition-colors"
+            <button
+              type="button"
+              onClick={() => setCompareOpen(true)}
+              className="px-3.5 py-1.5 rounded-[2px] bg-[#142219]/90 hover:bg-[#315B40] border border-[#C4A77D]/40 backdrop-blur-md text-[10px] font-mono uppercase tracking-[0.18em] text-[#F1F3ED] flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <LayoutGrid className="w-3 h-3 text-[#C4A77D]" />
-              <span>Compare Matrix</span>
-            </Link>
+              <span>Compare Matrix{comparedIds.length > 0 ? ` (${comparedIds.length})` : ''}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAiModalOpen(true)}
+              className="px-3.5 py-1.5 rounded-[2px] bg-[#142219]/90 hover:bg-[#315B40] border border-[#C4A77D]/40 backdrop-blur-md text-[10px] font-mono uppercase tracking-[0.18em] text-[#C4A77D] flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>AI Intelligence</span>
+            </button>
           </div>
 
           {activeRoute && (
@@ -307,6 +334,27 @@ export default function RouteExplorerPage() {
           </div>
         </div>
       )}
+
+      {/* Route Comparison Matrix Modal */}
+      <RouteComparisonModal
+        isOpen={compareOpen}
+        onClose={() => setCompareOpen(false)}
+        routes={routes}
+        comparedIds={comparedIds}
+        onToggleCompare={toggleCompareRoute}
+        onSelectRoute={selectRoute}
+        onBookRoute={(r) => handleOpenBooking(r, r?.availableClasses?.[0] || '3A')}
+      />
+
+      {/* AI Route Intelligence Modal */}
+      <RouteIntelligenceModal
+        isOpen={aiModalOpen}
+        onClose={() => setAiModalOpen(false)}
+        originQuery={originQuery}
+        destinationQuery={destinationQuery}
+        departureDate={departureDate}
+        routes={routes}
+      />
     </div>
   );
 }

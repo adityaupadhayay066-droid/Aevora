@@ -28,10 +28,14 @@ export default function RouteFilterBar({
   setDestinationQuery,
   departureDate,
   setDepartureDate,
+  passengers = 1,
+  setPassengers,
   activeModes,
   toggleMode,
   sortBy,
   setSortBy,
+  comparedIds = [],
+  onToggleCompare,
   isLoading,
   dataSource,
   searchMessage,
@@ -135,7 +139,7 @@ export default function RouteFilterBar({
               </button>
             </div>
 
-            <div className="grid grid-cols-[1fr_auto] gap-2 items-center">
+            <div className="grid grid-cols-[1fr_auto_auto] gap-2 items-center">
               {setDepartureDate && (
                 <input
                   type="date"
@@ -146,14 +150,29 @@ export default function RouteFilterBar({
                   className="w-full h-9 px-2.5 rounded-[2px] bg-[#080E0B] border border-[#C4A77D]/20 focus:border-[#C4A77D] focus:outline-none text-[11px] font-mono tabular-nums text-[#F1F3ED] [color-scheme:dark]"
                 />
               )}
+              {setPassengers && (
+                <select
+                  value={passengers}
+                  onChange={(e) => setPassengers(Number(e.target.value) || 1)}
+                  aria-label="Passengers"
+                  className="h-9 px-2 rounded-[2px] bg-[#080E0B] border border-[#C4A77D]/20 focus:border-[#C4A77D] focus:outline-none text-[11px] font-mono text-[#F1F3ED] cursor-pointer"
+                >
+                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                    <option key={n} value={n} className="bg-[#0B100D]">
+                      {n} Pax
+                    </option>
+                  ))}
+                </select>
+              )}
               <button
                 type="button"
                 onClick={onReset}
-                title="Reset filters"
-                aria-label="Reset route filters"
-                className="h-9 px-2.5 rounded-[2px] border border-[#C4A77D]/20 hover:border-[#C4A77D]/55 text-[#8E9B90] hover:text-[#F1F3ED] transition-colors cursor-pointer"
+                title="Clear search"
+                aria-label="Clear search"
+                className="h-9 px-2.5 rounded-[2px] border border-[#C4A77D]/20 hover:border-[#C4A77D]/55 text-[10px] font-mono uppercase tracking-[0.12em] text-[#8E9B90] hover:text-[#F1F3ED] inline-flex items-center gap-1 transition-colors cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-3 h-3" />
+                <span>Clear</span>
               </button>
             </div>
 
@@ -322,37 +341,61 @@ export default function RouteFilterBar({
               <div className="divide-y divide-[#C4A77D]/16 border-y border-[#C4A77D]/16">
                 {routes.map((route) => {
                   const selected = activeRoute?.id === route.id;
+                  const isCompared = comparedIds.includes(route.id);
+                  const transfers = route.transfersCount ?? Math.max(0, route.legs.length - 1);
                   return (
-                    <button
+                    <div
                       key={route.id}
-                      type="button"
-                      onClick={() => onSelectRoute?.(route.id)}
-                      className={`w-full text-left py-3 px-3 transition-colors cursor-pointer border-l-2 ${
+                      className={`py-3 px-3 transition-colors border-l-2 ${
                         selected
                           ? 'bg-[#142219]/85 border-l-[#C4A77D]'
                           : 'bg-transparent border-l-transparent hover:bg-[#142219]/45'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-[9.5px] font-mono uppercase tracking-[0.2em] text-[#C4A77D]">
-                          {route.badge}
-                        </span>
-                        <span className="text-[10.5px] font-mono tabular-nums text-[#91B39A]">
-                          {formatDuration(route.totalDurationMin)}
-                        </span>
-                      </div>
-                      <p className="font-atelier text-[17px] font-normal text-[#F1F3ED] leading-snug mb-1">
-                        {route.name}
-                      </p>
-                      <div className="flex items-center justify-between text-[10.5px] font-mono tabular-nums text-[#8E9B90]">
+                      <button
+                        type="button"
+                        onClick={() => onSelectRoute?.(route.id)}
+                        className="w-full text-left cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="text-[9.5px] font-mono uppercase tracking-[0.18em] text-[#C4A77D] truncate">
+                            {route.badge}
+                          </span>
+                          <span className="text-[10.5px] font-mono tabular-nums text-[#91B39A] shrink-0">
+                            {formatDuration(route.totalDurationMin)}
+                          </span>
+                        </div>
+                        <p className="font-atelier text-[16px] font-normal text-[#F1F3ED] leading-snug mb-0.5">
+                          {route.provider || route.name}
+                        </p>
+                        <p className="text-[10.5px] font-mono text-[#8E9B90] mb-1.5">
+                          {route.origin?.code} ({route.departureTime || '—'}) &rarr; {route.destination?.code} ({route.arrivalTime || '—'})
+                        </p>
+                      </button>
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-mono tabular-nums text-[#8E9B90]">
                         <span>
-                          {route.legs.length} leg{route.legs.length > 1 ? 's' : ''} • {route.totalDistanceKm} km
+                          {transfers === 0 ? 'Direct' : `${transfers} transfer`} &bull; {route.availability || 'Available'}
                         </span>
-                        <span className="text-[#F1F3ED]">
-                          ₹{route.estimatedCostInr.toLocaleString('en-IN')}
-                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {onToggleCompare && (
+                            <button
+                              type="button"
+                              onClick={() => onToggleCompare(route.id)}
+                              className={`px-1.5 py-0.5 rounded-[2px] border text-[9.5px] uppercase tracking-[0.1em] cursor-pointer transition-colors ${
+                                isCompared
+                                  ? 'bg-[#C4A77D]/20 border-[#C4A77D] text-[#C4A77D]'
+                                  : 'border-white/15 text-[#8E9B90] hover:text-white'
+                              }`}
+                            >
+                              {isCompared ? 'Compared' : '+ Compare'}
+                            </button>
+                          )}
+                          <span className="text-[#F1F3ED] font-semibold">
+                            ₹{route.estimatedCostInr.toLocaleString('en-IN')}
+                          </span>
+                        </div>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
