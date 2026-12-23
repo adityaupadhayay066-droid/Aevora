@@ -35,21 +35,21 @@ const INSPIRATIONS = [
  */
 export default function TravelInspirationSection() {
   return (
-    <section className="bg-[#F1EBDD] text-[#14231C] py-16 sm:py-24">
+    <section className="bg-[#0B111A] text-[#F1F3ED] py-16 sm:py-24 border-b border-white/[0.12]">
       <Container>
         <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
           <div>
-            <span className="text-[10px] uppercase tracking-[0.28em] text-[#26352A] font-semibold block mb-2">
+            <span className="text-[10px] uppercase tracking-[0.28em] text-[#C7AD85] font-medium block mb-2">
               Editorial Curations
             </span>
-            <h2 className="font-atelier text-3xl sm:text-5xl text-[#14231C] font-normal">
-              Travel <span className="italic">Inspiration.</span>
+            <h2 className="font-atelier text-3xl sm:text-5xl text-white font-normal">
+              Travel <span className="italic text-[#C7AD85]">Inspiration.</span>
             </h2>
           </div>
 
           <Link
             to="/destinations"
-            className="text-xs uppercase tracking-[0.2em] text-[#14231C] border-b border-[#14231C]/40 pb-0.5 inline-flex items-center gap-1 hover:opacity-75"
+            className="text-xs uppercase tracking-[0.2em] text-[#C7AD85] border-b border-[#C7AD85]/40 pb-0.5 inline-flex items-center gap-1 hover:text-white"
           >
             <span>All Destinations</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
@@ -61,9 +61,9 @@ export default function TravelInspirationSection() {
             <Link
               key={item.id}
               to={item.to}
-              className="group block rounded-[2px] overflow-hidden border border-[#14231C]/15 bg-[#D8C9AB]/30"
+              className="group block rounded-[2px] overflow-hidden border border-white/[0.12] hover:border-[#C7AD85]/60 bg-[#05080D] transition-colors"
             >
-              <div className="h-56 w-full overflow-hidden bg-[#26352A]">
+              <div className="h-56 w-full overflow-hidden bg-[#05080D]">
                 <img
                   src={item.image}
                   alt={item.title}
@@ -73,10 +73,10 @@ export default function TravelInspirationSection() {
               </div>
               <div className="p-5 flex items-center justify-between gap-3">
                 <div>
-                  <h3 className="font-atelier text-2xl text-[#14231C]">{item.title}</h3>
-                  <p className="text-xs text-[#26352A]/85 mt-0.5">{item.subtitle}</p>
+                  <h3 className="font-atelier text-2xl text-white">{item.title}</h3>
+                  <p className="text-xs text-[#B8BEC7] mt-0.5">{item.subtitle}</p>
                 </div>
-                <ArrowUpRight className="w-4 h-4 text-[#14231C] shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                <ArrowUpRight className="w-4 h-4 text-[#C7AD85] shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
               </div>
             </Link>
           ))}

@@ -28,59 +28,59 @@ export default function JourneyComparisonSection({
   return (
     <section
       id="comparison-workspace"
-      className="bg-[#F1EBDD] text-[#14231C] py-16 sm:py-24 border-b border-[#14231C]/15"
+      className="bg-[#0B111A] text-[#F1F3ED] py-16 sm:py-24 border-b border-white/[0.12]"
     >
       <Container>
         <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
           <div>
-            <span className="text-[10px] uppercase tracking-[0.28em] text-[#26352A] font-semibold block mb-2">
+            <span className="text-[10px] uppercase tracking-[0.28em] text-[#C7AD85] font-medium block mb-2">
               Comparison Workspace
             </span>
-            <h2 className="font-atelier text-3xl sm:text-5xl text-[#14231C] font-normal">
-              Compare <span className="italic">Selected Journeys.</span>
+            <h2 className="font-atelier text-3xl sm:text-5xl text-white font-normal">
+              Compare <span className="italic text-[#C7AD85]">Selected Journeys.</span>
             </h2>
           </div>
-          <p className="text-xs font-mono text-[#26352A]">
+          <p className="text-xs font-mono text-[#858D99]">
             Showing {comparedRoutes.length} verified journey(s) side-by-side
           </p>
         </div>
 
         {comparedRoutes.length === 0 ? (
-          <div className="p-10 rounded-[2px] border border-[#14231C]/15 bg-[#D8C9AB]/30 text-center text-sm text-[#26352A]">
+          <div className="p-10 rounded-[2px] border border-white/[0.12] bg-[#05080D] text-center text-sm text-[#858D99]">
             Select &ldquo;Compare&rdquo; on any journey result above to inspect fares, durations, transfers, and schedules side-by-side.
           </div>
         ) : (
-          <div className="overflow-x-auto border border-[#14231C]/20 rounded-[2px] bg-[#F1EBDD]">
+          <div className="overflow-x-auto border border-white/[0.14] rounded-[2px] bg-[#05080D]">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-[#14231C]/20 bg-[#D8C9AB]/40">
-                  <th className="py-4 px-4 text-[10px] font-mono uppercase tracking-[0.2em] text-[#26352A] w-44">
+                <tr className="border-b border-white/[0.12] bg-[#0B111A]">
+                  <th className="py-4 px-4 text-[10px] font-mono uppercase tracking-[0.2em] text-[#858D99] w-44">
                     Attribute
                   </th>
                   {comparedRoutes.map((r) => (
                     <th key={r.id} className="py-4 px-5 min-w-[210px] align-top">
-                      <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#26352A] block mb-1">
+                      <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#C7AD85] block mb-1">
                         {r.badge}
                       </span>
-                      <span className="font-atelier text-2xl font-normal text-[#14231C] block">
+                      <span className="font-atelier text-2xl font-normal text-white block">
                         {r.provider}
                       </span>
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#14231C]/12 font-mono">
+              <tbody className="divide-y divide-white/[0.08] font-mono">
                 <tr>
-                  <td className="py-3.5 px-4 uppercase text-[10.5px] text-[#26352A]">Fare</td>
+                  <td className="py-3.5 px-4 uppercase text-[10.5px] text-[#858D99]">Fare</td>
                   {comparedRoutes.map((r) => {
                     const isBest = Number(r.estimatedCostInr) === highlights.minFare;
                     return (
                       <td key={r.id} className="py-3.5 px-5">
-                        <span className="text-base font-semibold text-[#14231C]">
+                        <span className={`text-base font-semibold ${isBest ? 'text-[#C7AD85]' : 'text-white'}`}>
                           ₹{Number(r.estimatedCostInr || 0).toLocaleString('en-IN')}
                         </span>
                         {isBest && (
-                          <span className="ml-2 px-2 py-0.5 rounded-[2px] bg-[#14231C] text-[#BDA77E] text-[9px]">
+                          <span className="ml-2 px-2 py-0.5 rounded-[2px] bg-[#C7AD85]/15 text-[#C7AD85] text-[9px]">
                             LOWEST
                           </span>
                         )}
@@ -89,14 +89,14 @@ export default function JourneyComparisonSection({
                   })}
                 </tr>
                 <tr>
-                  <td className="py-3.5 px-4 uppercase text-[10.5px] text-[#26352A]">Duration</td>
+                  <td className="py-3.5 px-4 uppercase text-[10.5px] text-[#858D99]">Duration</td>
                   {comparedRoutes.map((r) => {
                     const isBest = Number(r.totalDurationMin) === highlights.minDuration;
                     return (
-                      <td key={r.id} className="py-3.5 px-5 text-[#14231C]">
+                      <td key={r.id} className="py-3.5 px-5 text-white">
                         {formatDuration(r.totalDurationMin)}
                         {isBest && (
-                          <span className="ml-2 px-2 py-0.5 rounded-[2px] bg-[#26352A] text-[#F1EBDD] text-[9px]">
+                          <span className="ml-2 px-2 py-0.5 rounded-[2px] bg-[#91B39A]/15 text-[#91B39A] text-[9px]">
                             FASTEST
                           </span>
                         )}
@@ -105,42 +105,42 @@ export default function JourneyComparisonSection({
                   })}
                 </tr>
                 <tr>
-                  <td className="py-3.5 px-4 uppercase text-[10.5px] text-[#26352A]">Departure</td>
+                  <td className="py-3.5 px-4 uppercase text-[10.5px] text-[#858D99]">Departure</td>
                   {comparedRoutes.map((r) => (
-                    <td key={r.id} className="py-3.5 px-5 text-[#14231C]">
+                    <td key={r.id} className="py-3.5 px-5 text-[#B8BEC7]">
                       {r.origin?.city} ({r.origin?.code}) &bull; {r.departureTime || '—'}
                     </td>
                   ))}
                 </tr>
                 <tr>
-                  <td className="py-3.5 px-4 uppercase text-[10.5px] text-[#26352A]">Arrival</td>
+                  <td className="py-3.5 px-4 uppercase text-[10.5px] text-[#858D99]">Arrival</td>
                   {comparedRoutes.map((r) => (
-                    <td key={r.id} className="py-3.5 px-5 text-[#14231C]">
+                    <td key={r.id} className="py-3.5 px-5 text-[#B8BEC7]">
                       {r.destination?.city} ({r.destination?.code}) &bull; {r.arrivalTime || '—'}
                     </td>
                   ))}
                 </tr>
                 <tr>
-                  <td className="py-3.5 px-4 uppercase text-[10.5px] text-[#26352A]">Transfers</td>
+                  <td className="py-3.5 px-4 uppercase text-[10.5px] text-[#858D99]">Transfers</td>
                   {comparedRoutes.map((r) => {
                     const t = r.transfersCount ?? Math.max(0, r.legs.length - 1);
                     return (
-                      <td key={r.id} className="py-3.5 px-5 text-[#14231C]">
+                      <td key={r.id} className="py-3.5 px-5 text-white">
                         {t === 0 ? 'Direct (0)' : `${t} Transfer(s)`}
                       </td>
                     );
                   })}
                 </tr>
                 <tr>
-                  <td className="py-3.5 px-4 uppercase text-[10.5px] text-[#26352A]">Availability</td>
+                  <td className="py-3.5 px-4 uppercase text-[10.5px] text-[#858D99]">Availability</td>
                   {comparedRoutes.map((r) => (
-                    <td key={r.id} className="py-3.5 px-5 text-[#26352A]">
+                    <td key={r.id} className="py-3.5 px-5 text-[#91B39A]">
                       {r.availability || 'Available'}
                     </td>
                   ))}
                 </tr>
                 <tr>
-                  <td className="py-3.5 px-4 uppercase text-[10.5px] text-[#26352A]">Action</td>
+                  <td className="py-3.5 px-4 uppercase text-[10.5px] text-[#858D99]">Action</td>
                   {comparedRoutes.map((r) => (
                     <td key={r.id} className="py-3.5 px-5">
                       <div className="flex flex-wrap gap-2">
@@ -150,14 +150,14 @@ export default function JourneyComparisonSection({
                             onSelectRoute?.(r.id);
                             document.getElementById('map-discovery')?.scrollIntoView({ behavior: 'smooth' });
                           }}
-                          className="px-3 py-1.5 rounded-[2px] border border-[#14231C]/30 hover:border-[#14231C] text-[#14231C] text-[10px] uppercase cursor-pointer"
+                          className="px-3 py-1.5 rounded-[2px] border border-white/20 hover:border-[#C7AD85] text-[#B8BEC7] hover:text-white text-[10px] uppercase cursor-pointer"
                         >
                           Map
                         </button>
                         <button
                           type="button"
                           onClick={() => onBookRoute?.(r, r.availableClasses?.[0] || '3A')}
-                          className="px-3.5 py-1.5 rounded-[2px] bg-[#14231C] hover:bg-[#26352A] text-[#F1EBDD] text-[10px] font-semibold uppercase cursor-pointer"
+                          className="px-3.5 py-1.5 rounded-[2px] bg-[#C7AD85] hover:bg-[#D5BE9A] text-[#05080D] text-[10px] font-semibold uppercase cursor-pointer"
                         >
                           Book
                         </button>

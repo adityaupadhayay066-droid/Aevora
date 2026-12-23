@@ -308,14 +308,14 @@ export default function GlobeCanvas({
 
   return (
     <CanvasErrorBoundary>
-      <div className="relative w-full h-full bg-[#080C0A]">
+      <div className="relative w-full h-full bg-[#05080D]">
         <Canvas
           dpr={[1, 2]}
           camera={{ position: [0.8, 2.5, 7.6], fov: 40, near: 0.1, far: 100 }}
           gl={{ antialias: true, powerPreference: 'high-performance' }}
         >
-          <color attach="background" args={['#080C0A']} />
-          <fog attach="fog" args={['#080C0A', 13, 28]} />
+          <color attach="background" args={['#05080D']} />
+          <fog attach="fog" args={['#05080D', 13, 28]} />
 
           <ambientLight intensity={0.85} color="#D4DDD6" />
           <directionalLight position={[9, 7, 9]} intensity={1.55} color="#F1F3ED" />

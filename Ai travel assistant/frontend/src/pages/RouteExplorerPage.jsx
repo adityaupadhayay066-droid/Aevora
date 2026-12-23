@@ -247,7 +247,7 @@ export default function RouteExplorerPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#0C1712] text-[#F1EBDD] font-sans selection:bg-[#BDA77E]/30 selection:text-white">
+    <main className="min-h-screen bg-[#05080D] text-[#F1F3ED] font-sans selection:bg-[#C7AD85]/30 selection:text-white">
       {/* 1. Editorial Hero Introduction */}
       <EditorialRouteHero
         bookingsCount={bookings.length}
