@@ -253,11 +253,87 @@ async function sendPaymentNotification({ user, booking, transaction }) {
     });
 }
 
+/**
+ * Send MakeMyTrip-style hotel stay confirmation & itemized tax invoice email
+ */
+async function sendHotelInvoiceEmail({ user, reservation }) {
+    const recipient = (reservation && reservation.guestEmail) || (user && user.email);
+    if (!recipient) return { sent: false, reason: 'No recipient email' };
+
+    const refCode = reservation.bookingReference || reservation.id;
+    const pricing = reservation.pricing || {};
+    const baseTotal = Number(pricing.baseTotal || 0);
+    const mealsTotal = Number(pricing.mealsTotal || 0);
+    const discount = Number(pricing.discount || 0);
+    const taxes = Number(pricing.taxes || 0);
+    const grandTotal = Number(pricing.grandTotal || 0);
+
+    const subject = `🏨 AEVORA Stay Invoice & Confirmation: ${reservation.hotelName} (${refCode})`;
+    const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 620px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
+        <div style="background: #080E0B; color: #F3F1E9; padding: 24px 28px;">
+            <div style="font-size: 18px; letter-spacing: 0.16em; text-transform: uppercase; color: #C8AD80; font-weight: 600;">AVEORA STAYS</div>
+            <div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">Booking Confirmation &amp; Tax Invoice</div>
+        </div>
+        <div style="padding: 24px 28px; color: #0f172a;">
+            <p style="margin-top: 0;">Dear <strong>${reservation.guestName || user?.name || 'Traveler'}</strong>,</p>
+            <p style="color: #475569; font-size: 14px;">Your stay reservation at <strong>${reservation.hotelName}</strong> (${reservation.city || 'India'}) is <strong>${reservation.status}</strong>.</p>
+
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0; font-size: 13px;">
+                <p style="margin: 4px 0;"><strong>Booking Reference:</strong> ${refCode}</p>
+                <p style="margin: 4px 0;"><strong>Room Category:</strong> ${reservation.roomType} (${reservation.unitsCount || 1} unit, ${reservation.guestsCount || 1} guest)</p>
+                <p style="margin: 4px 0;"><strong>Check-In:</strong> ${reservation.checkInDate} &nbsp;|&nbsp; <strong>Check-Out:</strong> ${reservation.checkOutDate} (${reservation.nights} night/s)</p>
+                <p style="margin: 4px 0;"><strong>Meal Plan:</strong> ${reservation.mealPlan || 'Room Only'}</p>
+                <p style="margin: 4px 0;"><strong>Payment Mode:</strong> ${reservation.paymentMethod || 'Pay at Property'} (${reservation.paymentStatus})</p>
+            </div>
+
+            <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px;">
+                <thead>
+                    <tr style="background: #f1f5f9;">
+                        <th style="padding: 10px; text-align: left; border-bottom: 1px solid #e2e8f0;">Invoice Item</th>
+                        <th style="padding: 10px; text-align: right; border-bottom: 1px solid #e2e8f0;">Amount</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">Base Room Charges (${reservation.nights} night/s)</td>
+                        <td style="padding: 10px; text-align: right; border-bottom: 1px solid #e2e8f0;">₹${baseTotal.toLocaleString('en-IN')}</td>
+                    </tr>
+                    ${mealsTotal > 0 ? `<tr><td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">Meal Plan</td><td style="padding: 10px; text-align: right; border-bottom: 1px solid #e2e8f0;">₹${mealsTotal.toLocaleString('en-IN')}</td></tr>` : ''}
+                    ${discount > 0 ? `<tr><td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">Promo Discount ${pricing.promoCode ? `(${pricing.promoCode})` : ''}</td><td style="padding: 10px; text-align: right; color: #15803d; border-bottom: 1px solid #e2e8f0;">-₹${discount.toLocaleString('en-IN')}</td></tr>` : ''}
+                    <tr>
+                        <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">GST (12%)</td>
+                        <td style="padding: 10px; text-align: right; border-bottom: 1px solid #e2e8f0;">₹${taxes.toLocaleString('en-IN')}</td>
+                    </tr>
+                    <tr style="background: #080E0B; color: #F3F1E9; font-weight: 700;">
+                        <td style="padding: 12px 10px;">Grand Total</td>
+                        <td style="padding: 12px 10px; text-align: right; color: #C8AD80;">₹${grandTotal.toLocaleString('en-IN')}</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <p style="font-size: 12px; color: #64748b; margin-top: 18px;">
+                Check-In Token: <code style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px;">${reservation.qrCheckInCode}</code><br/>
+                You can also view this booking &amp; download the invoice anytime from your Aveora <strong>My Bookings</strong> menu.
+            </p>
+        </div>
+    </div>
+    `;
+
+    return sendEmail({
+        to: recipient,
+        subject,
+        html,
+        purpose: 'hotel_invoice'
+    });
+}
+
 module.exports = {
     sendEmail,
     sendBookingConfirmation,
     sendPasswordResetEmail,
     sendPaymentNotification,
+    sendHotelInvoiceEmail,
     isSmtpConfigured,
     getTransporter
 };

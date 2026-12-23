@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  Building2,
   CreditCard,
   Download,
   Eye,
+  FileText,
   RefreshCw,
   Search,
   Ticket,
@@ -13,6 +15,7 @@ import {
 import { dashboardApi } from '../../services/api/dashboardApi';
 import { useAuth } from '../../context/AuthContext';
 import { initiateBookingCheckout } from '../../utils/razorpayCheckout';
+import { openHotelInvoicePrint } from '../../utils/hotelInvoice';
 import {
   CapabilityNotice,
   DashboardLoadingState,
@@ -24,9 +27,11 @@ import {
  */
 export function DashboardBookingsPage() {
   const [bookings, setBookings] = useState([]);
+  const [hotelReservations, setHotelReservations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionMsg, setActionMsg] = useState('');
+  const [kindFilter, setKindFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [search, setSearch] = useState('');
 
@@ -34,8 +39,19 @@ export function DashboardBookingsPage() {
     setLoading(true);
     setError('');
     try {
-      const res = await dashboardApi.getBookings({ page: 1, limit: 40 });
-      setBookings(res?.bookings || []);
+      const [railRes, hotelRes] = await Promise.allSettled([
+        dashboardApi.getBookings({ page: 1, limit: 40 }),
+        dashboardApi.getHotelReservations({ page: 1, limit: 40, scope: 'mine' }),
+      ]);
+      if (railRes.status === 'fulfilled') {
+        setBookings(railRes.value?.bookings || []);
+      }
+      if (hotelRes.status === 'fulfilled') {
+        setHotelReservations(hotelRes.value?.reservations || []);
+      }
+      if (railRes.status === 'rejected' && hotelRes.status === 'rejected') {
+        setError('Unable to load bookings.');
+      }
     } catch (err) {
       setError(err?.response?.data?.message || 'Unable to load bookings.');
     } finally {
@@ -59,6 +75,18 @@ export function DashboardBookingsPage() {
     }
   };
 
+  const handleCancelStay = async (stayId) => {
+    setActionMsg('');
+    setError('');
+    try {
+      const res = await dashboardApi.cancelHotelReservation(stayId, 'Cancelled from My Bookings');
+      setActionMsg(res?.message || 'Stay reservation cancelled.');
+      loadBookings();
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Stay cancellation failed.');
+    }
+  };
+
   const handleDownloadPdf = async (booking) => {
     setError('');
     try {
@@ -74,19 +102,54 @@ export function DashboardBookingsPage() {
     }
   };
 
+  const combinedItems = useMemo(() => {
+    const railItems = bookings.map((bk) => ({
+      ...bk,
+      _kind: 'rail',
+      _key: `rail-${bk.id}`,
+      _status: bk.booking_status || 'Pending',
+      _ref: bk.booking_reference || `BK-${bk.id}`,
+      _sortDate: bk.created_at || bk.journey_date || '',
+    }));
+
+    const stayItems = hotelReservations.map((hr) => ({
+      ...hr,
+      _kind: 'stay',
+      _key: `stay-${hr.reservation_code || hr.bookingReference || hr.id}`,
+      _status:
+        String(hr.status || '').toUpperCase() === 'CONFIRMED'
+          ? 'Confirmed'
+          : String(hr.status || '').toUpperCase() === 'CANCELLED'
+          ? 'Cancelled'
+          : 'Pending',
+      _ref: hr.reservation_code || hr.bookingReference || `HT-${hr.id}`,
+      _sortDate: hr.created_at || hr.check_in_date || hr.checkInDate || '',
+    }));
+
+    return [...railItems, ...stayItems].sort((a, b) =>
+      String(b._sortDate).localeCompare(String(a._sortDate))
+    );
+  }, [bookings, hotelReservations]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return bookings.filter((b) => {
-      const matchStatus = statusFilter === 'All' || b.booking_status === statusFilter;
+    return combinedItems.filter((item) => {
+      const matchKind =
+        kindFilter === 'All' ||
+        (kindFilter === 'Rail' && item._kind === 'rail') ||
+        (kindFilter === 'Stays' && item._kind === 'stay');
+      const matchStatus = statusFilter === 'All' || item._status === statusFilter;
       const matchQuery =
         !q ||
-        String(b.booking_reference || '').toLowerCase().includes(q) ||
-        String(b.train_number || '').toLowerCase().includes(q) ||
-        String(b.source_station_code || '').toLowerCase().includes(q) ||
-        String(b.destination_station_code || '').toLowerCase().includes(q);
-      return matchStatus && matchQuery;
+        String(item._ref || '').toLowerCase().includes(q) ||
+        String(item.train_number || '').toLowerCase().includes(q) ||
+        String(item.source_station_code || '').toLowerCase().includes(q) ||
+        String(item.destination_station_code || '').toLowerCase().includes(q) ||
+        String(item.hotel_name || item.hotelName || '').toLowerCase().includes(q) ||
+        String(item.city || '').toLowerCase().includes(q);
+      return matchKind && matchStatus && matchQuery;
     });
-  }, [bookings, statusFilter, search]);
+  }, [combinedItems, kindFilter, statusFilter, search]);
 
   return (
     <div className="space-y-6">
@@ -132,6 +195,20 @@ export function DashboardBookingsPage() {
           />
         </div>
         <div className="flex flex-wrap gap-1.5">
+          {['All', 'Rail', 'Stays'].map((kd) => (
+            <button
+              key={kd}
+              type="button"
+              onClick={() => setKindFilter(kd)}
+              className={`px-3 py-1.5 rounded-[2px] text-[10.5px] font-mono uppercase border cursor-pointer ${
+                kindFilter === kd
+                  ? 'bg-[#C4A77D]/15 border-[#C4A77D] text-[#C4A77D]'
+                  : 'bg-[#111A14] border-[#C4A77D]/16 text-[#8E9B90]'
+              }`}
+            >
+              {kd}
+            </button>
+          ))}
           {['All', 'Confirmed', 'Pending', 'Cancelled'].map((st) => (
             <button
               key={st}
@@ -164,63 +241,117 @@ export function DashboardBookingsPage() {
         />
       ) : (
         <div className="space-y-3">
-          {filtered.map((bk) => (
-            <div
-              key={bk.id}
-              className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/16 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-            >
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Ticket className="w-4 h-4 text-[#C4A77D]" />
-                  <span className="font-mono text-xs text-[#C4A77D]">
-                    {bk.booking_reference || `BK-${bk.id}`}
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-[#0B100D] border border-white/10 text-[10px] font-mono text-white">
-                    {bk.booking_status}
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-[#0B100D] border border-white/10 text-[10px] font-mono text-[#91B39A]">
-                    {bk.payment_status}
-                  </span>
+          {filtered.map((item) =>
+            item._kind === 'stay' ? (
+              <div
+                key={item._key}
+                className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/16 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Building2 className="w-4 h-4 text-[#C4A77D]" />
+                    <span className="font-mono text-xs text-[#C4A77D]">{item._ref}</span>
+                    <span className="px-2 py-0.5 rounded bg-[#0B100D] border border-white/10 text-[10px] font-mono text-white">
+                      {item.status || item._status}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[#0B100D] border border-white/10 text-[10px] font-mono text-[#91B39A]">
+                      {item.paymentStatus || item.payment_status || 'STAY'}
+                    </span>
+                  </div>
+                  <h3 className="font-atelier text-xl text-[#F1F3ED]">
+                    {item.hotelName || item.hotel_name} &bull; {item.city || 'India'}
+                  </h3>
+                  <p className="text-xs font-mono text-[#8E9B90]">
+                    {item.roomType || item.room_type} &bull; {item.checkInDate || item.check_in_date} &rarr;{' '}
+                    {item.checkOutDate || item.check_out_date} &bull; Total: ₹
+                    {Number(item.pricing?.grandTotal ?? item.grand_total ?? 0).toLocaleString('en-IN')}
+                  </p>
                 </div>
-                <h3 className="font-atelier text-xl text-[#F1F3ED]">
-                  {bk.source_station_code} &rarr; {bk.destination_station_code} &bull; Train #
-                  {bk.train_number}
-                </h3>
-                <p className="text-xs font-mono text-[#8E9B90]">
-                  Class: {bk.travel_class} &bull; Date: {bk.journey_date || 'Scheduled'} &bull; Fare: ₹
-                  {Number(bk.ticket_fare || 0).toLocaleString('en-IN')}
-                </p>
-              </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <Link
-                  to={`/dashboard/bookings/${bk.id}`}
-                  className="atelier-btn-brass px-3.5 py-2 text-[11px] inline-flex items-center gap-1.5"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  <span>Details &amp; Pay</span>
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => handleDownloadPdf(bk)}
-                  className="atelier-btn-ghost px-3.5 py-2 text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>PDF Ticket</span>
-                </button>
-                {bk.booking_status !== 'Cancelled' && (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => handleCancel(bk.id)}
-                    className="px-3.5 py-2 rounded-[2px] border border-[#8B2635]/60 text-[#E4B8B8] hover:bg-[#8B2635]/20 text-[11px] font-mono inline-flex items-center gap-1 cursor-pointer"
+                    onClick={() => openHotelInvoicePrint(item)}
+                    className="atelier-btn-brass px-3.5 py-2 text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <XCircle className="w-3.5 h-3.5" />
-                    <span>Cancel</span>
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Tax Invoice</span>
                   </button>
-                )}
+                  <Link
+                    to="/dashboard/hotels"
+                    className="atelier-btn-ghost px-3.5 py-2 text-[11px] inline-flex items-center gap-1.5"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Manage Stay</span>
+                  </Link>
+                  {item._status !== 'Cancelled' && (
+                    <button
+                      type="button"
+                      onClick={() => handleCancelStay(item._ref)}
+                      className="px-3.5 py-2 rounded-[2px] border border-[#8B2635]/60 text-[#E4B8B8] hover:bg-[#8B2635]/20 text-[11px] font-mono inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>Cancel</span>
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            ) : (
+              <div
+                key={item._key}
+                className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/16 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Ticket className="w-4 h-4 text-[#C4A77D]" />
+                    <span className="font-mono text-xs text-[#C4A77D]">{item._ref}</span>
+                    <span className="px-2 py-0.5 rounded bg-[#0B100D] border border-white/10 text-[10px] font-mono text-white">
+                      {item.booking_status}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[#0B100D] border border-white/10 text-[10px] font-mono text-[#91B39A]">
+                      {item.payment_status}
+                    </span>
+                  </div>
+                  <h3 className="font-atelier text-xl text-[#F1F3ED]">
+                    {item.source_station_code} &rarr; {item.destination_station_code} &bull; Train #
+                    {item.train_number}
+                  </h3>
+                  <p className="text-xs font-mono text-[#8E9B90]">
+                    Class: {item.travel_class} &bull; Date: {item.journey_date || 'Scheduled'} &bull; Fare: ₹
+                    {Number(item.ticket_fare || 0).toLocaleString('en-IN')}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Link
+                    to={`/dashboard/bookings/${item.id}`}
+                    className="atelier-btn-brass px-3.5 py-2 text-[11px] inline-flex items-center gap-1.5"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Details &amp; Pay</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadPdf(item)}
+                    className="atelier-btn-ghost px-3.5 py-2 text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>PDF Ticket</span>
+                  </button>
+                  {item.booking_status !== 'Cancelled' && (
+                    <button
+                      type="button"
+                      onClick={() => handleCancel(item.id)}
+                      className="px-3.5 py-2 rounded-[2px] border border-[#8B2635]/60 text-[#E4B8B8] hover:bg-[#8B2635]/20 text-[11px] font-mono inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>Cancel</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )
+          )}
         </div>
       )}
     </div>

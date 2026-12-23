@@ -6,6 +6,8 @@ import {
   Building2,
   Calendar,
   CheckCircle2,
+  Download,
+  Mail,
   ShieldCheck,
   Sparkles,
   Tag,
@@ -15,6 +17,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { dashboardApi } from '../../services/api/dashboardApi';
 import { addLocalDaysISO, getTodayLocalISO } from '../../data/destinationBookingMeta';
+import { openHotelInvoicePrint } from '../../utils/hotelInvoice';
 
 function openDatePicker(e) {
   try {
@@ -67,6 +70,7 @@ export default function StayReservationModal({
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmedReservation, setConfirmedReservation] = useState(null);
+  const [invoiceEmailSent, setInvoiceEmailSent] = useState(false);
   const [availableCoupons, setAvailableCoupons] = useState([]);
 
   const roomOptions = useMemo(() => {
@@ -108,6 +112,7 @@ export default function StayReservationModal({
     setPaymentMethod('Pay at Property');
     setErrorMsg('');
     setConfirmedReservation(null);
+    setInvoiceEmailSent(false);
   }, [isOpen, stay?.id, initialRoomId, defaultCheckIn, defaultCheckOut, defaultGuests, todayISO, user, roomOptions]);
 
   useEffect(() => {
@@ -238,6 +243,7 @@ export default function StayReservationModal({
       });
 
       const created = res?.reservation || res;
+      setInvoiceEmailSent(Boolean(res?.invoiceEmailSent));
       setConfirmedReservation(created);
       onReservationCreated?.(created);
       window.dispatchEvent(new CustomEvent('aveora:data-changed'));
@@ -291,59 +297,142 @@ export default function StayReservationModal({
         {/* Body */}
         <div className="p-6 overflow-y-auto aveora-scroll space-y-5">
           {confirmedReservation ? (
-            <div className="py-4 text-center space-y-5">
-              <div className="w-12 h-12 rounded-full bg-[#C8AD80]/15 border border-[#C8AD80]/45 flex items-center justify-center mx-auto text-[#C8AD80]">
-                <CheckCircle2 className="w-6 h-6" />
-              </div>
-              <div>
+            <div className="py-2 space-y-5">
+              <div className="text-center space-y-2">
+                <div className="w-12 h-12 rounded-full bg-[#C8AD80]/15 border border-[#C8AD80]/45 flex items-center justify-center mx-auto text-[#C8AD80]">
+                  <CheckCircle2 className="w-6 h-6" />
+                </div>
                 <h2 className="font-atelier text-3xl text-white">
                   {confirmedReservation.status === 'PENDING'
                     ? 'Stay Reserved — Payment Pending'
-                    : 'Stay Confirmed'}
+                    : 'Booking Confirmed'}
                 </h2>
-                <p className="text-xs font-mono text-[#C8AD80] mt-1">
-                  Reference: {confirmedReservation.bookingReference || confirmedReservation.id}
+                <p className="text-xs font-mono text-[#C8AD80]">
+                  Booking ID: {confirmedReservation.bookingReference || confirmedReservation.id}
                 </p>
-                {confirmedReservation.status === 'PENDING' && (
-                  <p className="text-[11px] text-amber-300/90 mt-1.5">
-                    Complete online settlement from Dashboard &rarr; Hotels &amp; Reservations to lock instant check-in.
-                  </p>
-                )}
-                <p className="text-xs text-[#B8BEC7] mt-2">
-                  {confirmedReservation.roomType} &bull; {confirmedReservation.nights} night(s) &bull; Total{' '}
-                  <span className="text-white font-mono">
-                    ₹{Number(confirmedReservation.pricing?.grandTotal || 0).toLocaleString('en-IN')}
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#142019] border border-[#91B39A]/35 text-[11px] text-[#91B39A]">
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>
+                    {invoiceEmailSent
+                      ? `Tax invoice delivered to ${confirmedReservation.guestEmail || guestEmail}`
+                      : `Invoice generated for ${confirmedReservation.guestEmail || guestEmail}`}
                   </span>
-                </p>
+                </div>
               </div>
-              <div className="p-4 rounded-lg bg-[#060A10] border border-white/[0.1] text-left text-xs space-y-1.5 font-mono">
-                <div className="flex justify-between">
-                  <span className="text-[#858D99]">Check-In</span>
-                  <span className="text-white">{confirmedReservation.checkInDate} ({stay.checkIn || '12:00 PM'})</span>
+
+              {/* MMT-Style Tax Invoice Summary */}
+              <div className="p-4 rounded-lg bg-[#060A10] border border-white/[0.12] text-xs space-y-2.5">
+                <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
+                  <span className="font-mono uppercase tracking-[0.16em] text-[10px] text-[#C8AD80]">
+                    Tax Invoice Summary
+                  </span>
+                  <span className="font-mono text-[10px] text-[#91B39A]">
+                    {confirmedReservation.status}
+                  </span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-[#858D99]">Check-Out</span>
-                  <span className="text-white">{confirmedReservation.checkOutDate} ({stay.checkOut || '11:00 AM'})</span>
+                <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
+                  <div>
+                    <span className="text-[#858D99] block">Check-In</span>
+                    <span className="text-white">{confirmedReservation.checkInDate} ({stay.checkIn || '12:00 PM'})</span>
+                  </div>
+                  <div>
+                    <span className="text-[#858D99] block">Check-Out</span>
+                    <span className="text-white">{confirmedReservation.checkOutDate} ({stay.checkOut || '11:00 AM'})</span>
+                  </div>
+                  <div>
+                    <span className="text-[#858D99] block">Room &amp; Plan</span>
+                    <span className="text-white">{confirmedReservation.roomType} &bull; {confirmedReservation.mealPlan}</span>
+                  </div>
+                  <div>
+                    <span className="text-[#858D99] block">Payment Mode</span>
+                    <span className="text-white">{confirmedReservation.paymentMethod}</span>
+                  </div>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-[#858D99]">Status</span>
-                  <span className="text-[#91B39A]">{confirmedReservation.status}</span>
+
+                <div className="pt-2 border-t border-white/[0.08] space-y-1 font-mono">
+                  <div className="flex justify-between text-[#9BA3B2]">
+                    <span>Base ({confirmedReservation.nights} night/s)</span>
+                    <span className="text-white">₹{Number(confirmedReservation.pricing?.baseTotal || 0).toLocaleString('en-IN')}</span>
+                  </div>
+                  {Number(confirmedReservation.pricing?.mealsTotal || 0) > 0 && (
+                    <div className="flex justify-between text-[#9BA3B2]">
+                      <span>Meal Plan</span>
+                      <span className="text-white">₹{Number(confirmedReservation.pricing.mealsTotal).toLocaleString('en-IN')}</span>
+                    </div>
+                  )}
+                  {Number(confirmedReservation.pricing?.discount || 0) > 0 && (
+                    <div className="flex justify-between text-[#91B39A]">
+                      <span>Promo Discount</span>
+                      <span>-₹{Number(confirmedReservation.pricing.discount).toLocaleString('en-IN')}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-[#9BA3B2]">
+                    <span>GST (12%)</span>
+                    <span className="text-white">₹{Number(confirmedReservation.pricing?.taxes || 0).toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="flex justify-between pt-2 border-t border-white/[0.1] text-sm font-semibold">
+                    <span className="text-white">Grand Total</span>
+                    <span className="text-[#C8AD80]">
+                      ₹{Number(confirmedReservation.pricing?.grandTotal || 0).toLocaleString('en-IN')}
+                    </span>
+                  </div>
                 </div>
-                <div className="flex justify-between">
+
+                <div className="pt-2 border-t border-white/[0.08] flex justify-between text-[10.5px] font-mono">
                   <span className="text-[#858D99]">Check-In Token</span>
                   <span className="text-[#C8AD80] truncate max-w-[230px]">{confirmedReservation.qrCheckInCode}</span>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-6 py-2.5 rounded-full bg-[#C8AD80] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.18em] cursor-pointer"
-              >
-                Done
-              </button>
+
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => openHotelInvoicePrint(confirmedReservation)}
+                  className="px-4 py-2.5 rounded-full bg-[#142019] hover:bg-[#1a2b21] border border-[#C8AD80]/45 text-[#F3F1E9] text-[11px] font-semibold uppercase tracking-[0.15em] inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-[#C8AD80]" />
+                  <span>Download / Print Invoice</span>
+                </button>
+                <Link
+                  to="/dashboard/bookings"
+                  onClick={onClose}
+                  className="px-4 py-2.5 rounded-full bg-[#060A10] border border-white/[0.16] hover:border-[#C8AD80]/60 text-[#F3F1E9] text-[11px] uppercase tracking-[0.15em]"
+                >
+                  View in My Bookings
+                </Link>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-6 py-2.5 rounded-full bg-[#C8AD80] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.18em] cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
             </div>
           ) : (
             <form onSubmit={handleSubmit} noValidate className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-[#142019]/75 border border-[#C8AD80]/25 text-xs">
+                <span className="text-[#C7D0C7] text-[11px]">
+                  Instant MMT-style booking with email tax invoice &amp; My Bookings sync.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMsg('');
+                    setGuestName(user?.name || 'Aarav Sharma');
+                    setGuestEmail(user?.email || 'adityaupadhyay066@gmail.com');
+                    setGuestPhone(user?.phone || '9876543210');
+                    setMealPlan('Breakfast Included');
+                    setPromoCode('AEVORA10');
+                    setGovIdType('Aadhaar Card');
+                    setGovIdNumber('4829');
+                    setPaymentMethod('Pay at Property');
+                  }}
+                  className="px-3 py-1 rounded-full bg-[#C8AD80]/15 hover:bg-[#C8AD80]/25 border border-[#C8AD80]/45 text-[10.5px] font-mono uppercase tracking-[0.12em] text-[#C8AD80] cursor-pointer"
+                >
+                  Fill Sample MMT Booking
+                </button>
+              </div>
               {!isAuthenticated && (
                 <div className="p-4 rounded-lg bg-[#142019] border border-[#C8AD80]/35 flex flex-wrap items-center justify-between gap-3 text-xs">
                   <span className="text-[#F3F1E9]">

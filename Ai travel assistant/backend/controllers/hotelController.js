@@ -4,6 +4,7 @@
  */
 
 const hotelService = require('../services/hotelService');
+const emailService = require('../services/emailService');
 
 /**
  * GET /api/hotels/search?destination=Tata&sort=rating&limit=20
@@ -129,9 +130,18 @@ exports.reserveStay = async (req, res) => {
             await reservation._persistPromise;
         }
 
+        let invoiceEmailSent = false;
+        try {
+            const mailRes = await emailService.sendHotelInvoiceEmail({ user: req.user, reservation });
+            invoiceEmailSent = Boolean(mailRes?.sent);
+        } catch (mailErr) {
+            console.warn('[HotelController] Invoice email dispatch warning:', mailErr.message);
+        }
+
         res.status(201).json({
             success: true,
             message: 'Reservation confirmed successfully!',
+            invoiceEmailSent,
             reservation
         });
     } catch (err) {
