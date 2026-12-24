@@ -166,7 +166,7 @@ export default function TravelBookingPage() {
   const [aiSkipped, setAiSkipped] = useState(false);
   const [tripSavedMsg, setTripSavedMsg] = useState('');
   const [budgetSuggestions, setBudgetSuggestions] = useState([]);
-  const [budgetMeta, setBudgetMeta] = useState({ sampleCount: 0, source: '' });
+  const [budgetMeta, setBudgetMeta] = useState({ sampleCount: 0, source: '', modelUsed: '' });
 
   const tripDurationDays = useMemo(() => {
     if (!departureDate || !returnDate) return 3;
@@ -181,9 +181,11 @@ export default function TravelBookingPage() {
     const timer = window.setTimeout(async () => {
       try {
         const res = await travelApi.getBudgetSuggestions({
+          source: sourceQuery,
           destination: destQuery,
           days: tripDurationDays,
           guests,
+          departureDate,
         });
         if (cancelled) return;
         const list = Array.isArray(res?.data?.suggestions) ? res.data.suggestions : [];
@@ -191,6 +193,7 @@ export default function TravelBookingPage() {
         setBudgetMeta({
           sampleCount: Number(res?.data?.sampleCount || 0),
           source: res?.data?.source || '',
+          modelUsed: res?.data?.modelUsed || '',
         });
       } catch {
         if (!cancelled) setBudgetSuggestions([]);
@@ -200,7 +203,7 @@ export default function TravelBookingPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [destQuery, tripDurationDays, guests]);
+  }, [sourceQuery, destQuery, tripDurationDays, guests, departureDate]);
 
   const fetchDestinationAndRoutes = useCallback(
     async ({ fromCity, toCity, depDate, paxCount, openDestinationRoute = false, queryParamsString = '' }) => {
@@ -597,7 +600,10 @@ export default function TravelBookingPage() {
 
           {budgetSuggestions.length > 0 && (
             <div className="pt-2.5 flex flex-wrap items-center gap-2 text-[11px]">
-              <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.16em] text-[#C7AD85]">
+              <span
+                className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.16em] text-[#C7AD85]"
+                title={budgetMeta.modelUsed || 'ML Budget Estimator'}
+              >
                 <Sparkles className="w-3 h-3" />
                 <span>
                   ML Budget{budgetMeta.sampleCount > 0 ? ` (${budgetMeta.sampleCount} past records)` : ''}:

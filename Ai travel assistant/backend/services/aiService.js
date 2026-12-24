@@ -222,6 +222,68 @@ const recommendFood = async (foodRecData) => {
     return response.data;
 };
 
+const predictBudget = async (budgetData = {}) => {
+    const days = Math.min(14, Math.max(1, Number(budgetData.days) || 3));
+    const month = Math.min(12, Math.max(1, Number(budgetData.month) || (new Date().getMonth() + 1)));
+    const season_code = month >= 10 || month <= 2 ? 3 : month >= 3 && month <= 6 ? 2 : 1;
+    const payload = {
+        source: String(budgetData.source || 'NDLS').toUpperCase(),
+        destination: String(budgetData.destination || 'DELHI').toUpperCase(),
+        days,
+        month,
+        season_code,
+        historical_trip_budgets: Array.isArray(budgetData.historical_trip_budgets) ? budgetData.historical_trip_budgets : [],
+        historical_rail_fares: Array.isArray(budgetData.historical_rail_fares) ? budgetData.historical_rail_fares : [],
+        historical_hotel_nights: Array.isArray(budgetData.historical_hotel_nights) ? budgetData.historical_hotel_nights : [],
+        destination_baseline: budgetData.destination_baseline ? Number(budgetData.destination_baseline) : null,
+    };
+
+    if (shouldAttemptAiCall()) {
+        try {
+            const response = await aiClient.post('/predict-budget', payload);
+            recordAiCallSuccess();
+            return response.data;
+        } catch (err) {
+            recordAiCallFailure(err);
+            console.warn(`[aiService.predictBudget] AI microservice call failed (${err.message}). Using local historical estimator.`);
+        }
+    }
+
+    const samples = [...payload.historical_trip_budgets];
+    if (payload.historical_rail_fares.length > 0 || payload.historical_hotel_nights.length > 0) {
+        const avgRail = payload.historical_rail_fares.length > 0
+            ? payload.historical_rail_fares.reduce((a, b) => a + b, 0) / payload.historical_rail_fares.length
+            : 1800;
+        const avgNight = payload.historical_hotel_nights.length > 0
+            ? payload.historical_hotel_nights.reduce((a, b) => a + b, 0) / payload.historical_hotel_nights.length
+            : 2600;
+        samples.push(Math.round(avgRail * 2 + avgNight * Math.max(1, days - 1) + days * 950));
+    }
+    if (payload.destination_baseline && payload.destination_baseline > 0) {
+        samples.push(payload.destination_baseline);
+    }
+
+    const roundTo500 = (n) => Math.max(3000, Math.round(n / 500) * 500);
+    let solo = roundTo500(4000 * days);
+    if (samples.length > 0) {
+        const sorted = [...samples].sort((a, b) => a - b);
+        const mid = Math.floor(sorted.length / 2);
+        const median = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+        const durationScale = days === 3 ? 1 : Math.max(0.7, Math.min(2.4, Math.pow(days / 3, 0.88)));
+        solo = roundTo500(median * durationScale);
+    }
+
+    return {
+        solo_budget: solo,
+        couple_budget: roundTo500(solo * 1.65),
+        family_budget: roundTo500(solo * 2.0),
+        fare_multiplier: 1.0,
+        sample_count: samples.length,
+        model_used: 'Local Historical Median Fallback',
+        fallback: true,
+    };
+};
+
 const predictBehavior = async (behaviorData) => {
     const response = await aiClient.post('/predict-behavior', behaviorData);
     return response.data;
@@ -289,6 +351,7 @@ module.exports = {
     optimizeRoute,
     predictDelay,
     predictFare,
+    predictBudget,
     predictCrowd,
     predictOccupancy,
     recommendRoute,

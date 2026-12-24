@@ -1,6 +1,8 @@
 from fastapi import FastAPI, HTTPException, BackgroundTasks, Header, Depends, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from typing import List, Optional
+import numpy as np
 import pandas as pd
 import pickle
 import os
@@ -494,6 +496,113 @@ def predict_fare(req: FareForecastRequest):
             "demand_level": "High",
             "fallback": True
         }
+
+
+class BudgetPredictRequest(BaseModel):
+    source: str = "NDLS"
+    destination: str = "DELHI"
+    days: int = 3
+    month: int = 12
+    season_code: int = 2
+    historical_trip_budgets: List[float] = []
+    historical_rail_fares: List[float] = []
+    historical_hotel_nights: List[float] = []
+    destination_baseline: Optional[float] = None
+
+
+@app.post("/predict-budget", dependencies=[Depends(verify_service_key)])
+def predict_budget(req: BudgetPredictRequest):
+    """
+    Predicts Solo, Couple, and Family trip budgets by combining:
+    1. PyTorch SmartFareLSTM seasonality/corridor demand multiplier.
+    2. IQR-filtered weighted regression over historical MySQL trips, rail fares, and hotel nights.
+    """
+    days = max(1, min(14, int(req.days or 3)))
+    month = max(1, min(12, int(req.month or 12)))
+    season_code = max(1, min(4, int(req.season_code or 2)))
+
+    # 1. Neural seasonality & corridor demand multiplier via SmartFareLSTM
+    fare_multiplier = 1.0
+    model_used = "IQR-Weighted Historical Estimator"
+    if model_fare and encoders:
+        try:
+            src_code = str(req.source or "NDLS").upper()
+            dst_code = str(req.destination or "DELHI").upper()
+            try:
+                src_enc = encoders['fare_src'].transform([src_code])[0]
+            except Exception:
+                src_enc = 0
+            try:
+                dst_enc = encoders['fare_dst'].transform([dst_code])[0]
+            except Exception:
+                dst_enc = 0
+            try:
+                cls_enc = encoders['fare_class'].transform(['3A'])[0]
+            except Exception:
+                cls_enc = 0
+
+            demand_score = 0.72 if month in (5, 6, 10, 11, 12) else 0.55
+            num_feats = torch.tensor([[month, season_code, demand_score]], dtype=torch.float32)
+            with torch.no_grad():
+                raw_ratio = float(
+                    model_fare(
+                        torch.tensor([src_enc], dtype=torch.long),
+                        torch.tensor([dst_enc], dtype=torch.long),
+                        torch.tensor([cls_enc], dtype=torch.long),
+                        num_feats,
+                    ).item()
+                )
+            fare_multiplier = max(0.88, min(1.28, raw_ratio))
+            model_used = "SmartFareLSTM + IQR-Weighted Historical Estimator"
+        except Exception as ml_err:
+            logger.warning(f"SmartFareLSTM budget multiplier fallback: {ml_err}")
+
+    # 2. Build clean historical trip samples
+    samples: List[float] = [float(x) for x in req.historical_trip_budgets if x and x > 0]
+
+    if req.historical_rail_fares or req.historical_hotel_nights:
+        avg_rail = float(np.mean(req.historical_rail_fares)) if req.historical_rail_fares else 1800.0
+        avg_night = float(np.mean(req.historical_hotel_nights)) if req.historical_hotel_nights else 2600.0
+        synthesized = (avg_rail * 2.0 * fare_multiplier) + (avg_night * max(1, days - 1)) + (days * 950.0)
+        samples.append(synthesized)
+
+    if req.destination_baseline and req.destination_baseline > 0:
+        samples.append(float(req.destination_baseline) * fare_multiplier)
+
+    # 3. IQR outlier filtering for robust estimation
+    if len(samples) >= 4:
+        arr = np.array(samples, dtype=float)
+        q1, q3 = np.percentile(arr, [25, 75])
+        iqr = q3 - q1
+        lower, upper = q1 - 1.5 * iqr, q3 + 1.5 * iqr
+        filtered = arr[(arr >= lower) & (arr <= upper)]
+        if len(filtered) > 0:
+            arr = filtered
+        # Exponential recency weights (samples are ordered newest-first)
+        weights = np.exp(-0.12 * np.arange(len(arr)))
+        baseline_3d = float(np.average(arr, weights=weights))
+    elif len(samples) > 0:
+        baseline_3d = float(np.median(samples))
+    else:
+        baseline_3d = 4000.0 * 3.0 * fare_multiplier
+
+    def round_to_500(val: float) -> int:
+        return max(3000, int(round(val / 500.0) * 500))
+
+    duration_scale = 1.0 if days == 3 else max(0.7, min(2.4, (days / 3.0) ** 0.88))
+    solo_budget = round_to_500(baseline_3d * duration_scale)
+    couple_budget = round_to_500(solo_budget * 1.65)
+    family_budget = round_to_500(solo_budget * 2.0)
+
+    return {
+        "solo_budget": solo_budget,
+        "couple_budget": couple_budget,
+        "family_budget": family_budget,
+        "fare_multiplier": round(fare_multiplier, 3),
+        "sample_count": len(samples),
+        "model_used": model_used,
+        "fallback": False,
+    }
 
 # 3. Crowd Prediction
 @app.post("/predict-crowd", dependencies=[Depends(verify_service_key)])

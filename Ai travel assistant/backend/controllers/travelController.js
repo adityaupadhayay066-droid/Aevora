@@ -717,38 +717,93 @@ const getSourcesHealth = async (req, res) => {
 
 const getBudgetSuggestions = async (req, res) => {
     try {
+        const rawSource = String(req.query.source || '').trim();
         const rawDest = String(req.query.destination || '').trim();
         const days = Math.min(14, Math.max(1, Number(req.query.days) || 3));
+        const depDate = req.query.departureDate ? new Date(req.query.departureDate) : new Date();
+        const month = !Number.isNaN(depDate.getTime()) ? depDate.getMonth() + 1 : new Date().getMonth() + 1;
+
+        const cleanSource = rawSource.replace(/\([^)]*\)/g, '').trim();
         const cleanDest = rawDest.replace(/\([^)]*\)/g, '').trim();
+        const sourceCodeMatch = rawSource.match(/\(([A-Z0-9]{2,6})\)/i);
+        const destCodeMatch = rawDest.match(/\(([A-Z0-9]{2,6})\)/i);
         const userId = req.user ? req.user.id : null;
 
-        const historicalSamples = [];
+        const historicalTripBudgets = [];
+        const historicalRailFares = [];
+        const historicalHotelNights = [];
         let destinationBaseline = null;
+        let resolvedSourceCode = sourceCodeMatch ? sourceCodeMatch[1].toUpperCase() : 'NDLS';
+        let resolvedDestCode = destCodeMatch ? destCodeMatch[1].toUpperCase() : 'DELHI';
+
+        if (cleanSource && !sourceCodeMatch) {
+            const srcStation = await Station.findOne({
+                where: {
+                    [Op.or]: [
+                        { city: { [Op.like]: `%${cleanSource}%` } },
+                        { station_name: { [Op.like]: `%${cleanSource}%` } }
+                    ]
+                },
+                attributes: ['station_code']
+            }).catch(() => null);
+            if (srcStation?.station_code) resolvedSourceCode = srcStation.station_code;
+        }
 
         if (cleanDest) {
             const likePattern = `%${cleanDest}%`;
+            const matchingStations = await Station.findAll({
+                where: {
+                    [Op.or]: [
+                        { city: { [Op.like]: likePattern } },
+                        { station_name: { [Op.like]: likePattern } },
+                        { state: { [Op.like]: likePattern } }
+                    ]
+                },
+                attributes: ['station_code'],
+                limit: 15
+            }).catch(() => []);
+
+            const stationCodes = Array.from(
+                new Set([
+                    ...(destCodeMatch ? [destCodeMatch[1].toUpperCase()] : []),
+                    ...matchingStations.map((s) => s.station_code).filter(Boolean)
+                ])
+            );
+            if (stationCodes.length > 0 && !destCodeMatch) {
+                resolvedDestCode = stationCodes[0];
+            }
+
+            const tripDestMatchers = [{ destination: { [Op.like]: likePattern } }];
+            const bookingDestMatchers = [
+                { destination_station_code: { [Op.like]: likePattern } },
+                { source_station_code: { [Op.like]: likePattern } }
+            ];
+            if (stationCodes.length > 0) {
+                tripDestMatchers.push({ destination: { [Op.in]: stationCodes } });
+                bookingDestMatchers.push({ destination_station_code: { [Op.in]: stationCodes } });
+                bookingDestMatchers.push({ source_station_code: { [Op.in]: stationCodes } });
+            }
 
             const [trips, bookings, hotels, destRow] = await Promise.all([
                 Trip.findAll({
                     where: {
-                        destination: { [Op.like]: likePattern },
-                        budget: { [Op.gt]: 0 }
+                        [Op.and]: [
+                            { [Op.or]: tripDestMatchers },
+                            { [Op.or]: [{ budget: { [Op.gt]: 0 } }, { predicted_price: { [Op.gt]: 0 } }] }
+                        ]
                     },
-                    attributes: ['budget', 'user_id'],
+                    attributes: ['budget', 'predicted_price', 'user_id'],
                     order: [['created_at', 'DESC']],
                     limit: 30
                 }).catch(() => []),
                 Booking.findAll({
                     where: {
-                        [Op.or]: [
-                            { destination_station_code: { [Op.like]: likePattern } },
-                            { source_station_code: { [Op.like]: likePattern } }
-                        ],
+                        [Op.or]: bookingDestMatchers,
                         ticket_fare: { [Op.gt]: 0 }
                     },
                     attributes: ['ticket_fare'],
                     order: [['created_at', 'DESC']],
-                    limit: 20
+                    limit: 25
                 }).catch(() => []),
                 HotelReservation.findAll({
                     where: {
@@ -766,65 +821,70 @@ const getBudgetSuggestions = async (req, res) => {
             ]);
 
             trips.forEach((t) => {
-                const val = Number(t.budget);
-                if (val > 0) {
-                    // Give higher weight to the current user's own previous trips
-                    historicalSamples.push(val);
-                    if (userId && t.user_id === userId) historicalSamples.push(val);
+                const budgetVal = Number(t.budget);
+                const fareVal = Number(t.predicted_price);
+                if (budgetVal > 0) {
+                    historicalTripBudgets.push(budgetVal);
+                    if (userId && t.user_id === userId) historicalTripBudgets.push(budgetVal);
+                } else if (fareVal > 0) {
+                    historicalRailFares.push(fareVal);
                 }
             });
 
-            if (bookings.length > 0 || hotels.length > 0) {
-                const avgRail = bookings.length > 0
-                    ? bookings.reduce((s, b) => s + Number(b.ticket_fare || 0), 0) / bookings.length
-                    : 1800;
-                const avgNight = hotels.length > 0
-                    ? hotels.reduce((s, h) => s + Number(h.grand_total || 0) / Math.max(1, Number(h.nights || 1)), 0) / hotels.length
-                    : 2600;
-                const syntheticTrip = Math.round(avgRail * 2 + avgNight * Math.max(1, days - 1) + days * 900);
-                historicalSamples.push(syntheticTrip);
-            }
+            bookings.forEach((b) => {
+                const fare = Number(b.ticket_fare);
+                if (fare > 0) historicalRailFares.push(fare);
+            });
+
+            hotels.forEach((h) => {
+                const nightRate = Number(h.grand_total || 0) / Math.max(1, Number(h.nights || 1));
+                if (nightRate > 0) historicalHotelNights.push(nightRate);
+            });
 
             if (destRow && Number(destRow.estimated_budget) > 0) {
                 destinationBaseline = Number(destRow.estimated_budget);
-                historicalSamples.push(destinationBaseline);
             }
         }
 
-        const roundTo500 = (n) => Math.max(3000, Math.round(n / 500) * 500);
+        const totalRecordsAnalyzed =
+            historicalTripBudgets.length +
+            historicalRailFares.length +
+            historicalHotelNights.length +
+            (destinationBaseline ? 1 : 0);
 
-        let soloBaseline = 12000;
-        if (historicalSamples.length > 0) {
-            const sorted = [...historicalSamples].sort((a, b) => a - b);
-            const mid = Math.floor(sorted.length / 2);
-            const median = sorted.length % 2 === 0
-                ? (sorted[mid - 1] + sorted[mid]) / 2
-                : sorted[mid];
-            const durationScale = days === 3 ? 1 : Math.max(0.75, Math.min(2.2, days / 3));
-            soloBaseline = roundTo500(median * durationScale);
-        } else {
-            soloBaseline = roundTo500(4000 * days);
-        }
+        const mlResult = await aiService.predictBudget({
+            source: resolvedSourceCode,
+            destination: resolvedDestCode,
+            days,
+            month,
+            historical_trip_budgets: historicalTripBudgets,
+            historical_rail_fares: historicalRailFares,
+            historical_hotel_nights: historicalHotelNights,
+            destination_baseline: destinationBaseline
+        });
 
-        const coupleBaseline = roundTo500(soloBaseline * 1.65);
-        const familyBaseline = roundTo500(soloBaseline * 2.0);
+        const soloBaseline = Number(mlResult.solo_budget || 12000);
+        const coupleBaseline = Number(mlResult.couple_budget || Math.round((soloBaseline * 1.65) / 500) * 500);
+        const familyBaseline = Number(mlResult.family_budget || Math.round((soloBaseline * 2.0) / 500) * 500);
 
         res.json({
             success: true,
             destination: cleanDest || 'General India Tour',
             days,
-            sampleCount: historicalSamples.length,
+            sampleCount: totalRecordsAnalyzed,
             previousBestBudget: soloBaseline,
-            source: historicalSamples.length > 0 ? 'historical_ml' : 'duration_model',
+            fareMultiplier: mlResult.fare_multiplier ?? 1.0,
+            modelUsed: mlResult.model_used || 'SmartFareLSTM + IQR-Weighted Historical Estimator',
+            source: mlResult.fallback ? 'historical_median_fallback' : (totalRecordsAnalyzed > 0 ? 'fastapi_ml_historical' : 'fastapi_ml_model'),
             suggestions: [
                 {
                     id: 'solo',
                     label: 'Best for Solo Trip',
                     guests: 1,
                     amount: soloBaseline,
-                    note: historicalSamples.length > 0
-                        ? `Analyzed ${historicalSamples.length} previous record(s)`
-                        : `${days}-day solo estimate`
+                    note: totalRecordsAnalyzed > 0
+                        ? `ML analyzed ${totalRecordsAnalyzed} past record(s)`
+                        : `${days}-day ML solo estimate`
                 },
                 {
                     id: 'couple',
