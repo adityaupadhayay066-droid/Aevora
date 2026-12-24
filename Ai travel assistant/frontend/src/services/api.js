@@ -168,6 +168,9 @@ export const travelApi = {
 
   getCorridors: async (params = {}) => api.get('/travel/corridors', { params }),
 
+  getBudgetSuggestions: async ({ destination, days = 3, guests = 2 } = {}) =>
+    api.get('/travel/budget-suggestions', { params: { destination, days, guests } }),
+
   checkHealth: async () => api.get('/health'),
 };
 

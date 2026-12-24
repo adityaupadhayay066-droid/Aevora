@@ -1,4 +1,4 @@
-const { Trip, Route, Analytics, Train, TrainSchedule, SearchAnalytics, Station, LiveTrainStatus, TrainFare, sequelize } = require('../models');
+const { Trip, Route, Analytics, Train, TrainSchedule, SearchAnalytics, Station, LiveTrainStatus, TrainFare, Booking, HotelReservation, Destination, sequelize } = require('../models');
 const { Op } = require('sequelize');
 const aiService = require('../services/aiService');
 const { discoverMultiModalRoutes } = require('../services/multiModalDiscoveryService');
@@ -715,6 +715,139 @@ const getSourcesHealth = async (req, res) => {
     }
 };
 
+const getBudgetSuggestions = async (req, res) => {
+    try {
+        const rawDest = String(req.query.destination || '').trim();
+        const days = Math.min(14, Math.max(1, Number(req.query.days) || 3));
+        const cleanDest = rawDest.replace(/\([^)]*\)/g, '').trim();
+        const userId = req.user ? req.user.id : null;
+
+        const historicalSamples = [];
+        let destinationBaseline = null;
+
+        if (cleanDest) {
+            const likePattern = `%${cleanDest}%`;
+
+            const [trips, bookings, hotels, destRow] = await Promise.all([
+                Trip.findAll({
+                    where: {
+                        destination: { [Op.like]: likePattern },
+                        budget: { [Op.gt]: 0 }
+                    },
+                    attributes: ['budget', 'user_id'],
+                    order: [['created_at', 'DESC']],
+                    limit: 30
+                }).catch(() => []),
+                Booking.findAll({
+                    where: {
+                        [Op.or]: [
+                            { destination_station_code: { [Op.like]: likePattern } },
+                            { source_station_code: { [Op.like]: likePattern } }
+                        ],
+                        ticket_fare: { [Op.gt]: 0 }
+                    },
+                    attributes: ['ticket_fare'],
+                    order: [['created_at', 'DESC']],
+                    limit: 20
+                }).catch(() => []),
+                HotelReservation.findAll({
+                    where: {
+                        city: { [Op.like]: likePattern },
+                        grand_total: { [Op.gt]: 0 }
+                    },
+                    attributes: ['grand_total', 'nights'],
+                    order: [['created_at', 'DESC']],
+                    limit: 20
+                }).catch(() => []),
+                Destination.findOne({
+                    where: { name: { [Op.like]: likePattern } },
+                    attributes: ['name', 'estimated_budget']
+                }).catch(() => null)
+            ]);
+
+            trips.forEach((t) => {
+                const val = Number(t.budget);
+                if (val > 0) {
+                    // Give higher weight to the current user's own previous trips
+                    historicalSamples.push(val);
+                    if (userId && t.user_id === userId) historicalSamples.push(val);
+                }
+            });
+
+            if (bookings.length > 0 || hotels.length > 0) {
+                const avgRail = bookings.length > 0
+                    ? bookings.reduce((s, b) => s + Number(b.ticket_fare || 0), 0) / bookings.length
+                    : 1800;
+                const avgNight = hotels.length > 0
+                    ? hotels.reduce((s, h) => s + Number(h.grand_total || 0) / Math.max(1, Number(h.nights || 1)), 0) / hotels.length
+                    : 2600;
+                const syntheticTrip = Math.round(avgRail * 2 + avgNight * Math.max(1, days - 1) + days * 900);
+                historicalSamples.push(syntheticTrip);
+            }
+
+            if (destRow && Number(destRow.estimated_budget) > 0) {
+                destinationBaseline = Number(destRow.estimated_budget);
+                historicalSamples.push(destinationBaseline);
+            }
+        }
+
+        const roundTo500 = (n) => Math.max(3000, Math.round(n / 500) * 500);
+
+        let soloBaseline = 12000;
+        if (historicalSamples.length > 0) {
+            const sorted = [...historicalSamples].sort((a, b) => a - b);
+            const mid = Math.floor(sorted.length / 2);
+            const median = sorted.length % 2 === 0
+                ? (sorted[mid - 1] + sorted[mid]) / 2
+                : sorted[mid];
+            const durationScale = days === 3 ? 1 : Math.max(0.75, Math.min(2.2, days / 3));
+            soloBaseline = roundTo500(median * durationScale);
+        } else {
+            soloBaseline = roundTo500(4000 * days);
+        }
+
+        const coupleBaseline = roundTo500(soloBaseline * 1.65);
+        const familyBaseline = roundTo500(soloBaseline * 2.0);
+
+        res.json({
+            success: true,
+            destination: cleanDest || 'General India Tour',
+            days,
+            sampleCount: historicalSamples.length,
+            previousBestBudget: soloBaseline,
+            source: historicalSamples.length > 0 ? 'historical_ml' : 'duration_model',
+            suggestions: [
+                {
+                    id: 'solo',
+                    label: 'Best for Solo Trip',
+                    guests: 1,
+                    amount: soloBaseline,
+                    note: historicalSamples.length > 0
+                        ? `Analyzed ${historicalSamples.length} previous record(s)`
+                        : `${days}-day solo estimate`
+                },
+                {
+                    id: 'couple',
+                    label: 'Best for Couple Spots',
+                    guests: 2,
+                    amount: coupleBaseline,
+                    note: 'Shared stay + return transit for 2'
+                },
+                {
+                    id: 'family',
+                    label: 'Best for Family Trip',
+                    guests: 4,
+                    amount: familyBaseline,
+                    note: 'Group stay, meals & multi-seat transit'
+                }
+            ]
+        });
+    } catch (error) {
+        console.error('[Budget Suggestions Error]:', error.message);
+        res.status(500).json({ success: false, message: 'Failed to compute ML budget suggestions.' });
+    }
+};
+
 module.exports = {
     predictTrip,
     optimizeTripRoute,
@@ -725,5 +858,6 @@ module.exports = {
     searchTrains,
     getLiveTrainStatus,
     getSourcesHealth,
-    getCorridors
+    getCorridors,
+    getBudgetSuggestions
 };

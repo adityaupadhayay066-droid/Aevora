@@ -165,6 +165,8 @@ export default function TravelBookingPage() {
   const [aiError, setAiError] = useState('');
   const [aiSkipped, setAiSkipped] = useState(false);
   const [tripSavedMsg, setTripSavedMsg] = useState('');
+  const [budgetSuggestions, setBudgetSuggestions] = useState([]);
+  const [budgetMeta, setBudgetMeta] = useState({ sampleCount: 0, source: '' });
 
   const tripDurationDays = useMemo(() => {
     if (!departureDate || !returnDate) return 3;
@@ -173,6 +175,32 @@ export default function TravelBookingPage() {
     if (Number.isNaN(d1.getTime()) || Number.isNaN(d2.getTime()) || d2 < d1) return 3;
     return Math.min(10, Math.max(1, Math.round((d2 - d1) / 86400000) || 1));
   }, [departureDate, returnDate]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await travelApi.getBudgetSuggestions({
+          destination: destQuery,
+          days: tripDurationDays,
+          guests,
+        });
+        if (cancelled) return;
+        const list = Array.isArray(res?.data?.suggestions) ? res.data.suggestions : [];
+        setBudgetSuggestions(list);
+        setBudgetMeta({
+          sampleCount: Number(res?.data?.sampleCount || 0),
+          source: res?.data?.source || '',
+        });
+      } catch {
+        if (!cancelled) setBudgetSuggestions([]);
+      }
+    }, 280);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [destQuery, tripDurationDays, guests]);
 
   const fetchDestinationAndRoutes = useCallback(
     async ({ fromCity, toCity, depDate, paxCount, openDestinationRoute = false, queryParamsString = '' }) => {
@@ -566,6 +594,38 @@ export default function TravelBookingPage() {
               </select>
             </label>
           </div>
+
+          {budgetSuggestions.length > 0 && (
+            <div className="pt-2.5 flex flex-wrap items-center gap-2 text-[11px]">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.16em] text-[#C7AD85]">
+                <Sparkles className="w-3 h-3" />
+                <span>
+                  ML Budget{budgetMeta.sampleCount > 0 ? ` (${budgetMeta.sampleCount} past records)` : ''}:
+                </span>
+              </span>
+              {budgetSuggestions.map((s) => {
+                const active = Number(budget) === Number(s.amount);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      setBudget(s.amount);
+                      if (s.guests) setGuests(s.guests);
+                    }}
+                    title={s.note}
+                    className={`px-2.5 py-1 rounded-full border font-mono transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#C7AD85] border-[#C7AD85] text-[#05080D] font-semibold'
+                        : 'bg-[#060A10] border-white/[0.14] hover:border-[#C7AD85]/60 text-[#D5DBE3] hover:text-white'
+                    }`}
+                  >
+                    {s.label} &bull; ₹{Number(s.amount).toLocaleString('en-IN')}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </form>
 
         {/* STEP 1: DESTINATION & TRANSPORTATION */}

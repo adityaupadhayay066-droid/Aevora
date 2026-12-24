@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { protect } = require('../middleware/authMiddleware');
+const { protect, optionalProtect } = require('../middleware/authMiddleware');
 const { travelLimiter } = require('../middleware/rateLimiter');
 const { 
     predictTrip, 
@@ -12,7 +12,8 @@ const {
     searchTrains,
     getLiveTrainStatus,
     getSourcesHealth,
-    getCorridors
+    getCorridors,
+    getBudgetSuggestions
 } = require('../controllers/travelController');
 
 const { searchStations } = require('../controllers/stationController');
@@ -20,6 +21,7 @@ const { searchStations } = require('../controllers/stationController');
 // Rate limited travel search & compute endpoints
 router.get('/sources/health', getSourcesHealth);
 router.get('/corridors', travelLimiter, getCorridors);
+router.get('/budget-suggestions', travelLimiter, optionalProtect, getBudgetSuggestions);
 router.get('/stations/search', travelLimiter, searchStations);
 router.post('/routes/search', travelLimiter, searchRoutes);
 router.get('/trains/search', travelLimiter, searchTrains);
