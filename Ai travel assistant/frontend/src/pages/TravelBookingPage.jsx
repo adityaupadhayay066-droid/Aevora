@@ -181,8 +181,8 @@ export default function TravelBookingPage() {
     const timer = window.setTimeout(async () => {
       try {
         const res = await travelApi.getBudgetSuggestions({
-          source: sourceQuery,
-          destination: destQuery,
+          source: origin,
+          destination,
           days: tripDurationDays,
           guests,
           departureDate,
@@ -203,7 +203,7 @@ export default function TravelBookingPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [sourceQuery, destQuery, tripDurationDays, guests, departureDate]);
+  }, [origin, destination, tripDurationDays, guests, departureDate]);
 
   const fetchDestinationAndRoutes = useCallback(
     async ({ fromCity, toCity, depDate, paxCount, openDestinationRoute = false, queryParamsString = '' }) => {
