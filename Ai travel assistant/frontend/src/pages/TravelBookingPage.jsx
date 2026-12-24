@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -21,6 +21,7 @@ import {
   Users,
   Utensils,
   Wallet,
+  X,
 } from 'lucide-react';
 import Container from '../components/ui/Container';
 import StationAutocompleteInput from '../components/search/StationAutocompleteInput';
@@ -167,6 +168,26 @@ export default function TravelBookingPage() {
   const [tripSavedMsg, setTripSavedMsg] = useState('');
   const [budgetSuggestions, setBudgetSuggestions] = useState([]);
   const [budgetMeta, setBudgetMeta] = useState({ sampleCount: 0, source: '', modelUsed: '' });
+  const [showBudgetSuggestions, setShowBudgetSuggestions] = useState(false);
+  const budgetPanelRef = useRef(null);
+
+  useEffect(() => {
+    if (!showBudgetSuggestions) return undefined;
+    const handlePointerDown = (e) => {
+      if (budgetPanelRef.current && !budgetPanelRef.current.contains(e.target)) {
+        setShowBudgetSuggestions(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setShowBudgetSuggestions(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showBudgetSuggestions]);
 
   const tripDurationDays = useMemo(() => {
     if (!departureDate || !returnDate) return 3;
@@ -537,101 +558,159 @@ export default function TravelBookingPage() {
             </button>
           </div>
 
-          <div className="md:col-span-12 flex flex-wrap items-center gap-4 pt-2 border-t border-white/[0.08] text-xs text-[#B8BEC7]">
-            <label className="inline-flex items-center gap-2">
-              <Users className="w-3.5 h-3.5 text-[#C7AD85]" />
-              <span>Guests:</span>
-              <select
-                value={guests}
-                onChange={(e) => setGuests(Number(e.target.value) || 1)}
-                className="bg-[#060A10] border border-white/[0.14] rounded px-2 py-1 text-xs text-white"
-              >
-                {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="inline-flex items-center gap-2">
-              <Wallet className="w-3.5 h-3.5 text-[#C7AD85]" />
-              <span>Trip Budget (₹):</span>
-              <input
-                type="number"
-                min={0}
-                step={500}
-                placeholder="0"
-                value={budget}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  if (raw === '') {
-                    setBudget('');
-                    return;
-                  }
-                  const num = Number(raw);
-                  if (!Number.isNaN(num) && num >= 0) {
-                    setBudget(num);
-                  }
-                }}
-                onBlur={() => {
-                  if (budget === '' || budget === null || budget === undefined) {
-                    setBudget(0);
-                  }
-                }}
-                className="w-28 bg-[#060A10] border border-white/[0.14] focus:border-[#C7AD85] focus:outline-none rounded px-2.5 py-1 text-xs font-mono text-white"
-              />
-            </label>
-            <label className="inline-flex items-center gap-2">
-              <Bed className="w-3.5 h-3.5 text-[#C7AD85]" />
-              <span>Stay Preference:</span>
-              <select
-                value={hotelCategory}
-                onChange={(e) => setHotelCategory(e.target.value)}
-                className="bg-[#060A10] border border-white/[0.14] rounded px-2 py-1 text-xs text-white"
-              >
-                <option value="all">All Stays</option>
-                <option value="luxury">3–5 Star Hotels</option>
-                <option value="homestay">Homestays &amp; Resorts</option>
-                <option value="budget">Budget</option>
-                <option value="hostel">Hostels &amp; Dorms</option>
-              </select>
-            </label>
-          </div>
-
-          {budgetSuggestions.length > 0 && (
-            <div className="pt-2.5 flex flex-wrap items-center gap-2 text-[11px]">
-              <span
-                className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.16em] text-[#C7AD85]"
-                title={budgetMeta.modelUsed || 'ML Budget Estimator'}
-              >
-                <Sparkles className="w-3 h-3" />
-                <span>
-                  ML Budget{budgetMeta.sampleCount > 0 ? ` (${budgetMeta.sampleCount} past records)` : ''}:
-                </span>
-              </span>
-              {budgetSuggestions.map((s) => {
-                const active = Number(budget) === Number(s.amount);
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => {
-                      setBudget(s.amount);
-                      if (s.guests) setGuests(s.guests);
+          <div ref={budgetPanelRef} className="md:col-span-12 pt-2 border-t border-white/[0.08] space-y-3">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-[#B8BEC7]">
+              <label className="inline-flex items-center gap-2">
+                <Users className="w-3.5 h-3.5 text-[#C7AD85]" />
+                <span>Guests:</span>
+                <select
+                  value={guests}
+                  onChange={(e) => setGuests(Number(e.target.value) || 1)}
+                  className="bg-[#060A10] border border-white/[0.14] rounded px-2 py-1 text-xs text-white"
+                >
+                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="inline-flex items-center gap-2">
+                <Wallet className="w-3.5 h-3.5 text-[#C7AD85]" />
+                <label htmlFor="trip-budget-input" className="cursor-pointer">
+                  Trip Budget (₹):
+                </label>
+                <div className="inline-flex items-center gap-1.5">
+                  <input
+                    id="trip-budget-input"
+                    type="number"
+                    min={0}
+                    step={500}
+                    placeholder="0"
+                    value={budget}
+                    onFocus={() => setShowBudgetSuggestions(true)}
+                    onClick={() => setShowBudgetSuggestions(true)}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw === '') {
+                        setBudget('');
+                        return;
+                      }
+                      const num = Number(raw);
+                      if (!Number.isNaN(num) && num >= 0) {
+                        setBudget(num);
+                      }
                     }}
-                    title={s.note}
-                    className={`px-2.5 py-1 rounded-full border font-mono transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#C7AD85] border-[#C7AD85] text-[#05080D] font-semibold'
-                        : 'bg-[#060A10] border-white/[0.14] hover:border-[#C7AD85]/60 text-[#D5DBE3] hover:text-white'
-                    }`}
-                  >
-                    {s.label} &bull; ₹{Number(s.amount).toLocaleString('en-IN')}
-                  </button>
-                );
-              })}
+                    onBlur={() => {
+                      if (budget === '' || budget === null || budget === undefined) {
+                        setBudget(0);
+                      }
+                    }}
+                    className="w-28 bg-[#060A10] border border-white/[0.14] focus:border-[#C7AD85] focus:outline-none rounded px-2.5 py-1 text-xs font-mono text-white"
+                  />
+                  {budgetSuggestions.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowBudgetSuggestions((prev) => !prev)}
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[10px] font-mono uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+                        showBudgetSuggestions
+                          ? 'bg-[#C7AD85]/15 border-[#C7AD85] text-[#C7AD85]'
+                          : 'bg-[#060A10] border-white/[0.14] hover:border-[#C7AD85]/60 text-[#C7AD85]/90'
+                      }`}
+                      title="Toggle ML Price Prediction"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>ML</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+              <label className="inline-flex items-center gap-2">
+                <Bed className="w-3.5 h-3.5 text-[#C7AD85]" />
+                <span>Stay Preference:</span>
+                <select
+                  value={hotelCategory}
+                  onChange={(e) => setHotelCategory(e.target.value)}
+                  className="bg-[#060A10] border border-white/[0.14] rounded px-2 py-1 text-xs text-white"
+                >
+                  <option value="all">All Stays</option>
+                  <option value="luxury">3–5 Star Hotels</option>
+                  <option value="homestay">Homestays &amp; Resorts</option>
+                  <option value="budget">Budget</option>
+                  <option value="hostel">Hostels &amp; Dorms</option>
+                </select>
+              </label>
             </div>
-          )}
+
+            {showBudgetSuggestions && budgetSuggestions.length > 0 && (
+              <div className="rounded-lg bg-[#060A10] border border-[#C7AD85]/35 p-3.5 shadow-xl">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.16em] text-[#C7AD85]">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>ML Price Prediction</span>
+                    </span>
+                    <span className="text-[11px] text-[#8E959F]">
+                      &bull; {tripDurationDays}-day estimate
+                      {budgetMeta.sampleCount > 0 ? ` (${budgetMeta.sampleCount} past records)` : ''}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {budgetMeta.modelUsed && (
+                      <span className="hidden sm:inline-block px-2 py-0.5 rounded bg-white/[0.04] border border-white/[0.08] text-[10px] font-mono text-[#9CA3AF]">
+                        {budgetMeta.modelUsed}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowBudgetSuggestions(false)}
+                      className="p-1 rounded text-[#8E959F] hover:text-white hover:bg-white/[0.06] cursor-pointer"
+                      aria-label="Close ML price predictions"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {budgetSuggestions.map((s) => {
+                    const active = Number(budget) === Number(s.amount);
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => {
+                          setBudget(s.amount);
+                          if (s.guests) setGuests(s.guests);
+                          setShowBudgetSuggestions(false);
+                        }}
+                        className={`text-left rounded-md px-3.5 py-2.5 border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#C7AD85]/15 border-[#C7AD85] text-white'
+                            : 'bg-[#0B111A] border-white/[0.1] hover:border-[#C7AD85]/60 text-[#E5E7EB]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium text-white">{s.label}</span>
+                          <span className="text-[10px] font-mono uppercase tracking-[0.12em] text-[#C7AD85]">
+                            {s.guests} {s.guests === 1 ? 'Guest' : 'Guests'}
+                          </span>
+                        </div>
+                        <div className="mt-1 text-base font-mono font-semibold text-[#C7AD85]">
+                          ₹{Number(s.amount).toLocaleString('en-IN')}
+                        </div>
+                        {s.note && (
+                          <div className="mt-0.5 text-[11px] text-[#8E959F] truncate" title={s.note}>
+                            {s.note}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
         </form>
 
         {/* STEP 1: DESTINATION & TRANSPORTATION */}
