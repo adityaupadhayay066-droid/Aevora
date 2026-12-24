@@ -141,7 +141,7 @@ export default function TravelBookingPage() {
     () => searchParams.get('returnDate') || addLocalDaysISO(todayISO, 3)
   );
   const [guests, setGuests] = useState(() => Math.max(1, Number(searchParams.get('guests')) || 2));
-  const [budget, setBudget] = useState(15000);
+  const [budget, setBudget] = useState(0);
   const [hotelCategory, setHotelCategory] = useState('all');
 
   // Destination & Transport state
@@ -361,7 +361,7 @@ export default function TravelBookingPage() {
         source: origin.trim() || 'India',
         destination: destInfo?.name || destination.trim(),
         travel_date: departureDate,
-        budget: Number(budget) || 15000,
+        budget: Number(budget) || 0,
         travel_mode: selectedRoute?.mode || 'Multi-Modal',
         predicted_price:
           (selectedRoute?.estimatedCostInr || 0) +
@@ -527,11 +527,27 @@ export default function TravelBookingPage() {
               <span>Trip Budget (₹):</span>
               <input
                 type="number"
-                min={2000}
-                step={1000}
+                min={0}
+                step={500}
+                placeholder="0"
                 value={budget}
-                onChange={(e) => setBudget(Number(e.target.value) || 10000)}
-                className="w-28 bg-[#060A10] border border-white/[0.14] rounded px-2.5 py-1 text-xs font-mono text-white"
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  if (raw === '') {
+                    setBudget('');
+                    return;
+                  }
+                  const num = Number(raw);
+                  if (!Number.isNaN(num) && num >= 0) {
+                    setBudget(num);
+                  }
+                }}
+                onBlur={() => {
+                  if (budget === '' || budget === null || budget === undefined) {
+                    setBudget(0);
+                  }
+                }}
+                className="w-28 bg-[#060A10] border border-white/[0.14] focus:border-[#C7AD85] focus:outline-none rounded px-2.5 py-1 text-xs font-mono text-white"
               />
             </label>
             <label className="inline-flex items-center gap-2">
