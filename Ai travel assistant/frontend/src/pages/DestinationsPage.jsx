@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowRight, Compass, Loader2, MapPin, Search, X } from 'lucide-react';
+import { AlertCircle, ArrowRight, Compass, MapPin, Search, X } from 'lucide-react';
 import Container from '../components/ui/Container';
+import { DestinationGridSkeleton } from '../components/ui/Skeleton';
 import FeaturedDestination3D from '../components/destination/FeaturedDestination3D';
 import DestinationCategories from '../components/destination/DestinationCategories';
 import DestinationGrid from '../components/destination/DestinationGrid';
@@ -122,7 +123,7 @@ export default function DestinationsPage() {
         setDestinations([]);
         setApiError(
           err?.response?.data?.message ||
-            'Unable to load destinations from the MySQL backend. Ensure the Express server is running.'
+            'Unable to load destinations right now. Please try again shortly.'
         );
       } finally {
         if (!cancelled) setIsLoading(false);
@@ -407,7 +408,7 @@ export default function DestinationsPage() {
           <div className="flex flex-wrap items-baseline justify-between gap-4 mb-6">
             <div>
               <span className="text-[10.5px] font-sans uppercase tracking-[0.26em] text-[#C8AD80] font-medium">
-                MySQL Destination Registry
+                Curated Destination Collection
               </span>
               <h2 className="font-atelier text-3xl text-[#F3F1E9] font-normal mt-1">
                 {activeCategory === 'All Escapes'
@@ -423,10 +424,7 @@ export default function DestinationsPage() {
           </div>
 
           {isLoading ? (
-            <div className="py-16 text-center rounded-[6px] bg-[#101A14] border border-[rgba(200,173,128,0.18)] p-8 my-6">
-              <Loader2 className="w-8 h-8 text-[#C8AD80] mx-auto mb-3 animate-spin" />
-              <p className="text-sm text-[#A4ADA4]">Querying MySQL destination records...</p>
-            </div>
+            <DestinationGridSkeleton count={6} />
           ) : apiError ? (
             <div className="py-16 text-center rounded-[6px] bg-[#101A14] border border-red-400/30 p-8 my-6">
               <AlertCircle className="w-8 h-8 text-red-400 mx-auto mb-3" />
@@ -454,7 +452,7 @@ export default function DestinationsPage() {
                 No matching destinations found
               </h3>
               <p className="text-sm text-[#A4ADA4] max-w-md mx-auto mb-6">
-                No destinations in MySQL matched &ldquo;{searchQuery}&rdquo; in {activeCategory}.
+                No destinations matched &ldquo;{searchQuery}&rdquo; in {activeCategory}.
               </p>
               <button
                 type="button"

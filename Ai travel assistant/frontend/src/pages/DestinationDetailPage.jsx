@@ -11,7 +11,6 @@ import {
   Clock,
   Compass,
   Lightbulb,
-  Loader2,
   MapPin,
   Mountain,
   Navigation,
@@ -20,6 +19,7 @@ import {
   Train,
 } from 'lucide-react';
 import Container from '../components/ui/Container';
+import { DestinationDetailSkeleton } from '../components/ui/Skeleton';
 import DestinationBookingStudio from '../components/destination/DestinationBookingStudio';
 import { dashboardApi } from '../services/api/dashboardApi';
 import { mapDbDestination } from '../data/mapDbDestination';
@@ -82,12 +82,12 @@ export default function DestinationDetailPage() {
         const status = err?.response?.status;
         if (status === 404) {
           setErrorState('not_found');
-          setErrorMessage('This destination could not be located in the MySQL database.');
+          setErrorMessage('This destination could not be found.');
         } else {
           setErrorState('network');
           setErrorMessage(
             err?.response?.data?.message ||
-              'Unable to load destination details from the MySQL backend.'
+              'Unable to load destination details right now.'
           );
         }
       } finally {
@@ -108,16 +108,7 @@ export default function DestinationDetailPage() {
   }, [id, reloadToken]);
 
   if (isLoading) {
-    return (
-      <div className="min-h-[80vh] pt-32 pb-20 flex items-center justify-center bg-[#080E0B] text-[#F3F1E9]">
-        <Container>
-          <div className="max-w-lg mx-auto text-center space-y-3">
-            <Loader2 className="w-10 h-10 text-[#C8AD80] mx-auto animate-spin" />
-            <p className="text-sm text-[#A4ADA4]">Loading destination details from MySQL...</p>
-          </div>
-        </Container>
-      </div>
-    );
+    return <DestinationDetailSkeleton />;
   }
 
   if (errorState || !destination) {
@@ -131,10 +122,10 @@ export default function DestinationDetailPage() {
               <Compass className="w-10 h-10 text-[#C8AD80] mx-auto mb-4 opacity-85" />
             )}
             <h1 className="font-atelier text-3xl text-[#F3F1E9] mb-2">
-              {errorState === 'network' ? 'Backend Connection Error' : 'Destination Not Found'}
+              {errorState === 'network' ? 'Unable to Connect' : 'Destination Not Found'}
             </h1>
             <p className="text-sm text-[#A4ADA4] mb-7">
-              {errorMessage || 'This sanctuary could not be located in the MySQL database.'}
+              {errorMessage || 'This sanctuary could not be found.'}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
               {errorState === 'network' && (

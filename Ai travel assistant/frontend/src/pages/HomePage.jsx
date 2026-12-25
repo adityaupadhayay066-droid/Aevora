@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import BackgroundImage from '../components/home/BackgroundImage';
 import HeroSection from '../components/home/HeroSection';
 import Container from '../components/ui/Container';
+import { SkeletonBlock } from '../components/ui/Skeleton';
 import { useInViewport } from '../hooks/useInViewport';
 
 const EditorialDestinationsSection = lazy(() => import('../components/home/EditorialDestinationsSection'));
@@ -32,8 +33,18 @@ function DeferredGlobeSection() {
       {activated && (
         <Suspense
           fallback={
-            <div className="min-h-[680px] flex items-center justify-center bg-[#0E1611] text-xs font-mono uppercase tracking-[0.22em] text-[#C7AD85]">
-              Initializing Spatial Transit Grid...
+            <div className="min-h-[680px] flex items-center justify-center bg-[#0E1611] px-6">
+              <div className="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                <div className="lg:col-span-5 space-y-4">
+                  <SkeletonBlock className="h-3 w-32" />
+                  <SkeletonBlock className="h-10 w-3/4" />
+                  <SkeletonBlock className="h-4 w-full" />
+                  <SkeletonBlock className="h-4 w-5/6" />
+                </div>
+                <div className="lg:col-span-7 flex justify-center">
+                  <SkeletonBlock className="h-[360px] w-[360px] rounded-full" />
+                </div>
+              </div>
             </div>
           }
         >

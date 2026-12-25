@@ -4,6 +4,7 @@ import App from './App';
 import HomePage from '../pages/HomePage';
 import RequireAuth from '../components/auth/RequireAuth';
 import RequireAdmin from '../components/auth/RequireAdmin';
+import { PageSkeleton } from '../components/ui/Skeleton';
 
 function lazyWithRetry(importer) {
   return lazy(async () => {
@@ -158,11 +159,7 @@ const SavedResultsPage = lazy(() => import('../pages/ai-studio/SavedResultsPage'
 const PreferencesPage = lazy(() => import('../pages/ai-studio/PreferencesPage'));
 
 function RouteSuspenseFallback() {
-  return (
-    <div className="min-h-[60vh] flex items-center justify-center bg-[#05080D]">
-      <div className="w-6 h-6 rounded-full border border-[#C7AD85]/25 border-t-[#C7AD85] animate-spin" />
-    </div>
-  );
+  return <PageSkeleton />;
 }
 
 const withSuspense = (node) => <Suspense fallback={<RouteSuspenseFallback />}>{node}</Suspense>;
