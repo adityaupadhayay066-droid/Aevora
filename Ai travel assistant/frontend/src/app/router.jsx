@@ -1,14 +1,44 @@
 import React, { Suspense, lazy } from 'react';
-import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { createBrowserRouter, Navigate, useRouteError } from 'react-router-dom';
 import App from './App';
 import HomePage from '../pages/HomePage';
 import RequireAuth from '../components/auth/RequireAuth';
 import RequireAdmin from '../components/auth/RequireAdmin';
 
-const RouteExplorerPage = lazy(() => import('../pages/RouteExplorerPage'));
-const DestinationsPage = lazy(() => import('../pages/DestinationsPage'));
-const DestinationDetailPage = lazy(() => import('../pages/DestinationDetailPage'));
-const TravelBookingPage = lazy(() => import('../pages/TravelBookingPage'));
+function lazyWithRetry(importer) {
+  return lazy(async () => {
+    const delays = [350, 750];
+    let lastErr;
+    for (let attempt = 0; attempt <= delays.length; attempt++) {
+      try {
+        const mod = await importer();
+        if (typeof window !== 'undefined') {
+          window.sessionStorage.removeItem('aveora_chunk_reload');
+        }
+        return mod;
+      } catch (err) {
+        lastErr = err;
+        if (attempt < delays.length) {
+          await new Promise((r) => setTimeout(r, delays[attempt]));
+        }
+      }
+    }
+    if (typeof window !== 'undefined') {
+      const alreadyReloaded = window.sessionStorage.getItem('aveora_chunk_reload');
+      if (!alreadyReloaded) {
+        window.sessionStorage.setItem('aveora_chunk_reload', '1');
+        window.location.reload();
+        return new Promise(() => {});
+      }
+    }
+    throw lastErr;
+  });
+}
+
+const RouteExplorerPage = lazyWithRetry(() => import('../pages/RouteExplorerPage'));
+const DestinationsPage = lazyWithRetry(() => import('../pages/DestinationsPage'));
+const DestinationDetailPage = lazyWithRetry(() => import('../pages/DestinationDetailPage'));
+const TravelBookingPage = lazyWithRetry(() => import('../pages/TravelBookingPage'));
 const LoginPage = lazy(() => import('../pages/LoginPage'));
 const ProfilePage = lazy(() => import('../pages/ProfilePage'));
 const SosPage = lazy(() => import('../pages/SosPage'));
@@ -137,10 +167,50 @@ function RouteSuspenseFallback() {
 
 const withSuspense = (node) => <Suspense fallback={<RouteSuspenseFallback />}>{node}</Suspense>;
 
+function RouteErrorFallback() {
+  const err = useRouteError();
+  const isChunkErr = /dynamically imported module|Failed to fetch|Loading chunk/i.test(
+    String(err?.message || '')
+  );
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-[#05080D] text-[#F1F3ED] px-6">
+      <div className="max-w-md w-full rounded-xl bg-[#0B111A] border border-white/[0.12] p-6 text-center space-y-4">
+        <p className="text-[10px] font-mono uppercase tracking-[0.24em] text-[#C7AD85]">
+          Aveora Recovery
+        </p>
+        <h1 className="font-atelier text-2xl text-white">
+          {isChunkErr ? 'Connection Interrupted' : 'Something went wrong'}
+        </h1>
+        <p className="text-xs text-[#9CA3AF] leading-relaxed">
+          {isChunkErr
+            ? 'A page module failed to load over the network. Reloading will fetch the latest bundle cleanly.'
+            : String(err?.message || 'An unexpected error occurred while rendering this route.')}
+        </p>
+        <div className="flex items-center justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-4 py-2 rounded-md bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.16em] cursor-pointer"
+          >
+            Reload Page
+          </button>
+          <a
+            href="/"
+            className="px-4 py-2 rounded-md border border-white/[0.14] hover:border-[#C7AD85]/60 text-xs text-white"
+          >
+            Return Home
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export const router = createBrowserRouter([
   {
     path: '/',
     element: <App />,
+    errorElement: <RouteErrorFallback />,
     children: [
       {
         index: true,
