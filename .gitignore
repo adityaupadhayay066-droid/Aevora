@@ -2,19 +2,31 @@
 .env
 .env.*
 *.env
+*.local
 **/.env
 **/.env.*
 **/*.env
 !.env.example
 !**/.env.example
 
-# Dependencies
+# Dependencies & Caches
 node_modules/
 **/node_modules/
 jspm_packages/
+.vite/
+**/.vite/
+.pytest_cache/
+**/.pytest_cache/
 *.bak
 rag_storage/
 **/rag_storage/
+rag_uploads/
+**/rag_uploads/
+
+# User Uploads
+uploads/
+**/uploads/
+!**/uploads/.gitkeep
 
 # Python virtual environment and bytecode
 .venv/
@@ -32,10 +44,22 @@ __pycache__/
 # Builds and distribution
 dist/
 **/dist/
+dist-ssr/
 build/
 **/build/
 out/
 .next/
+
+# Model Artifacts and Checkpoints
+*.pth
+*.pth.bak
+*.pth.tmp
+*.pkl
+
+# Testing & Coverage
+coverage/
+.nyc_output/
+scratch/
 
 # IDE and OS files
 .vscode/
@@ -44,6 +68,8 @@ out/
 **/.idea/
 .DS_Store
 Thumbs.db
+logs/
+**/logs/
 *.log
 npm-debug.log*
 yarn-debug.log*

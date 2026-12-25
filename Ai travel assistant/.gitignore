@@ -8,9 +8,13 @@
 !.env.example
 !**/.env.example
 
-# Dependencies
+# Dependencies & Caches
 node_modules/
 **/node_modules/
+.vite/
+**/.vite/
+.pytest_cache/
+**/.pytest_cache/
 
 # Python virtual environment and bytecode
 .venv/
@@ -36,9 +40,11 @@ out/
 .vscode/
 **/.vscode/
 .idea/
-**/ .idea/
+**/.idea/
 .DS_Store
 Thumbs.db
+logs/
+**/logs/
 *.log
 
 # User Uploads and Support Attachments
