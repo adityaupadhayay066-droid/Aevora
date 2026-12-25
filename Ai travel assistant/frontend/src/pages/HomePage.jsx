@@ -3,17 +3,17 @@ import { useLocation, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import BackgroundImage from '../components/home/BackgroundImage';
 import HeroSection from '../components/home/HeroSection';
-import EditorialDestinationsSection from '../components/home/EditorialDestinationsSection';
-import AIConciergePreview from '../components/home/AIConciergePreview';
-import SignatureExperiencesSection from '../components/home/SignatureExperiencesSection';
-import JourneySearch from '../components/home/JourneySearch';
-import HowAveoraWorksSection from '../components/home/HowAveoraWorksSection';
-import TravelStoriesSection from '../components/home/TravelStoriesSection';
-import NewsletterSection from '../components/home/NewsletterSection';
-import LandingAIChatWidget from '../components/home/LandingAIChatWidget';
 import Container from '../components/ui/Container';
 import { useInViewport } from '../hooks/useInViewport';
 
+const EditorialDestinationsSection = lazy(() => import('../components/home/EditorialDestinationsSection'));
+const AIConciergePreview = lazy(() => import('../components/home/AIConciergePreview'));
+const SignatureExperiencesSection = lazy(() => import('../components/home/SignatureExperiencesSection'));
+const HowAveoraWorksSection = lazy(() => import('../components/home/HowAveoraWorksSection'));
+const JourneySearch = lazy(() => import('../components/home/JourneySearch'));
+const TravelStoriesSection = lazy(() => import('../components/home/TravelStoriesSection'));
+const NewsletterSection = lazy(() => import('../components/home/NewsletterSection'));
+const LandingAIChatWidget = lazy(() => import('../components/home/LandingAIChatWidget'));
 const Globe3DSection = lazy(() => import('../components/3d/Globe3DSection'));
 
 function DeferredGlobeSection() {
@@ -108,7 +108,9 @@ export default function HomePage() {
       {/* Seamless Dark Abyssal Transition into Editorial Chapters */}
       <div className="relative z-10 bg-gradient-to-b from-transparent via-[#05080D]/88 to-[#05080D]">
         {/* 2. Indian Destination Collection ("The World Is Yours To Discover") */}
-        <EditorialDestinationsSection />
+        <Suspense fallback={<div className="min-h-[420px]" />}>
+          <EditorialDestinationsSection />
+        </Suspense>
       </div>
 
       <div className="relative z-10 bg-[#05080D]">
@@ -119,14 +121,20 @@ export default function HomePage() {
           viewport={{ once: true, amount: 0.08 }}
           variants={sectionVariants}
         >
-          <AIConciergePreview onPickDestination={handleSelectDestination} />
+          <Suspense fallback={<div className="min-h-[320px]" />}>
+            <AIConciergePreview onPickDestination={handleSelectDestination} />
+          </Suspense>
         </motion.div>
 
         {/* 4. Signature Experiences ("Experience More Than Just a Destination.") */}
-        <SignatureExperiencesSection />
+        <Suspense fallback={null}>
+          <SignatureExperiencesSection />
+        </Suspense>
 
         {/* 5. How Aveora Works (Discover -> Plan -> Experience) */}
-        <HowAveoraWorksSection />
+        <Suspense fallback={null}>
+          <HowAveoraWorksSection />
+        </Suspense>
 
         {/* 6. Personalized Trip Planner ("Create My Journey") */}
         <section
@@ -156,10 +164,12 @@ export default function HomePage() {
                   Enter your departure city, destination, and travel dates to discover attractions, activities, and a personalized itinerary.
                 </p>
               </div>
-              <JourneySearch
-                initialSource={selectedSource}
-                initialDestination={selectedDest}
-              />
+              <Suspense fallback={<div className="min-h-[240px]" />}>
+                <JourneySearch
+                  initialSource={selectedSource}
+                  initialDestination={selectedDest}
+                />
+              </Suspense>
             </motion.div>
           </Container>
         </section>
@@ -168,14 +178,20 @@ export default function HomePage() {
         <DeferredGlobeSection />
 
         {/* 8. Travel Stories ("Stories From Around the World.") */}
-        <TravelStoriesSection />
+        <Suspense fallback={null}>
+          <TravelStoriesSection />
+        </Suspense>
 
         {/* 9. Newsletter / Travel Updates */}
-        <NewsletterSection />
+        <Suspense fallback={null}>
+          <NewsletterSection />
+        </Suspense>
       </div>
 
       {/* Floating Landing Page AI Assistant Chat */}
-      <LandingAIChatWidget />
+      <Suspense fallback={null}>
+        <LandingAIChatWidget />
+      </Suspense>
     </main>
   );
 }

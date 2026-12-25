@@ -1,11 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import Lenis from 'lenis';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { SOSProvider } from '../context/SOSContext';
 import Navbar from '../components/layout/Navbar';
-import Footer from '../components/layout/Footer';
 import ScrollToTopButton from '../components/layout/ScrollToTopButton';
+
+const Footer = lazy(() => import('../components/layout/Footer'));
 
 function SessionExpiryWatcher() {
   const { sessionExpiredRedirect, clearSessionExpiredRedirect } = useAuth();
@@ -29,36 +29,40 @@ export default function App() {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [location.pathname]);
 
-  // Smooth scrolling initialization via Lenis
+  // Smooth scrolling initialization via Lenis (dynamically imported to keep initial bundle lean)
   useEffect(() => {
-    // Respect user's motion preference
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (prefersReducedMotion) return;
 
-    let lenis;
+    let cancelled = false;
+    let lenis = null;
     let rafId = null;
-    try {
-      lenis = new Lenis({
-        lerp: 0.12,
-        orientation: 'vertical',
-        smoothWheel: true,
-        wheelMultiplier: 1.0,
+
+    import('lenis')
+      .then(({ default: Lenis }) => {
+        if (cancelled) return;
+        lenis = new Lenis({
+          lerp: 0.12,
+          orientation: 'vertical',
+          smoothWheel: true,
+          wheelMultiplier: 1.0,
+        });
+
+        const raf = (time) => {
+          lenis.raf(time);
+          rafId = requestAnimationFrame(raf);
+        };
+        rafId = requestAnimationFrame(raf);
+      })
+      .catch(() => {
+        // Fallback to standard native scrolling
       });
 
-      const raf = (time) => {
-        lenis.raf(time);
-        rafId = requestAnimationFrame(raf);
-      };
-
-      rafId = requestAnimationFrame(raf);
-
-      return () => {
-        if (rafId) cancelAnimationFrame(rafId);
-        lenis?.destroy();
-      };
-    } catch (_err) {
-      // Fallback to standard native scrolling if Lenis fails
-    }
+    return () => {
+      cancelled = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      lenis?.destroy();
+    };
   }, []);
 
   const AUTH_PATHS = new Set([
@@ -89,7 +93,11 @@ export default function App() {
           </div>
 
           {/* Render Global Luxury Footer strictly on the Landing Page (/) */}
-          {isHomeRoute && <Footer />}
+          {isHomeRoute && (
+            <Suspense fallback={null}>
+              <Footer />
+            </Suspense>
+          )}
 
           {/* Floating Return to Top Button (hidden on Admin Command Center to prevent overlapping action buttons) */}
           {!isAdminRoute && <ScrollToTopButton />}

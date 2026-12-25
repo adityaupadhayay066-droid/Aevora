@@ -1,4 +1,5 @@
 const path = require('path');
+const zlib = require('zlib');
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 require('dotenv').config();
 const express = require('express');
@@ -196,7 +197,7 @@ app.use(cors({
       }
       if (process.env.NODE_ENV !== 'production') {
         if (origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:')) return true;
-        if (origin.includes('.devtunnels.ms')) return true;
+        if (/\.(?:devtunnels\.ms|ngrok-free\.app|ngrok\.io|trycloudflare\.com|loca\.lt)(?::\d+)?$/i.test(origin)) return true;
         if (/^https?:\/\/(?:192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|[a-z0-9-]+\.local)(?::\d+)?$/i.test(origin)) {
           return true;
         }
@@ -224,6 +225,27 @@ app.use(express.json({
   }
 }));
 app.use(cookieParser());
+app.use((req, res, next) => {
+  const acceptEncoding = String(req.headers['accept-encoding'] || '');
+  if (!acceptEncoding.includes('gzip')) return next();
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    try {
+      const jsonStr = JSON.stringify(body);
+      if (jsonStr && jsonStr.length > 1024 && !res.headersSent) {
+        const gz = zlib.gzipSync(jsonStr);
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        return res.status(res.statusCode || 200).send(gz);
+      }
+    } catch {
+      // Fallback to uncompressed response
+    }
+    return origJson(body);
+  };
+  next();
+});
 app.use(httpLogger);
 
 // ─── Dynamic robots.txt to disallow scrapers and lay honeypot traps ───
