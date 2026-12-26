@@ -205,7 +205,7 @@ const triggerRetraining = async (req, res) => {
 
 const getModelStatusMetrics = async (req, res) => {
     try {
-        // First try to fetch from MySQL database metrics table
+        // First try to fetch from PostgreSQL database metrics table
         let metrics = [];
         try {
             metrics = await ModelMetric.findAll({

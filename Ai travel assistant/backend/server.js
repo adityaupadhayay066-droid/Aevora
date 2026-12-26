@@ -336,7 +336,7 @@ app.use('/api/developer', apiKeyRoutes);
 app.use('/api/v1/public', v1PublicRoutes);
 
 app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', service: 'TravelIQ Backend (MySQL)', uptime: process.uptime() });
+    res.json({ status: 'ok', service: 'Aveora Backend (PostgreSQL)', uptime: process.uptime() });
 });
 
 

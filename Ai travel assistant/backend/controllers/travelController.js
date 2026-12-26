@@ -803,7 +803,8 @@ const getBudgetSuggestions = async (req, res) => {
                         { station_name: { [Op.iLike]: `%${cleanSource}%` } }
                     ]
                 },
-                attributes: ['station_code']
+                attributes: ['station_code'],
+                order: [['id', 'ASC']]
             }).catch(() => null);
             if (srcStation?.station_code) resolvedSourceCode = srcStation.station_code;
         }
@@ -819,7 +820,8 @@ const getBudgetSuggestions = async (req, res) => {
                     ]
                 },
                 attributes: ['station_code'],
-                limit: 15
+                order: [['id', 'ASC']],
+                limit: 30
             }).catch(() => []);
 
             const stationCodes = Array.from(

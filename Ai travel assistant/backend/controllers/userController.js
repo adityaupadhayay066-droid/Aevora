@@ -181,7 +181,7 @@ const markNotificationRead = async (req, res) => {
 };
 
 /**
- * Fetch active public promotions/coupons from MySQL Coupon table
+ * Fetch active public promotions/coupons from PostgreSQL Coupon table
  */
 const getActiveCoupons = async (req, res) => {
   try {

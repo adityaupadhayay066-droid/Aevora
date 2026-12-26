@@ -29,7 +29,7 @@ function writeLocalBookings(list, userId = null) {
 }
 
 /**
- * Manages Booking Creation and Lifecycle Status Tracking synced strictly with MySQL
+ * Manages Booking Creation and Lifecycle Status Tracking synced strictly with PostgreSQL
  * via `/api/profile/bookings` and `/api/travel/save-trip`.
  */
 export function useBookingLifecycle() {
@@ -183,7 +183,7 @@ export function useBookingLifecycle() {
         }
       }
 
-      // Non-direct/multi-modal itineraries persist cleanly to MySQL `trips` instead of faking local paid tickets
+      // Non-direct/multi-modal itineraries persist cleanly to PostgreSQL `trips` instead of faking local paid tickets
       try {
         const tripRes = await aiStudioApi.saveTrip({
           source: route?.origin?.name || route?.origin?.code || 'Origin',

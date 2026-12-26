@@ -23,7 +23,7 @@ const UNIQUE_DESTINATION_IMAGES = {
 };
 
 /**
- * Maps an authoritative MySQL `destinations` record returned by
+ * Maps an authoritative PostgreSQL `destinations` record returned by
  * `GET /api/destinations` or `GET /api/destinations/:id` into the view shape
  * expected by DestinationCard, FeaturedDestination3D, and DestinationDetailPage.
  * Never invents missing database records or hides empty fields.
