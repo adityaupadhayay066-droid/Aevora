@@ -28,6 +28,7 @@ const Analytics = sequelize.define('Analytics', {
     defaultValue: 0.00
   }
 }, {
+  tableName: 'analytics',
   timestamps: false
 });
 

@@ -297,7 +297,7 @@ const searchRoutes = async (req, res) => {
                 WHERE s1.station_code IN (:origin_station_codes)
                   AND s2.station_code IN (:dest_station_codes)
                   AND s1.stop_sequence < s2.stop_sequence
-                GROUP BY t.train_number, t.train_name, t.runs_on, t.service_type, t.frequency
+                GROUP BY t.train_number
                 ORDER BY source_departure ASC
                 LIMIT 100
             `;
@@ -696,8 +696,8 @@ const searchTrains = async (req, res) => {
         const trains = await Train.findAll({
             where: {
                 [Op.or]: [
-                    { train_number: { [Op.like]: `%${query}%` } },
-                    { train_name: { [Op.like]: `%${query}%` } }
+                    { train_number: { [Op.iLike]: `%${query}%` } },
+                    { train_name: { [Op.iLike]: `%${query}%` } }
                 ]
             },
             limit: 15,
@@ -782,8 +782,8 @@ const getBudgetSuggestions = async (req, res) => {
             const srcStation = await Station.findOne({
                 where: {
                     [Op.or]: [
-                        { city: { [Op.like]: `%${cleanSource}%` } },
-                        { station_name: { [Op.like]: `%${cleanSource}%` } }
+                        { city: { [Op.iLike]: `%${cleanSource}%` } },
+                        { station_name: { [Op.iLike]: `%${cleanSource}%` } }
                     ]
                 },
                 attributes: ['station_code']
@@ -796,9 +796,9 @@ const getBudgetSuggestions = async (req, res) => {
             const matchingStations = await Station.findAll({
                 where: {
                     [Op.or]: [
-                        { city: { [Op.like]: likePattern } },
-                        { station_name: { [Op.like]: likePattern } },
-                        { state: { [Op.like]: likePattern } }
+                        { city: { [Op.iLike]: likePattern } },
+                        { station_name: { [Op.iLike]: likePattern } },
+                        { state: { [Op.iLike]: likePattern } }
                     ]
                 },
                 attributes: ['station_code'],
@@ -815,10 +815,10 @@ const getBudgetSuggestions = async (req, res) => {
                 resolvedDestCode = stationCodes[0];
             }
 
-            const tripDestMatchers = [{ destination: { [Op.like]: likePattern } }];
+            const tripDestMatchers = [{ destination: { [Op.iLike]: likePattern } }];
             const bookingDestMatchers = [
-                { destination_station_code: { [Op.like]: likePattern } },
-                { source_station_code: { [Op.like]: likePattern } }
+                { destination_station_code: { [Op.iLike]: likePattern } },
+                { source_station_code: { [Op.iLike]: likePattern } }
             ];
             if (stationCodes.length > 0) {
                 tripDestMatchers.push({ destination: { [Op.in]: stationCodes } });
@@ -849,7 +849,7 @@ const getBudgetSuggestions = async (req, res) => {
                 }).catch(() => []),
                 HotelReservation.findAll({
                     where: {
-                        city: { [Op.like]: likePattern },
+                        city: { [Op.iLike]: likePattern },
                         grand_total: { [Op.gt]: 0 }
                     },
                     attributes: ['grand_total', 'nights'],
@@ -857,7 +857,7 @@ const getBudgetSuggestions = async (req, res) => {
                     limit: 20
                 }).catch(() => []),
                 Destination.findOne({
-                    where: { name: { [Op.like]: likePattern } },
+                    where: { name: { [Op.iLike]: likePattern } },
                     attributes: ['name', 'estimated_budget']
                 }).catch(() => null)
             ]);

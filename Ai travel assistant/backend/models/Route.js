@@ -24,7 +24,7 @@ const Route = sequelize.define('Route', {
     allowNull: false
   },
   route_path: {
-    type: DataTypes.JSON, // Stores the path geometry or list of coordinates
+    type: DataTypes.JSONB, // Stores the path geometry or list of coordinates
     allowNull: true
   },
   estimated_cost: {
@@ -44,6 +44,7 @@ const Route = sequelize.define('Route', {
     allowNull: true
   }
 }, {
+  tableName: 'routes',
   timestamps: false
 });
 

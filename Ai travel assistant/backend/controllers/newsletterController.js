@@ -110,7 +110,7 @@ exports.getSubscribers = async (req, res) => {
       where.status = status;
     }
     if (search) {
-      where.email = { [Op.like]: `%${search}%` };
+      where.email = { [Op.iLike]: `%${search}%` };
     }
 
     const [{ count, rows }, subscribedCount, unsubscribedCount] = await Promise.all([

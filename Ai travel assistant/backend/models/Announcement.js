@@ -32,6 +32,7 @@ const Announcement = sequelize.define('Announcement', {
     allowNull: true
   }
 }, {
+  tableName: 'announcements',
   timestamps: true,
   createdAt: 'created_at',
   updatedAt: 'updated_at'

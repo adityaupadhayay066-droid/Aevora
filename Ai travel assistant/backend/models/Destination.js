@@ -1,4 +1,4 @@
-﻿const { DataTypes } = require('sequelize');
+const { DataTypes } = require('sequelize');
 const sequelize = require('../config/db');
 
 const Destination = sequelize.define('Destination', {
@@ -40,11 +40,11 @@ const Destination = sequelize.define('Destination', {
     allowNull: true
   },
   attractions: {
-    type: DataTypes.JSON,
+    type: DataTypes.JSONB,
     defaultValue: []
   },
   food_recommendations: {
-    type: DataTypes.JSON,
+    type: DataTypes.JSONB,
     defaultValue: []
   },
   safety_info: {
@@ -56,7 +56,7 @@ const Destination = sequelize.define('Destination', {
     allowNull: true
   },
   tags: {
-    type: DataTypes.JSON,
+    type: DataTypes.JSONB,
     defaultValue: ['Popular', 'Historical']
   },
   status: {

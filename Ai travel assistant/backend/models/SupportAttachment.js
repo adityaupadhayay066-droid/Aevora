@@ -29,6 +29,7 @@ const SupportAttachment = sequelize.define('SupportAttachment', {
     allowNull: true
   }
 }, {
+  tableName: 'supportattachments',
   timestamps: true,
   createdAt: 'created_at',
   updatedAt: false

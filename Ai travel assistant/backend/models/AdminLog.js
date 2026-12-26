@@ -24,10 +24,11 @@ const AdminLog = sequelize.define('AdminLog', {
     allowNull: true
   },
   details: {
-    type: DataTypes.JSON,
+    type: DataTypes.JSONB,
     allowNull: true
   }
 }, {
+  tableName: 'adminlogs',
   timestamps: true,
   createdAt: 'created_at',
   updatedAt: false

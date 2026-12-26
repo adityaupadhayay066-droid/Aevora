@@ -34,9 +34,9 @@ const getDestinations = async (req, res) => {
         const whereClause = {};
         if (search) {
             whereClause[Op.or] = [
-                { name: { [Op.like]: `%${search}%` } },
-                { state: { [Op.like]: `%${search}%` } },
-                { country: { [Op.like]: `%${search}%` } }
+                { name: { [Op.iLike]: `%${search}%` } },
+                { state: { [Op.iLike]: `%${search}%` } },
+                { country: { [Op.iLike]: `%${search}%` } }
             ];
         }
         if (status && status !== 'all') {
@@ -181,11 +181,11 @@ const getPublicDestinations = async (req, res) => {
         if (search && search.trim()) {
             const q = `%${search.trim()}%`;
             where[Op.or] = [
-                { name: { [Op.like]: q } },
-                { state: { [Op.like]: q } },
-                { country: { [Op.like]: q } },
-                { description: { [Op.like]: q } },
-                { local_transport: { [Op.like]: q } }
+                { name: { [Op.iLike]: q } },
+                { state: { [Op.iLike]: q } },
+                { country: { [Op.iLike]: q } },
+                { description: { [Op.iLike]: q } },
+                { local_transport: { [Op.iLike]: q } }
             ];
         }
         const rows = await Destination.findAll({
@@ -203,7 +203,7 @@ const getPublicDestinations = async (req, res) => {
         }
 
         console.log(
-            `[MySQL Destinations Query] search="${String(search || '').trim()}" category="${String(category || '').trim()}" -> returned ${destinations.length} record(s)`
+            `[PostgreSQL Destinations Query] search="${String(search || '').trim()}" category="${String(category || '').trim()}" -> returned ${destinations.length} record(s)`
         );
         return res.json({ success: true, total: destinations.length, destinations });
     } catch (error) {
@@ -235,7 +235,7 @@ const getPublicDestinationById = async (req, res) => {
         }
 
         if (!destination) {
-            console.log(`[MySQL Destination Detail] lookup="${rawParam}" -> 0 matching records (404)`);
+            console.log(`[PostgreSQL Destination Detail] lookup="${rawParam}" -> 0 matching records (404)`);
             return res.status(404).json({ success: false, message: 'Destination not found.' });
         }
 
@@ -247,7 +247,7 @@ const getPublicDestinationById = async (req, res) => {
         try {
             dbFood = await FoodRecommendation.findAll({
                 where: {
-                    [Op.or]: searchTerms.map((term) => ({ city: { [Op.like]: `%${term}%` } }))
+                    [Op.or]: searchTerms.map((term) => ({ city: { [Op.iLike]: `%${term}%` } }))
                 },
                 limit: 10
             });
@@ -260,12 +260,12 @@ const getPublicDestinationById = async (req, res) => {
             const stateHint = serialized.state ? String(serialized.state).split('&')[0].trim() : '';
             const stationWhere = {
                 [Op.or]: [
-                    { city: { [Op.like]: `%${serialized.name}%` } },
-                    { station_name: { [Op.like]: `%${serialized.name}%` } }
+                    { city: { [Op.iLike]: `%${serialized.name}%` } },
+                    { station_name: { [Op.iLike]: `%${serialized.name}%` } }
                 ]
             };
             if (stateHint) {
-                stationWhere.state = { [Op.like]: `%${stateHint}%` };
+                stationWhere.state = { [Op.iLike]: `%${stateHint}%` };
             }
             gatewayStation = await Station.findOne({
                 where: stationWhere,
@@ -280,7 +280,7 @@ const getPublicDestinationById = async (req, res) => {
             : { matchedCity: null, hotels: [] };
 
         console.log(
-            `[MySQL Destination Detail] lookup="${rawParam}" -> id=${serialized.id} name="${serialized.name}" state="${serialized.state}" gateway=${gatewayStation ? gatewayStation.station_code : 'none'} foodRows=${dbFood.length} hotels=${hotelStats.hotels.length > 0}`
+            `[PostgreSQL Destination Detail] lookup="${rawParam}" -> id=${serialized.id} name="${serialized.name}" state="${serialized.state}" gateway=${gatewayStation ? gatewayStation.station_code : 'none'} foodRows=${dbFood.length} hotels=${hotelStats.hotels.length > 0}`
         );
 
         return res.json({

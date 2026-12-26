@@ -22,9 +22,9 @@ services:
       - key: DB_PASSWORD
         sync: false
       - key: DB_NAME
-        value: traveliq
+        value: aveora_db
       - key: DB_PORT
-        value: "3306"
+        value: "5432"
       - key: JWT_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
@@ -74,7 +74,7 @@ services:
       - key: DB_PASSWORD
         sync: false
       - key: DB_NAME
-        value: traveliq
+        value: aveora_db
       - key: DB_PORT
-        value: "3306"
+        value: "5432"
 

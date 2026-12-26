@@ -98,10 +98,11 @@ const Booking = sequelize.define('Booking', {
     defaultValue: 1
   },
   passengers: {
-    type: DataTypes.JSON,
+    type: DataTypes.JSONB,
     allowNull: true
   }
 }, {
+  tableName: 'bookings',
   timestamps: false
 });
 

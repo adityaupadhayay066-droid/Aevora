@@ -24,6 +24,7 @@ const ChatHistory = sequelize.define('ChatHistory', {
         allowNull: false
     }
 }, {
+    tableName: 'chathistories',
     timestamps: true,
     createdAt: 'created_at',
     updatedAt: false

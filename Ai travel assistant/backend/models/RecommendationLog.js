@@ -16,11 +16,11 @@ const RecommendationLog = sequelize.define('RecommendationLog', {
     allowNull: false
   },
   criteria: {
-    type: DataTypes.JSON,
+    type: DataTypes.JSONB,
     allowNull: false
   },
   results: {
-    type: DataTypes.JSON,
+    type: DataTypes.JSONB,
     allowNull: false
   },
   feedback_rating: {

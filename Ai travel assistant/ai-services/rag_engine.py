@@ -5,17 +5,17 @@ import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sqlalchemy import create_engine, text
 
-# Database configuration
+# Database configuration (PostgreSQL)
 DB_HOST = os.getenv("DB_HOST", "localhost")
-DB_USER = os.getenv("DB_USER", "traveliq_app")
+DB_USER = os.getenv("DB_USER", "aveora_user")
 DB_PASSWORD = os.getenv("DB_PASSWORD", "")
-DB_NAME = os.getenv("DB_NAME", "traveliq")
-DB_PORT = os.getenv("DB_PORT", "3306")
+DB_NAME = os.getenv("DB_NAME", "aveora_db")
+DB_PORT = os.getenv("DB_PORT", "5432")
 
 if not DB_PASSWORD and os.getenv("ENVIRONMENT") == "production":
     raise RuntimeError("CRITICAL: DB_PASSWORD must be configured in production.")
 
-DATABASE_URL = f"mysql+mysqlconnector://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+DATABASE_URL = f"postgresql+psycopg2://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
 engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=3600)
 
 def extract_text_from_file(file_path):
@@ -111,7 +111,7 @@ def ingest_document(file_path, filename, category):
         if not chunks:
             return {"success": False, "error": "No chunks generated."}
             
-        # 3. Retrieve document ID from MySQL
+        # 3. Retrieve document ID from PostgreSQL
         with engine.connect() as conn:
             # Find document record
             result = conn.execute(
@@ -120,7 +120,7 @@ def ingest_document(file_path, filename, category):
             ).fetchone()
             
             if not result:
-                return {"success": False, "error": "Document record not found in MySQL."}
+                return {"success": False, "error": "Document record not found in PostgreSQL."}
                 
             doc_id = result[0]
             
@@ -137,14 +137,12 @@ def ingest_document(file_path, filename, category):
             
             # Save chunks and embeddings
             for idx, chunk_text_content in enumerate(chunks):
-                # Save chunk
+                # Save chunk and return inserted PostgreSQL ID
                 insert_chunk_res = conn.execute(
-                    text("INSERT INTO document_chunks (document_id, chunk_index, content, created_at, updated_at) VALUES (:doc_id, :idx, :content, NOW(), NOW())"),
+                    text("INSERT INTO document_chunks (document_id, chunk_index, content, created_at, updated_at) VALUES (:doc_id, :idx, :content, NOW(), NOW()) RETURNING id"),
                     {"doc_id": doc_id, "idx": idx, "content": chunk_text_content}
                 )
-                
-                # Retrieve last insert ID
-                chunk_id = conn.execute(text("SELECT LAST_INSERT_ID()")).fetchone()[0]
+                chunk_id = insert_chunk_res.fetchone()[0]
                 
                 # Save embedding (vector list as JSON string)
                 vector_json = json.dumps(embedded_vectors[idx].tolist())
@@ -259,7 +257,7 @@ def query_rag_engine(query_text, user_id=None):
     highest_score = 0.0
     vector_db_status = "Empty"
 
-    # 1. Search MySQL Vector DB for uploaded document chunks
+    # 1. Search PostgreSQL Vector DB for uploaded document chunks
     try:
         with engine.connect() as conn:
             chunks_data = conn.execute(

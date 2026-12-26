@@ -36,6 +36,7 @@ const SupportTicket = sequelize.define('SupportTicket', {
     allowNull: true
   }
 }, {
+  tableName: 'supporttickets',
   timestamps: true,
   createdAt: 'created_at',
   updatedAt: 'updated_at'

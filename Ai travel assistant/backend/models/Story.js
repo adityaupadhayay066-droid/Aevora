@@ -51,7 +51,7 @@ const Story = sequelize.define(
       defaultValue: '4 Min Read',
     },
     content: {
-      type: DataTypes.TEXT('long'),
+      type: DataTypes.TEXT,
       allowNull: false,
     },
     status: {

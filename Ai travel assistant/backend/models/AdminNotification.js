@@ -1,4 +1,4 @@
-﻿const { DataTypes } = require('sequelize');
+const { DataTypes } = require('sequelize');
 const sequelize = require('../config/db');
 
 const AdminNotification = sequelize.define('AdminNotification', {
@@ -32,7 +32,7 @@ const AdminNotification = sequelize.define('AdminNotification', {
     allowNull: true
   },
   metadata: {
-    type: DataTypes.JSON,
+    type: DataTypes.JSONB,
     defaultValue: {}
   }
 }, {

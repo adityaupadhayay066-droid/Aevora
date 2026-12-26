@@ -29,6 +29,7 @@ const SupportMessage = sequelize.define('SupportMessage', {
     allowNull: false
   }
 }, {
+  tableName: 'supportmessages',
   timestamps: true,
   createdAt: 'created_at',
   updatedAt: false

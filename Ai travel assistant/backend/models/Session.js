@@ -64,6 +64,7 @@ const Session = sequelize.define('Session', {
     allowNull: false
   }
 }, {
+  tableName: 'sessions',
   timestamps: true,
   createdAt: 'created_at',
   updatedAt: 'updated_at'

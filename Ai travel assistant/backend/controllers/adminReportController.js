@@ -10,10 +10,10 @@ const getReports = async (req, res) => {
         const whereClause = {};
         if (search) {
             whereClause[Op.or] = [
-                { report_id: { [Op.like]: `%${search}%` } },
-                { subject: { [Op.like]: `%${search}%` } },
-                { user_name: { [Op.like]: `%${search}%` } },
-                { user_email: { [Op.like]: `%${search}%` } }
+                { report_id: { [Op.iLike]: `%${search}%` } },
+                { subject: { [Op.iLike]: `%${search}%` } },
+                { user_name: { [Op.iLike]: `%${search}%` } },
+                { user_email: { [Op.iLike]: `%${search}%` } }
             ];
         }
         if (status && status !== 'all') whereClause.status = status;

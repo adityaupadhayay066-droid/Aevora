@@ -90,7 +90,7 @@ const HotelReservation = sequelize.define('HotelReservation', {
     defaultValue: 'Room Only'
   },
   special_requests: {
-    type: DataTypes.JSON,
+    type: DataTypes.JSONB,
     allowNull: true
   },
   payment_method: {

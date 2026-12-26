@@ -16,11 +16,11 @@ const AiPrediction = sequelize.define('AiPrediction', {
     allowNull: false
   },
   input_data: {
-    type: DataTypes.JSON,
+    type: DataTypes.JSONB,
     allowNull: false
   },
   output_data: {
-    type: DataTypes.JSON,
+    type: DataTypes.JSONB,
     allowNull: false
   },
   confidence: {

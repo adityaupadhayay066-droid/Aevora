@@ -12,7 +12,7 @@ const Embedding = sequelize.define('Embedding', {
         allowNull: false
     },
     vector: {
-        type: DataTypes.JSON,
+        type: DataTypes.JSONB,
         allowNull: false
     }
 }, {

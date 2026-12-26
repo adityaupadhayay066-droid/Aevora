@@ -34,7 +34,7 @@ async function runTests() {
   await sequelize.authenticate();
   await sequelize.sync();
   try {
-    await sequelize.query('ALTER TABLE train_schedules ADD COLUMN distance_from_source INT NULL');
+    await sequelize.query('ALTER TABLE train_schedules ADD COLUMN IF NOT EXISTS distance_from_source INTEGER NULL');
   } catch (_) {}
 
   const createdUserIds = [];

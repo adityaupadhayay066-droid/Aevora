@@ -29,6 +29,7 @@ const RefreshToken = sequelize.define('RefreshToken', {
     defaultValue: false
   }
 }, {
+  tableName: 'refreshtokens',
   timestamps: true,
   createdAt: 'created_at',
   updatedAt: 'updated_at'

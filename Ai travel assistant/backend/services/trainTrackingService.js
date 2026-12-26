@@ -46,7 +46,7 @@ async function getTrainTrackingDetails(params) {
             where: {
                 [Op.or]: [
                     { train_number: trimmed },
-                    { train_name: { [Op.like]: `%${trimmed}%` } }
+                    { train_name: { [Op.iLike]: `%${trimmed}%` } }
                 ]
             }
         });

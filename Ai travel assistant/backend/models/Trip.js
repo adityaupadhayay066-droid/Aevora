@@ -48,6 +48,7 @@ const Trip = sequelize.define('Trip', {
     allowNull: true
   }
 }, {
+  tableName: 'trips',
   timestamps: true,
   createdAt: 'created_at',
   updatedAt: false

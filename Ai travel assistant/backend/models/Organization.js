@@ -15,7 +15,7 @@ const Organization = sequelize.define('Organization', {
     type: DataTypes.INTEGER,
     allowNull: false,
     references: {
-      model: 'Users',
+      model: 'users',
       key: 'id'
     }
   },

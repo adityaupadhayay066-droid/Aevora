@@ -55,10 +55,10 @@ exports.getPublishedStories = async (req, res) => {
     }
     if (search) {
       where[Op.or] = [
-        { title: { [Op.like]: `%${search}%` } },
-        { short_description: { [Op.like]: `%${search}%` } },
-        { author: { [Op.like]: `%${search}%` } },
-        { category: { [Op.like]: `%${search}%` } },
+        { title: { [Op.iLike]: `%${search}%` } },
+        { short_description: { [Op.iLike]: `%${search}%` } },
+        { author: { [Op.iLike]: `%${search}%` } },
+        { category: { [Op.iLike]: `%${search}%` } },
       ];
     }
 
@@ -125,9 +125,9 @@ exports.getAdminStories = async (req, res) => {
     }
     if (search) {
       where[Op.or] = [
-        { title: { [Op.like]: `%${search}%` } },
-        { short_description: { [Op.like]: `%${search}%` } },
-        { author: { [Op.like]: `%${search}%` } },
+        { title: { [Op.iLike]: `%${search}%` } },
+        { short_description: { [Op.iLike]: `%${search}%` } },
+        { author: { [Op.iLike]: `%${search}%` } },
       ];
     }
 

@@ -24,6 +24,7 @@ const PaymentLog = sequelize.define('PaymentLog', {
     allowNull: true
   }
 }, {
+  tableName: 'paymentlogs',
   timestamps: true,
   createdAt: 'created_at',
   updatedAt: false

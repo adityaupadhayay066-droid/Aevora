@@ -128,7 +128,7 @@ const User = sequelize.define('User', {
     defaultValue: false
   },
   trusted_devices: {
-    type: DataTypes.JSON,
+    type: DataTypes.JSONB,
     defaultValue: []
   },
   failed_attempts: {
@@ -185,6 +185,7 @@ const User = sequelize.define('User', {
     defaultValue: null
   }
 }, {
+  tableName: 'users',
   timestamps: true,
   createdAt: 'created_at',
   updatedAt: 'updated_at',

@@ -29,7 +29,7 @@ const IdempotencyKey = sequelize.define('IdempotencyKey', {
     allowNull: false
   },
   response_body: {
-    type: DataTypes.JSON,
+    type: DataTypes.JSONB,
     allowNull: false
   }
 }, {

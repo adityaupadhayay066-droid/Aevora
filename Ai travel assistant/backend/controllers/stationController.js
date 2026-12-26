@@ -396,14 +396,14 @@ const searchStations = async (req, res) => {
             const clusterCodes = matchedCluster ? matchedCluster.stationCodes : [];
 
             const orConditions = [
-                { station_code: { [Op.like]: `%${queryUpper}%` } },
-                { station_name: { [Op.like]: `%${queryUpper}%` } },
-                { station_code: { [Op.like]: `%${rawQuery}%` } },
-                { station_name: { [Op.like]: `%${rawQuery}%` } },
-                sequelize.where(sequelize.fn('LOWER', sequelize.col('station_code')), { [Op.like]: `%${queryLower}%` }),
-                sequelize.where(sequelize.fn('LOWER', sequelize.col('station_name')), { [Op.like]: `%${queryLower}%` }),
-                sequelize.where(sequelize.fn('LOWER', sequelize.col('city')), { [Op.like]: `%${queryLower}%` }),
-                sequelize.where(sequelize.fn('LOWER', sequelize.col('state')), { [Op.like]: `%${queryLower}%` })
+                { station_code: { [Op.iLike]: `%${queryUpper}%` } },
+                { station_name: { [Op.iLike]: `%${queryUpper}%` } },
+                { station_code: { [Op.iLike]: `%${rawQuery}%` } },
+                { station_name: { [Op.iLike]: `%${rawQuery}%` } },
+                sequelize.where(sequelize.fn('LOWER', sequelize.col('station_code')), { [Op.iLike]: `%${queryLower}%` }),
+                sequelize.where(sequelize.fn('LOWER', sequelize.col('station_name')), { [Op.iLike]: `%${queryLower}%` }),
+                sequelize.where(sequelize.fn('LOWER', sequelize.col('city')), { [Op.iLike]: `%${queryLower}%` }),
+                sequelize.where(sequelize.fn('LOWER', sequelize.col('state')), { [Op.iLike]: `%${queryLower}%` })
             ];
 
             if (clusterCodes.length > 0) {

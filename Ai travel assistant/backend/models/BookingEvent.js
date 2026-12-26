@@ -26,7 +26,7 @@ const BookingEvent = sequelize.define('BookingEvent', {
     defaultValue: 'PENDING'
   },
   payload: {
-    type: DataTypes.JSON,
+    type: DataTypes.JSONB,
     allowNull: true
   },
   error_message: {

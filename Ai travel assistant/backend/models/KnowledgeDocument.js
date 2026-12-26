@@ -20,7 +20,7 @@ const KnowledgeDocument = sequelize.define('KnowledgeDocument', {
         allowNull: true
     },
     content: {
-        type: DataTypes.TEXT('long'),
+        type: DataTypes.TEXT,
         allowNull: true
     },
     category: {

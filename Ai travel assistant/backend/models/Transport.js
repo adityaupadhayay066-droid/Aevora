@@ -28,6 +28,7 @@ const Transport = sequelize.define('Transport', {
     allowNull: true
   }
 }, {
+  tableName: 'transports',
   timestamps: false
 });
 

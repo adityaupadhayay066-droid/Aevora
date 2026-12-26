@@ -32,7 +32,7 @@ const ModelMetric = sequelize.define('ModelMetric', {
     defaultValue: 'Active'
   },
   metrics_data: {
-    type: DataTypes.JSON,
+    type: DataTypes.JSONB,
     allowNull: true
   },
   last_trained_at: {

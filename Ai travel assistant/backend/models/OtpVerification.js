@@ -37,6 +37,7 @@ const OtpVerification = sequelize.define('OtpVerification', {
     defaultValue: 0
   }
 }, {
+  tableName: 'otpverifications',
   timestamps: true,
   createdAt: 'created_at',
   updatedAt: 'updated_at'

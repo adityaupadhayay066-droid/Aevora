@@ -26,6 +26,7 @@ const ChatbotKnowledge = sequelize.define('ChatbotKnowledge', {
         defaultValue: 'General'
     }
 }, {
+    tableName: 'chatbotknowledges',
     timestamps: true,
     createdAt: 'created_at',
     updatedAt: 'updated_at'

@@ -20,7 +20,7 @@ const Train = sequelize.define('Train', {
     allowNull: true
   },
   runs_on: {
-    type: DataTypes.JSON, // e.g. ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+    type: DataTypes.JSONB, // e.g. ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
     allowNull: true,
     defaultValue: ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
   },

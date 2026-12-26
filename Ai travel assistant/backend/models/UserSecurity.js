@@ -29,12 +29,12 @@ const UserSecurity = sequelize.define('UserSecurity', {
     allowNull: true
   },
   emergency_contacts: {
-    type: DataTypes.JSON,
+    type: DataTypes.JSONB,
     allowNull: true,
     defaultValue: []
   },
   backup_codes: {
-    type: DataTypes.JSON,
+    type: DataTypes.JSONB,
     allowNull: true,
     defaultValue: []
   }

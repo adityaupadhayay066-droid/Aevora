@@ -28,10 +28,11 @@ const SecurityAlert = sequelize.define('SecurityAlert', {
     defaultValue: false
   },
   details: {
-    type: DataTypes.JSON,
+    type: DataTypes.JSONB,
     allowNull: true
   }
 }, {
+  tableName: 'securityalerts',
   timestamps: true,
   createdAt: 'created_at',
   updatedAt: 'resolved_at'

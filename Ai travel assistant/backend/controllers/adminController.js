@@ -57,9 +57,9 @@ const getAnalytics = async (req, res) => {
         // Authentic transport mode counts derived from logged bookings + planned trips
         const [trainBookings, flightTrips, busTrips, ferryTrips] = await Promise.all([
             Booking.count({ where: { transport_type: 'Train' } }).catch(() => 0),
-            Trip.count({ where: { travel_mode: { [Op.like]: '%Air%' } } }).catch(() => 0),
-            Trip.count({ where: { travel_mode: { [Op.like]: '%Bus%' } } }).catch(() => 0),
-            Trip.count({ where: { travel_mode: { [Op.like]: '%Ferry%' } } }).catch(() => 0),
+            Trip.count({ where: { travel_mode: { [Op.iLike]: '%Air%' } } }).catch(() => 0),
+            Trip.count({ where: { travel_mode: { [Op.iLike]: '%Bus%' } } }).catch(() => 0),
+            Trip.count({ where: { travel_mode: { [Op.iLike]: '%Ferry%' } } }).catch(() => 0),
         ]);
         const trainSearches = Math.max(totalSearchesCount, trainBookings);
 
@@ -190,8 +190,8 @@ const getUsers = async (req, res) => {
         const whereClause = {};
         if (search) {
             whereClause[Op.or] = [
-                { name: { [Op.like]: `%${search}%` } },
-                { email: { [Op.like]: `%${search}%` } }
+                { name: { [Op.iLike]: `%${search}%` } },
+                { email: { [Op.iLike]: `%${search}%` } }
             ];
         }
         if (role && role !== 'all') whereClause.role = role;
@@ -560,10 +560,10 @@ const getTrains = async (req, res) => {
         if (search && search.trim()) {
             const query = search.trim();
             whereClause[Op.or] = [
-                { train_number: { [Op.like]: `%${query}%` } },
-                { train_name: { [Op.like]: `%${query}%` } },
-                { source_station: { [Op.like]: `%${query}%` } },
-                { destination_station: { [Op.like]: `%${query}%` } }
+                { train_number: { [Op.iLike]: `%${query}%` } },
+                { train_name: { [Op.iLike]: `%${query}%` } },
+                { source_station: { [Op.iLike]: `%${query}%` } },
+                { destination_station: { [Op.iLike]: `%${query}%` } }
             ];
         }
 
@@ -710,10 +710,10 @@ const getStations = async (req, res) => {
         const whereClause = {};
         if (search) {
             whereClause[Op.or] = [
-                { station_code: { [Op.like]: `%${search}%` } },
-                { station_name: { [Op.like]: `%${search}%` } },
-                { city: { [Op.like]: `%${search}%` } },
-                { state: { [Op.like]: `%${search}%` } }
+                { station_code: { [Op.iLike]: `%${search}%` } },
+                { station_name: { [Op.iLike]: `%${search}%` } },
+                { city: { [Op.iLike]: `%${search}%` } },
+                { state: { [Op.iLike]: `%${search}%` } }
             ];
         }
 
@@ -965,10 +965,10 @@ const getSystemHealth = async (req, res) => {
                     active_connections: activeSessions
                 },
                 database: {
-                    name: 'MySQL Database (Sequelize)',
+                    name: 'PostgreSQL Database (Sequelize)',
                     status: dbLatency < 150 ? 'operational' : 'warning',
                     latency: `${dbLatency}ms`,
-                    engine: 'MySQL / InnoDB',
+                    engine: 'PostgreSQL 17',
                     tables_count: tablesCount,
                     pool_status: 'Healthy'
                 },
@@ -1010,9 +1010,9 @@ const getAuditLogs = async (req, res) => {
         if (search && search.trim()) {
             const q = `%${search.trim()}%`;
             whereClause[Op.or] = [
-                { action: { [Op.like]: q } },
-                { details: { [Op.like]: q } },
-                { target_id: { [Op.like]: q } }
+                { action: { [Op.iLike]: q } },
+                { details: { [Op.iLike]: q } },
+                { target_id: { [Op.iLike]: q } }
             ];
         }
 
@@ -1046,8 +1046,8 @@ const getSearchAnalytics = async (req, res) => {
         const whereClause = {};
         if (search) {
             whereClause[Op.or] = [
-                { source: { [Op.like]: `%${search}%` } },
-                { destination: { [Op.like]: `%${search}%` } }
+                { source: { [Op.iLike]: `%${search}%` } },
+                { destination: { [Op.iLike]: `%${search}%` } }
             ];
         }
 
@@ -1082,10 +1082,10 @@ const getBookings = async (req, res) => {
         if (search && search.trim()) {
             const q = `%${search.trim()}%`;
             whereClause[Op.or] = [
-                { booking_reference: { [Op.like]: q } },
-                { source_station_code: { [Op.like]: q } },
-                { destination_station_code: { [Op.like]: q } },
-                { train_number: { [Op.like]: q } }
+                { booking_reference: { [Op.iLike]: q } },
+                { source_station_code: { [Op.iLike]: q } },
+                { destination_station_code: { [Op.iLike]: q } },
+                { train_number: { [Op.iLike]: q } }
             ];
         }
 

@@ -360,48 +360,44 @@ app.use((err, req, res, _next) => {
 const PORT = process.env.PORT || 5000;
 
 // ─── Sync database and start server ───
-console.log('⏳ Starting database synchronization...');
-sequelize.query('SET FOREIGN_KEY_CHECKS = 0')
+console.log('⏳ Starting PostgreSQL database synchronization...');
+sequelize.authenticate()
   .then(() => {
-      console.log('⏳ Syncing schema...');
-      return sequelize.sync({ alter: false });
-  })
-  .then(() => {
-      console.log('⏳ Restoring foreign key checks...');
-      return sequelize.query('SET FOREIGN_KEY_CHECKS = 1');
+    console.log('⏳ Syncing schema...');
+    return sequelize.sync({ alter: false });
   })
   .then(async () => {
-    console.log('✅ MySQL Database synchronized with alter schema successfully.');
+    console.log('✅ PostgreSQL Database synchronized successfully.');
     
     // Ensure distance_from_source column exists on train_schedules for existing databases
     try {
-      await sequelize.query('ALTER TABLE train_schedules ADD COLUMN distance_from_source INT NULL');
+      await sequelize.query('ALTER TABLE train_schedules ADD COLUMN IF NOT EXISTS distance_from_source INTEGER NULL');
     } catch (colErr) {
-      const isExpected = colErr.original?.code === 'ER_DUP_FIELDNAME' || 
-                         colErr.parent?.code === 'ER_DUP_FIELDNAME' ||
-                         (colErr.message && /duplicate column/i.test(colErr.message));
+      const code = colErr.original?.code || colErr.parent?.code;
+      const isExpected = code === '42701' || code === 'ER_DUP_FIELDNAME' ||
+                         (colErr.message && /duplicate column|already exists/i.test(colErr.message));
       if (!isExpected) {
         console.error('⚠️ [DB Schema Error] Unexpected error adding distance_from_source column:', colErr.message);
       }
     }
 
-    // Ensure SecurityAlerts.user_id allows NULL for guest passenger SOS dispatches
+    // Ensure securityalerts.user_id allows NULL for guest passenger SOS dispatches
     try {
-      await sequelize.query('ALTER TABLE SecurityAlerts MODIFY user_id INT NULL');
+      await sequelize.query('ALTER TABLE securityalerts ALTER COLUMN user_id DROP NOT NULL');
     } catch (modErr) {
-      const isExpected = (modErr.message && /already/i.test(modErr.message));
+      const isExpected = (modErr.message && /already|not a not-null/i.test(modErr.message));
       if (!isExpected) {
-        console.warn('[DB Init] SecurityAlerts column modification notice:', modErr.message);
+        console.warn('[DB Init] securityalerts column modification notice:', modErr.message);
       }
     }
 
     // Ensure user_security.emergency_contacts column exists
     try {
-      await sequelize.query('ALTER TABLE user_security ADD COLUMN emergency_contacts JSON NULL');
+      await sequelize.query('ALTER TABLE user_security ADD COLUMN IF NOT EXISTS emergency_contacts JSONB NULL');
     } catch (secColErr) {
-      const isExpected = secColErr.original?.code === 'ER_DUP_FIELDNAME' ||
-                         secColErr.parent?.code === 'ER_DUP_FIELDNAME' ||
-                         (secColErr.message && /duplicate column/i.test(secColErr.message));
+      const code = secColErr.original?.code || secColErr.parent?.code;
+      const isExpected = code === '42701' || code === 'ER_DUP_FIELDNAME' ||
+                         (secColErr.message && /duplicate column|already exists/i.test(secColErr.message));
       if (!isExpected) {
         console.warn('[DB Init] user_security column notice:', secColErr.message);
       }
@@ -470,13 +466,13 @@ sequelize.query('SET FOREIGN_KEY_CHECKS = 0')
     });
   })
   .catch((err) => {
-    console.error('❌ Failed to sync database:', err.message);
-    console.error('   Make sure MySQL is running and the "traveliq" database exists.');
+    console.error('❌ Failed to sync PostgreSQL database:', err.message);
+    console.error('   Make sure PostgreSQL (aveora-postgres) is running and the database exists.');
     console.error('   Connection config: host=%s port=%s user=%s db=%s',
       process.env.DB_HOST || 'localhost',
-      process.env.DB_PORT || '3306',
-      process.env.DB_USER || 'traveliq_app',
-      process.env.DB_NAME || 'traveliq'
+      process.env.DB_PORT || '5432',
+      process.env.DB_USER || 'aveora_user',
+      process.env.DB_NAME || 'aveora_db'
     );
     process.exit(1);
   });

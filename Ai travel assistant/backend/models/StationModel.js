@@ -17,7 +17,7 @@ const StationModel = sequelize.define('StationModel', {
         allowNull: false
     },
     model_data: {
-        type: DataTypes.JSON,
+        type: DataTypes.JSONB,
         allowNull: false
     }
 }, {
