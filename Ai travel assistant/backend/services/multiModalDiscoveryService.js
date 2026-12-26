@@ -541,11 +541,11 @@ function generateRealisticBuses(sourceObj, destObj, distanceKm, travelDate = nul
   const dstCode = String(destObj.station_code || '').toUpperCase().trim();
 
   // Find matching buses in verified registry
+  const isDelhiSrc = ['NDLS', 'ANVT', 'DLI', 'NZM', 'DELHI'].includes(srcCode);
   const matchedBuses = VERIFIED_INTERCITY_BUSES.filter(b => {
-    const origMatch = b.origin_hub === srcCode || 
-      (srcCode === 'NDLS' && (b.origin_hub === 'NDLS' || b.origin_hub === 'ANVT' || b.origin_hub === 'DLI')) ||
-      (srcCode === 'DELHI' && (b.origin_hub === 'NDLS' || b.origin_hub === 'ANVT'));
-    const destMatch = b.dest_code === dstCode || 
+    const origMatch = b.origin_hub === srcCode ||
+      (isDelhiSrc && ['NDLS', 'ANVT', 'DLI', 'NZM'].includes(b.origin_hub));
+    const destMatch = b.dest_code === dstCode ||
       (dstCode === 'BUI' && b.dest_code === 'BUI');
     return origMatch && destMatch;
   });

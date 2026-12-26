@@ -228,23 +228,40 @@ const searchRoutes = async (req, res) => {
         const originCodes = sourceMatch?.stationCodes || [String(source).trim().toUpperCase()];
         const destCodes = destMatch?.stationCodes || [String(destination).trim().toUpperCase()];
 
-        let sourceStation = await Station.findOne({
-            where: {
-                [Op.or]: [
-                    { station_code: originCodes },
-                    { station_name: String(source).trim() }
-                ]
-            }
-        });
+        const pickBestStation = (candidates, rawInput, codes, primaryCode) => {
+            if (!candidates || !candidates.length) return null;
+            const upper = String(rawInput || '').trim().toUpperCase();
+            return (
+                candidates.find((s) => s.station_code === upper) ||
+                (primaryCode && candidates.find((s) => s.station_code === primaryCode)) ||
+                candidates.find((s) => codes.includes(s.station_code)) ||
+                candidates[0]
+            );
+        };
 
-        let destStation = await Station.findOne({
-            where: {
-                [Op.or]: [
-                    { station_code: destCodes },
-                    { station_name: String(destination).trim() }
-                ]
-            }
-        });
+        const [srcCandidates, dstCandidates] = await Promise.all([
+            Station.findAll({
+                where: {
+                    [Op.or]: [
+                        { station_code: originCodes },
+                        { station_name: { [Op.iLike]: String(source).trim() } }
+                    ]
+                },
+                order: [['id', 'ASC']]
+            }),
+            Station.findAll({
+                where: {
+                    [Op.or]: [
+                        { station_code: destCodes },
+                        { station_name: { [Op.iLike]: String(destination).trim() } }
+                    ]
+                },
+                order: [['id', 'ASC']]
+            })
+        ]);
+
+        let sourceStation = pickBestStation(srcCandidates, source, originCodes, sourceMatch?.primaryStationCode);
+        let destStation = pickBestStation(dstCandidates, destination, destCodes, destMatch?.primaryStationCode);
 
         if (!sourceStation && sourceMatch?.primaryStationCode) {
             sourceStation = await Station.findOne({
