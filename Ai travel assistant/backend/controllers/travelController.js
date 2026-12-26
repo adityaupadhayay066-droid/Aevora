@@ -46,38 +46,61 @@ const predictTrip = async (req, res) => {
 const getCorridors = async (req, res) => {
     try {
         const trains = await Train.findAll({ limit: 8, raw: true });
-        const corridors = await Promise.all(
-            trains.map(async (tr) => {
-                const stops = await TrainSchedule.findAll({
-                    where: { train_number: tr.train_number },
-                    order: [['stop_sequence', 'ASC']],
-                    raw: true
-                });
-                if (!stops || stops.length < 2) return null;
-                const originStop = stops[0];
-                const destStop = stops[stops.length - 1];
-                const [origSt, destSt] = await Promise.all([
-                    Station.findOne({ where: { station_code: originStop.station_code }, raw: true }),
-                    Station.findOne({ where: { station_code: destStop.station_code }, raw: true }),
-                ]);
-                if (!origSt || !destSt) return null;
-                return {
-                    id: `db-train-${tr.train_number}`,
-                    name: `${origSt.city || origSt.station_name} → ${destSt.city || destSt.station_name}`,
-                    tagline: `${tr.train_name} (${tr.train_number}) • Verified Database Rail Corridor`,
-                    badge: tr.service_type || 'Express Rail',
-                    tier: 'Database Verified',
-                    serviceNumber: tr.train_number,
-                    isBookableTrain: true,
-                    origin: {
-                        code: origSt.station_code,
-                        city: origSt.city || origSt.station_name,
-                        country: 'India',
-                        lat: Number(origSt.latitude) || 28.6419,
-                        lng: Number(origSt.longitude) || 77.2194,
-                    },
-                    destination: {
-                        code: destSt.station_code,
+        if (!trains.length) {
+            return res.json({ success: true, corridors: [], routes: [] });
+        }
+
+        const trainNums = trains.map((t) => t.train_number).filter(Boolean);
+        const allStops = await TrainSchedule.findAll({
+            where: { train_number: { [Op.in]: trainNums } },
+            order: [['stop_sequence', 'ASC']],
+            raw: true
+        });
+
+        const stopsByTrain = new Map();
+        for (const stop of allStops) {
+            if (!stopsByTrain.has(stop.train_number)) stopsByTrain.set(stop.train_number, []);
+            stopsByTrain.get(stop.train_number).push(stop);
+        }
+
+        const endpointCodes = new Set();
+        for (const stops of stopsByTrain.values()) {
+            if (stops.length >= 2) {
+                endpointCodes.add(stops[0].station_code);
+                endpointCodes.add(stops[stops.length - 1].station_code);
+            }
+        }
+
+        const stations = endpointCodes.size > 0
+            ? await Station.findAll({ where: { station_code: { [Op.in]: Array.from(endpointCodes) } }, raw: true })
+            : [];
+        const stationMap = new Map(stations.map((s) => [s.station_code, s]));
+
+        const corridors = trains.map((tr) => {
+            const stops = stopsByTrain.get(tr.train_number);
+            if (!stops || stops.length < 2) return null;
+            const originStop = stops[0];
+            const destStop = stops[stops.length - 1];
+            const origSt = stationMap.get(originStop.station_code);
+            const destSt = stationMap.get(destStop.station_code);
+            if (!origSt || !destSt) return null;
+            return {
+                id: `db-train-${tr.train_number}`,
+                name: `${origSt.city || origSt.station_name} → ${destSt.city || destSt.station_name}`,
+                tagline: `${tr.train_name} (${tr.train_number}) • Verified Database Rail Corridor`,
+                badge: tr.service_type || 'Express Rail',
+                tier: 'Database Verified',
+                serviceNumber: tr.train_number,
+                isBookableTrain: true,
+                origin: {
+                    code: origSt.station_code,
+                    city: origSt.city || origSt.station_name,
+                    country: 'India',
+                    lat: Number(origSt.latitude) || 28.6419,
+                    lng: Number(origSt.longitude) || 77.2194,
+                },
+                destination: {
+                    code: destSt.station_code,
                         city: destSt.city || destSt.station_name,
                         country: 'India',
                         lat: Number(destSt.latitude) || 20.2666,
@@ -102,8 +125,7 @@ const getCorridors = async (req, res) => {
                         transferBufferMin: 0,
                     }]
                 };
-            })
-        );
+        });
         const finalCorridors = corridors.filter(Boolean);
         res.json({ success: true, corridors: finalCorridors, routes: finalCorridors });
     } catch (error) {
@@ -449,7 +471,30 @@ const searchRoutes = async (req, res) => {
         // If direct path does not exist or direct options are limited, query verified connecting routes via Universal Hub Architecture.
         if (processedDbTrains.length < 3) {
             const connectingDiscovery = await routingEngine.findConnectingRoutes(originStnCode, destStnCode, departureDate, { forceConnecting: true });
-            for (const conn of (connectingDiscovery.routes || [])) {
+            const connRoutes = connectingDiscovery.routes || [];
+            const connTrainNos = new Set();
+            for (const c of connRoutes) {
+                for (const l of (c.legs || [])) {
+                    const tn = String(l.service_number || l.train_number || l.number || '').trim();
+                    if (tn && !tn.includes('INTER-TERMINAL') && !l.is_cluster_transfer) {
+                        connTrainNos.add(tn);
+                    }
+                }
+            }
+            const connFareRows = connTrainNos.size > 0
+                ? await TrainFare.findAll({
+                    where: { train_number: { [Op.in]: Array.from(connTrainNos) } },
+                    attributes: ['train_number', 'class_code'],
+                    raw: true
+                }).catch(() => [])
+                : [];
+            const connFareMap = new Map();
+            for (const r of connFareRows) {
+                if (!connFareMap.has(r.train_number)) connFareMap.set(r.train_number, []);
+                connFareMap.get(r.train_number).push(String(r.class_code).toUpperCase().trim());
+            }
+
+            for (const conn of connRoutes) {
                 if (!uniqueTrainNumbers.has(conn.id)) {
                     uniqueTrainNumbers.add(conn.id);
                     const firstLeg = conn.legs ? conn.legs[0] : null;
@@ -477,12 +522,9 @@ const searchRoutes = async (req, res) => {
 
                         if (trainNo && !trainNo.includes('INTER-TERMINAL') && !l.is_cluster_transfer && fromCode && toCode) {
                             try {
-                                const fareRecords = await TrainFare.findAll({
-                                    where: { train_number: trainNo },
-                                    attributes: ['class_code']
-                                });
-                                const offeredLegClasses = (fareRecords && fareRecords.length > 0)
-                                    ? fareRecords.map(r => String(r.class_code).toUpperCase().trim())
+                                const cachedClasses = connFareMap.get(trainNo);
+                                const offeredLegClasses = (cachedClasses && cachedClasses.length > 0)
+                                    ? cachedClasses
                                     : ['SL', '3A', '2A'];
 
                                 // Calculate authoritative journey fare for THIS LEG SPECIFICALLY from fromCode to toCode

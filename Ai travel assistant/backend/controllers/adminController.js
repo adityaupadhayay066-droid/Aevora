@@ -209,12 +209,35 @@ const getUsers = async (req, res) => {
             offset
         });
 
-        const usersWithStats = await Promise.all(rows.map(async (u) => {
+        const userIds = rows.map((u) => u.id).filter(Boolean);
+        let searchCountMap = {};
+        let aiQueryCountMap = {};
+
+        if (userIds.length > 0) {
+            const [searchCounts, aiCounts] = await Promise.all([
+                SearchAnalytics.findAll({
+                    where: { user_id: { [Op.in]: userIds } },
+                    attributes: ['user_id', [sequelize.fn('COUNT', sequelize.col('id')), 'cnt']],
+                    group: ['user_id'],
+                    raw: true
+                }).catch(() => []),
+                AiQuery.findAll({
+                    where: { user_id: { [Op.in]: userIds } },
+                    attributes: ['user_id', [sequelize.fn('COUNT', sequelize.col('id')), 'cnt']],
+                    group: ['user_id'],
+                    raw: true
+                }).catch(() => [])
+            ]);
+            searchCountMap = Object.fromEntries(searchCounts.map((r) => [r.user_id, Number(r.cnt) || 0]));
+            aiQueryCountMap = Object.fromEntries(aiCounts.map((r) => [r.user_id, Number(r.cnt) || 0]));
+        }
+
+        const usersWithStats = rows.map((u) => {
             const userObj = u.toJSON();
-            userObj.total_searches = await SearchAnalytics.count({ where: { user_id: u.id } }).catch(() => 0);
-            userObj.ai_queries = await AiQuery.count({ where: { user_id: u.id } }).catch(() => 0);
+            userObj.total_searches = searchCountMap[u.id] || 0;
+            userObj.ai_queries = aiQueryCountMap[u.id] || 0;
             return userObj;
-        }));
+        });
 
         return res.json({
             success: true,
@@ -555,16 +578,22 @@ const getTrains = async (req, res) => {
             offset
         });
 
-        const enrichedTrains = await Promise.all(rows.map(async (t) => {
+        const trainNumbers = rows.map((t) => t.train_number).filter(Boolean);
+        const liveStatuses = trainNumbers.length > 0
+            ? await LiveTrainStatus.findAll({ where: { train_number: { [Op.in]: trainNumbers } }, raw: true }).catch(() => [])
+            : [];
+        const liveMap = Object.fromEntries(liveStatuses.map((s) => [s.train_number, s]));
+
+        const enrichedTrains = rows.map((t) => {
             const trainObj = t.toJSON();
-            const live = await LiveTrainStatus.findOne({ where: { train_number: t.train_number } });
+            const live = liveMap[t.train_number];
             trainObj.live_status = live ? (live.status || live.current_status || 'On Time') : 'On Time';
             trainObj.delay_mins = live ? (live.delay_minutes || 0) : 0;
             trainObj.classes = ['1A', '2A', '3A', 'SL'];
             trainObj.days_of_operation = 'Daily (Mon-Sun)';
             trainObj.distance = '1,384 km';
             return trainObj;
-        }));
+        });
 
         return res.json({
             success: true,

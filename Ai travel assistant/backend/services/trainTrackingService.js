@@ -72,9 +72,15 @@ async function getTrainTrackingDetails(params) {
         };
     }
 
-    // 3. Station enrichment
-    const schedulesWithStation = await Promise.all(schedules.map(async (sch) => {
-        const station = await Station.findOne({ where: { station_code: sch.station_code } });
+    // 3. Batch station enrichment (single IN query instead of N+1 per stop)
+    const stationCodes = Array.from(new Set(schedules.map((s) => s.station_code).filter(Boolean)));
+    const stations = stationCodes.length > 0
+        ? await Station.findAll({ where: { station_code: { [Op.in]: stationCodes } }, raw: true })
+        : [];
+    const stationMap = new Map(stations.map((st) => [st.station_code, st]));
+
+    const schedulesWithStation = schedules.map((sch) => {
+        const station = stationMap.get(sch.station_code);
         return {
             stop_sequence: sch.stop_sequence,
             station_code: sch.station_code,
@@ -87,7 +93,7 @@ async function getTrainTrackingDetails(params) {
             latitude: station ? station.latitude : null,
             longitude: station ? station.longitude : null
         };
-    }));
+    });
 
     // 4. Running Days normalization & Week Day Badges
     const normalizedRuns = normalizeRunsOn(train.runs_on);
