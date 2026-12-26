@@ -9,6 +9,7 @@ const { resolveStation, parseTravelDate } = require('../services/stationResolver
 const { validateTransportRecord } = require('../services/transportValidationEngine');
 const { searchFerriesFromProvider, VERIFIED_FERRY_SCHEDULES } = require('../services/adapters/ferryProviderAdapter');
 const { calculateRailwayFare, estimateRailDistance, calculateJourneyRailwayFare } = require('../utils/railwayFareCalculator');
+const { TTL, buildCacheKey, withCacheAside, getJson, setJson, recordUserRecentSearch, getUserRecentSearches } = require('../services/redisCacheService');
 
 const predictTrip = async (req, res) => {
     try {
@@ -45,89 +46,96 @@ const predictTrip = async (req, res) => {
 
 const getCorridors = async (req, res) => {
     try {
-        const trains = await Train.findAll({ limit: 8, raw: true });
-        if (!trains.length) {
-            return res.json({ success: true, corridors: [], routes: [] });
-        }
+        const { data: payload } = await withCacheAside({
+            key: 'cache:routes:corridors',
+            ttlSeconds: TTL.ROUTES,
+            fetcher: async () => {
+                const trains = await Train.findAll({ limit: 8, raw: true });
+                if (!trains.length) {
+                    return { success: true, corridors: [], routes: [] };
+                }
 
-        const trainNums = trains.map((t) => t.train_number).filter(Boolean);
-        const allStops = await TrainSchedule.findAll({
-            where: { train_number: { [Op.in]: trainNums } },
-            order: [['stop_sequence', 'ASC']],
-            raw: true
-        });
+                const trainNums = trains.map((t) => t.train_number).filter(Boolean);
+                const allStops = await TrainSchedule.findAll({
+                    where: { train_number: { [Op.in]: trainNums } },
+                    order: [['stop_sequence', 'ASC']],
+                    raw: true
+                });
 
-        const stopsByTrain = new Map();
-        for (const stop of allStops) {
-            if (!stopsByTrain.has(stop.train_number)) stopsByTrain.set(stop.train_number, []);
-            stopsByTrain.get(stop.train_number).push(stop);
-        }
+                const stopsByTrain = new Map();
+                for (const stop of allStops) {
+                    if (!stopsByTrain.has(stop.train_number)) stopsByTrain.set(stop.train_number, []);
+                    stopsByTrain.get(stop.train_number).push(stop);
+                }
 
-        const endpointCodes = new Set();
-        for (const stops of stopsByTrain.values()) {
-            if (stops.length >= 2) {
-                endpointCodes.add(stops[0].station_code);
-                endpointCodes.add(stops[stops.length - 1].station_code);
+                const endpointCodes = new Set();
+                for (const stops of stopsByTrain.values()) {
+                    if (stops.length >= 2) {
+                        endpointCodes.add(stops[0].station_code);
+                        endpointCodes.add(stops[stops.length - 1].station_code);
+                    }
+                }
+
+                const stations = endpointCodes.size > 0
+                    ? await Station.findAll({ where: { station_code: { [Op.in]: Array.from(endpointCodes) } }, raw: true })
+                    : [];
+                const stationMap = new Map(stations.map((s) => [s.station_code, s]));
+
+                const corridors = trains.map((tr) => {
+                    const stops = stopsByTrain.get(tr.train_number);
+                    if (!stops || stops.length < 2) return null;
+                    const originStop = stops[0];
+                    const destStop = stops[stops.length - 1];
+                    const origSt = stationMap.get(originStop.station_code);
+                    const destSt = stationMap.get(destStop.station_code);
+                    if (!origSt || !destSt) return null;
+                    return {
+                        id: `db-train-${tr.train_number}`,
+                        name: `${origSt.city || origSt.station_name} → ${destSt.city || destSt.station_name}`,
+                        tagline: `${tr.train_name} (${tr.train_number}) • Verified Database Rail Corridor`,
+                        badge: tr.service_type || 'Express Rail',
+                        tier: 'Database Verified',
+                        serviceNumber: tr.train_number,
+                        isBookableTrain: true,
+                        origin: {
+                            code: origSt.station_code,
+                            city: origSt.city || origSt.station_name,
+                            country: 'India',
+                            lat: Number(origSt.latitude) || 28.6419,
+                            lng: Number(origSt.longitude) || 77.2194,
+                        },
+                        destination: {
+                            code: destSt.station_code,
+                            city: destSt.city || destSt.station_name,
+                            country: 'India',
+                            lat: Number(destSt.latitude) || 20.2666,
+                            lng: Number(destSt.longitude) || 85.8436,
+                        },
+                        totalDistanceKm: Math.max(120, Math.round(Number(destStop.distance_from_source) || 450)),
+                        totalDurationMin: 360,
+                        estimatedCostInr: 1450,
+                        reliabilityScore: 97.2,
+                        legs: [{
+                            id: `leg-${tr.train_number}-0`,
+                            index: 0,
+                            mode: 'rail',
+                            trainNumber: tr.train_number,
+                            carrier: `${tr.train_name} (${tr.train_number})`,
+                            from: { code: origSt.station_code, name: origSt.station_name, lat: Number(origSt.latitude), lng: Number(origSt.longitude), departure: originStop.departure_time },
+                            to: { code: destSt.station_code, name: destSt.station_name, lat: Number(destSt.latitude), lng: Number(destSt.longitude), arrival: destStop.arrival_time },
+                            distanceKm: Math.max(120, Math.round(Number(destStop.distance_from_source) || 450)),
+                            durationMin: 360,
+                            costInr: 1450,
+                            tier: '3A / SL',
+                            transferBufferMin: 0,
+                        }]
+                    };
+                });
+                const finalCorridors = corridors.filter(Boolean);
+                return { success: true, corridors: finalCorridors, routes: finalCorridors };
             }
-        }
-
-        const stations = endpointCodes.size > 0
-            ? await Station.findAll({ where: { station_code: { [Op.in]: Array.from(endpointCodes) } }, raw: true })
-            : [];
-        const stationMap = new Map(stations.map((s) => [s.station_code, s]));
-
-        const corridors = trains.map((tr) => {
-            const stops = stopsByTrain.get(tr.train_number);
-            if (!stops || stops.length < 2) return null;
-            const originStop = stops[0];
-            const destStop = stops[stops.length - 1];
-            const origSt = stationMap.get(originStop.station_code);
-            const destSt = stationMap.get(destStop.station_code);
-            if (!origSt || !destSt) return null;
-            return {
-                id: `db-train-${tr.train_number}`,
-                name: `${origSt.city || origSt.station_name} → ${destSt.city || destSt.station_name}`,
-                tagline: `${tr.train_name} (${tr.train_number}) • Verified Database Rail Corridor`,
-                badge: tr.service_type || 'Express Rail',
-                tier: 'Database Verified',
-                serviceNumber: tr.train_number,
-                isBookableTrain: true,
-                origin: {
-                    code: origSt.station_code,
-                    city: origSt.city || origSt.station_name,
-                    country: 'India',
-                    lat: Number(origSt.latitude) || 28.6419,
-                    lng: Number(origSt.longitude) || 77.2194,
-                },
-                destination: {
-                    code: destSt.station_code,
-                        city: destSt.city || destSt.station_name,
-                        country: 'India',
-                        lat: Number(destSt.latitude) || 20.2666,
-                        lng: Number(destSt.longitude) || 85.8436,
-                    },
-                    totalDistanceKm: Math.max(120, Math.round(Number(destStop.distance_from_source) || 450)),
-                    totalDurationMin: 360,
-                    estimatedCostInr: 1450,
-                    reliabilityScore: 97.2,
-                    legs: [{
-                        id: `leg-${tr.train_number}-0`,
-                        index: 0,
-                        mode: 'rail',
-                        trainNumber: tr.train_number,
-                        carrier: `${tr.train_name} (${tr.train_number})`,
-                        from: { code: origSt.station_code, name: origSt.station_name, lat: Number(origSt.latitude), lng: Number(origSt.longitude), departure: originStop.departure_time },
-                        to: { code: destSt.station_code, name: destSt.station_name, lat: Number(destSt.latitude), lng: Number(destSt.longitude), arrival: destStop.arrival_time },
-                        distanceKm: Math.max(120, Math.round(Number(destStop.distance_from_source) || 450)),
-                        durationMin: 360,
-                        costInr: 1450,
-                        tier: '3A / SL',
-                        transferBufferMin: 0,
-                    }]
-                };
         });
-        const finalCorridors = corridors.filter(Boolean);
-        res.json({ success: true, corridors: finalCorridors, routes: finalCorridors });
+        res.json(payload);
     } catch (error) {
         console.error('[Get Corridors Error]:', error.message);
         res.status(500).json({ success: false, message: 'Failed to retrieve corridors' });
@@ -294,6 +302,15 @@ const searchRoutes = async (req, res) => {
         // 1. Run dynamic multi-modal discovery with departureDate filtering & multimodal flight alternatives
         const discovery = discoverMultiModalRoutes(sourceStation, destStation, source, destination, departureDate);
 
+        const originClusterKey = originCodes.join('-');
+        const destClusterKey = destCodes.join('-');
+        const dateKey = departureDate || 'any';
+        const trainsCacheKey = buildCacheKey('cache:trains:routes', originClusterKey, destClusterKey, dateKey);
+
+        const { data: finalTrains } = await withCacheAside({
+            key: trainsCacheKey,
+            ttlSeconds: TTL.TRAINS,
+            fetcher: async () => {
         // 2. Query database for direct train schedules across multi-station clusters
         let dbRoutes = [];
         try {
@@ -483,7 +500,7 @@ const searchRoutes = async (req, res) => {
 
         const routingEngine = new MultiModalRoutingEngine({ sequelize });
 
-        const finalTrains = [...processedDbTrains];
+        const builtTrains = [...processedDbTrains];
 
         // If direct path does not exist or direct options are limited, query verified connecting routes via Universal Hub Architecture.
         if (processedDbTrains.length < 3) {
@@ -608,7 +625,7 @@ const searchRoutes = async (req, res) => {
                     }
                     const combinedFare = hasBookableLegs ? calculatedSum : (conn.fare || null);
 
-                    finalTrains.push({
+                    builtTrains.push({
                         ...conn,
                         id: conn.id,
                         type: 'Train',
@@ -651,20 +668,51 @@ const searchRoutes = async (req, res) => {
                 }
             }
         }
-
-        // Final multimodal collection: Trains, Flights, Buses, and Ferries
-        const finalFlights = discovery.flights || [];
-        const finalBuses = discovery.buses || [];
-        
-        // Search verified maritime and coastal ferries
-        const ferryDiscovery = await searchFerriesFromProvider({
-            originInput: source,
-            destInput: destination,
-            departureDate
+        return builtTrains;
+            },
+            shouldCache: (arr) => Array.isArray(arr)
         });
-        const finalFerries = ferryDiscovery.ferries || [];
+
+        // Final multimodal collection: Trains (Redis 5m), Flights (Redis 2m), Buses (Redis 5m), and Ferries (Redis 5m)
+        const flightsCacheKey = buildCacheKey('cache:flights:routes', originClusterKey, destClusterKey, dateKey);
+        const busesCacheKey = buildCacheKey('cache:buses:routes', originClusterKey, destClusterKey, dateKey);
+        const ferriesCacheKey = buildCacheKey('cache:ferries:routes', source, destination, dateKey);
+
+        let finalFlights = await getJson(flightsCacheKey);
+        if (!finalFlights) {
+            finalFlights = discovery.flights || [];
+            await setJson(flightsCacheKey, finalFlights, TTL.FLIGHTS);
+        }
+
+        let finalBuses = await getJson(busesCacheKey);
+        if (!finalBuses) {
+            finalBuses = discovery.buses || [];
+            await setJson(busesCacheKey, finalBuses, TTL.BUSES);
+        }
+
+        const { data: finalFerries } = await withCacheAside({
+            key: ferriesCacheKey,
+            ttlSeconds: TTL.FERRIES,
+            fetcher: async () => {
+                const ferryDiscovery = await searchFerriesFromProvider({
+                    originInput: source,
+                    destInput: destination,
+                    departureDate
+                });
+                return ferryDiscovery.ferries || [];
+            }
+        });
 
         const allTransports = [...finalTrains, ...finalFlights, ...finalBuses, ...finalFerries];
+
+        // Record authenticated user's recent search in Redis (`user:recent-searches:<userId>`, 24h)
+        if (req.user?.id) {
+            await recordUserRecentSearch(req.user.id, {
+                source: sourceStation?.station_code || source,
+                destination: destStation?.station_code || destination,
+                departureDate: departureDate || null,
+            });
+        }
 
         // Log search telemetry in SearchAnalytics
         try {
@@ -710,17 +758,25 @@ const searchTrains = async (req, res) => {
             return res.json([]);
         }
         const query = q.trim();
-        const trains = await Train.findAll({
-            where: {
-                [Op.or]: [
-                    { train_number: { [Op.iLike]: `%${query}%` } },
-                    { train_name: { [Op.iLike]: `%${query}%` } }
-                ]
-            },
-            limit: 15,
-            order: [['train_number', 'ASC']]
+        const cacheKey = buildCacheKey('cache:trains:autocomplete', query);
+        const { data } = await withCacheAside({
+            key: cacheKey,
+            ttlSeconds: TTL.STATIONS,
+            fetcher: async () => {
+                const trains = await Train.findAll({
+                    where: {
+                        [Op.or]: [
+                            { train_number: { [Op.iLike]: `%${query}%` } },
+                            { train_name: { [Op.iLike]: `%${query}%` } }
+                        ]
+                    },
+                    limit: 15,
+                    order: [['train_number', 'ASC']]
+                });
+                return trains.map(t => ({ train_number: t.train_number, train_name: t.train_name }));
+            }
         });
-        res.json(trains.map(t => ({ train_number: t.train_number, train_name: t.train_name })));
+        res.json(data);
     } catch (error) {
         console.error('[Search Trains Error]:', error.message);
         res.status(500).json({ message: 'Internal server error. Please try again later.' });
@@ -731,7 +787,13 @@ const getLiveTrainStatus = async (req, res) => {
     try {
         const { trainNumber } = req.params;
         const { journeyDate, selectedDay } = req.query;
-        const data = await getTrainTrackingDetails({ trainNumber, journeyDate, selectedDay });
+        const cacheKey = buildCacheKey('tracking:train', trainNumber, journeyDate || selectedDay || 'live');
+        const { data } = await withCacheAside({
+            key: cacheKey,
+            ttlSeconds: TTL.TRACKING,
+            fetcher: () => getTrainTrackingDetails({ trainNumber, journeyDate, selectedDay }),
+            shouldCache: (val) => Boolean(val)
+        });
         if (!data) {
             return res.status(404).json({ message: 'Train not found.' });
         }
@@ -739,6 +801,18 @@ const getLiveTrainStatus = async (req, res) => {
     } catch (error) {
         console.error('[Get Live Train Status Error]:', error.message);
         res.status(500).json({ message: 'Internal server error. Please try again later.' });
+    }
+};
+
+const getRecentSearches = async (req, res) => {
+    try {
+        const userId = req.user?.id;
+        if (!userId) return res.json({ success: true, recentSearches: [] });
+        const recentSearches = await getUserRecentSearches(userId, 10);
+        return res.json({ success: true, recentSearches });
+    } catch (error) {
+        console.error('[Recent Searches Error]:', error.message);
+        return res.status(500).json({ success: false, message: 'Failed to retrieve recent searches.' });
     }
 };
 
@@ -980,5 +1054,6 @@ module.exports = {
     getLiveTrainStatus,
     getSourcesHealth,
     getCorridors,
-    getBudgetSuggestions
+    getBudgetSuggestions,
+    getRecentSearches
 };

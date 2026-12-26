@@ -17,6 +17,8 @@ const fs = require('fs');
 const path = require('path');
 const { getTrainTrackingDetails } = require('../services/trainTrackingService');
 const aiService = require('../services/aiService');
+const { getRedisHealth } = require('../config/redis');
+const { delPattern } = require('../services/redisCacheService');
 const { transitionBookingState, generateBookingReference, BOOKING_STATUSES, PAYMENT_STATUSES } = require('../services/bookingLifecycleService');
 
 // 1. DASHBOARD & PLATFORM ANALYTICS
@@ -775,6 +777,7 @@ const updateStation = async (req, res) => {
         }
 
         await station.update(safeData);
+        await Promise.all([delPattern('cache:stations:*'), delPattern('cache:routes:*')]);
         return res.json({ success: true, station, message: 'Station updated.' });
     } catch (error) {
         console.error('[AdminController updateStation Error]:', error.message);
@@ -789,6 +792,7 @@ const deleteStation = async (req, res) => {
         if (!station) return res.status(404).json({ success: false, message: 'Station not found.' });
 
         await station.destroy();
+        await Promise.all([delPattern('cache:stations:*'), delPattern('cache:routes:*')]);
         return res.json({ success: true, message: 'Station deleted.' });
     } catch (error) {
         console.error('[AdminController Error]:', error.message);
@@ -944,10 +948,11 @@ const getSystemHealth = async (req, res) => {
             aiStatus = 'offline';
         }
 
-        const [activeSessions, chunksCount, docsCount] = await Promise.all([
+        const [activeSessions, chunksCount, docsCount, redisHealth] = await Promise.all([
             Session.count().catch(() => 0),
             DocumentChunk.count().catch(() => 0),
             KnowledgeDocument.count().catch(() => 0),
+            getRedisHealth().catch(() => ({ status: 'degraded', connected: false, latency_ms: null, metrics: {} })),
         ]);
         const tablesCount = Object.keys(sequelize.models || {}).length;
 
@@ -971,6 +976,13 @@ const getSystemHealth = async (req, res) => {
                     engine: 'PostgreSQL 17',
                     tables_count: tablesCount,
                     pool_status: 'Healthy'
+                },
+                redis: {
+                    name: 'Redis Cache & Auth Store (Docker)',
+                    status: redisHealth.connected ? 'operational' : 'degraded',
+                    latency: redisHealth.latency_ms !== null ? `${redisHealth.latency_ms}ms` : 'N/A',
+                    connected: Boolean(redisHealth.connected),
+                    metrics: redisHealth.metrics || {}
                 },
                 ai_service: {
                     name: 'AI & ML Microservice (FastAPI)',

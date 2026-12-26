@@ -8,6 +8,7 @@ const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
 const { logger, httpLogger } = require('./config/logger');
 const { sequelize } = require('./models');
+const { initRedis, closeRedis, getRedisHealth } = require('./config/redis');
 const { seedTransports } = require('./seeders/transportSeeder');
 const { seedStations } = require('./seeders/stationSeeder');
 const { seedFoodRecommendations } = require('./seeders/foodSeeder');
@@ -335,8 +336,14 @@ app.use('/api/admin/newsletter', newsletterRoutes.adminRouter);
 app.use('/api/developer', apiKeyRoutes);
 app.use('/api/v1/public', v1PublicRoutes);
 
-app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', service: 'Aveora Backend (PostgreSQL)', uptime: process.uptime() });
+app.get('/api/health', async (req, res) => {
+    const redis = await getRedisHealth().catch(() => ({ status: 'degraded', connected: false }));
+    res.json({
+        status: 'ok',
+        service: 'Aveora Backend (PostgreSQL)',
+        uptime: process.uptime(),
+        redis
+    });
 });
 
 
@@ -368,6 +375,7 @@ sequelize.authenticate()
   })
   .then(async () => {
     console.log('✅ PostgreSQL Database synchronized successfully.');
+    await initRedis();
     
     // Ensure distance_from_source column exists on train_schedules for existing databases
     try {
@@ -480,8 +488,11 @@ sequelize.authenticate()
 // ─── Graceful shutdown ───
 const shutdown = (signal) => {
   console.log(`\n${signal} received. Shutting down gracefully...`);
-  sequelize.close().then(() => {
-    console.log('Database connection closed.');
+  Promise.allSettled([
+    sequelize.close(),
+    closeRedis()
+  ]).then(() => {
+    console.log('Database and Redis connections closed.');
     process.exit(0);
   });
 };
@@ -490,8 +501,8 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('uncaughtException', (err) => {
   logger.fatal({ err: { message: err.message, stack: err.stack } }, `Fatal Uncaught Exception: ${err.message}`);
-  // Do not continue in potentially corrupted state; close DB and exit with non-zero status
-  sequelize.close().finally(() => {
+  // Do not continue in potentially corrupted state; close DB & Redis and exit with non-zero status
+  Promise.allSettled([sequelize.close(), closeRedis()]).finally(() => {
     process.exit(1);
   });
 });

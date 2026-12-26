@@ -3,6 +3,7 @@ const { Op } = require('sequelize');
 const axios = require('axios');
 const { generateGroundedResponse } = require('../services/deterministicRoutingService');
 const { isTransitRoutingQuery, extractTransitEntities } = require('../services/transitIntentService');
+const { TTL, buildCacheKey, getJson, setJson } = require('../services/redisCacheService');
 
 // ══════════════════════════════════════════════════════
 // PUBLIC CHATBOT ENDPOINTS
@@ -106,9 +107,25 @@ const sendMessage = async (req, res) => {
     }
 
     const cleanMessage = message.toLowerCase().trim().replace(/[^\w\s]/g, '');
+    const isPersonalQuery = /\b(my|mine|i have|booked|my ticket|my pnr|my wallet|my profile)\b/i.test(message);
+    const publicAiCacheKey = !isPersonalQuery ? buildCacheKey('cache:ai:public', cleanMessage) : null;
 
     try {
         let botReply = null;
+
+        if (publicAiCacheKey) {
+            const cachedReply = await getJson(publicAiCacheKey);
+            if (cachedReply && cachedReply.response) {
+                const userName = req.user ? req.user.name : 'Anonymous';
+                await ChatHistory.create({
+                    user_id: userId,
+                    user_name: userName,
+                    message: message.trim(),
+                    bot_reply: cachedReply.response
+                }).catch(() => {});
+                return res.json({ response: cachedReply.response, confidence: cachedReply.confidence || 0.95, cached: true });
+            }
+        }
 
         // 0. Zero Generative Routing: Deterministic Data Pipeline for Transit/Route Inquiries
         if (isTransitRoutingQuery(message)) {
@@ -265,6 +282,11 @@ ${safeUserInput}
             } else {
                 botReply = "Hello! I am your AEVORA AI assistant. Ask me about developer API keys, train booking steps, verified hotel stays, delay forecasts, local food, or custom trip itineraries!";
             }
+        }
+
+        // Store public non-personalized AI answer in Redis cache
+        if (publicAiCacheKey && botReply) {
+            await setJson(publicAiCacheKey, { response: botReply, confidence: 0.95 }, TTL.AI_PUBLIC);
         }
 
         // Store chat history

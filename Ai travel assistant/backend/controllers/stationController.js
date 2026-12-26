@@ -1,6 +1,7 @@
 const { StationModel, Station, sequelize } = require('../models');
 const { Op } = require('sequelize');
 const { CITY_CLUSTERS } = require('../services/stationResolver');
+const { TTL, buildCacheKey, withCacheAside } = require('../services/redisCacheService');
 
 // Helper to generate a procedural 3D station model data
 const generateDefaultStationModel = (stationCode, stationName) => {
@@ -376,50 +377,54 @@ const getStationNavigation = async (req, res) => {
 const searchStations = async (req, res) => {
     try {
         const rawQuery = (req.query.q || req.query.query || '').trim();
-        
-        let stations = [];
-        if (!rawQuery) {
-            stations = await Station.findAll({ limit: 10 });
-        } else {
-            const queryUpper = rawQuery.toUpperCase();
-            const queryLower = rawQuery.toLowerCase();
-            const escapedExact = sequelize.escape(queryUpper);
-            const escapedPrefix = sequelize.escape(queryUpper + '%');
-            const escapedLowerExact = sequelize.escape(queryLower);
-            const escapedLowerPrefix = sequelize.escape(queryLower + '%');
+        const cacheKey = buildCacheKey('cache:stations:search', rawQuery || 'default');
 
-            // Find matching cluster for the query (e.g. "Goa" -> MAO, VSG, KRMI, THVM)
-            const matchedCluster = CITY_CLUSTERS.find(c => 
-                c.city.toLowerCase() === queryLower || 
-                c.synonyms.some(s => s === queryLower || (queryLower.length >= 3 && (s.startsWith(queryLower) || s === queryLower)))
-            );
-            const clusterCodes = matchedCluster ? matchedCluster.stationCodes : [];
+        const { data: stations } = await withCacheAside({
+            key: cacheKey,
+            ttlSeconds: TTL.STATIONS,
+            fetcher: async () => {
+                if (!rawQuery) {
+                    return Station.findAll({ limit: 10 });
+                }
+                const queryUpper = rawQuery.toUpperCase();
+                const queryLower = rawQuery.toLowerCase();
+                const escapedExact = sequelize.escape(queryUpper);
+                const escapedPrefix = sequelize.escape(queryUpper + '%');
+                const escapedLowerExact = sequelize.escape(queryLower);
+                const escapedLowerPrefix = sequelize.escape(queryLower + '%');
 
-            const orConditions = [
-                { station_code: { [Op.iLike]: `%${queryUpper}%` } },
-                { station_name: { [Op.iLike]: `%${queryUpper}%` } },
-                { station_code: { [Op.iLike]: `%${rawQuery}%` } },
-                { station_name: { [Op.iLike]: `%${rawQuery}%` } },
-                sequelize.where(sequelize.fn('LOWER', sequelize.col('station_code')), { [Op.iLike]: `%${queryLower}%` }),
-                sequelize.where(sequelize.fn('LOWER', sequelize.col('station_name')), { [Op.iLike]: `%${queryLower}%` }),
-                sequelize.where(sequelize.fn('LOWER', sequelize.col('city')), { [Op.iLike]: `%${queryLower}%` }),
-                sequelize.where(sequelize.fn('LOWER', sequelize.col('state')), { [Op.iLike]: `%${queryLower}%` })
-            ];
+                // Find matching cluster for the query (e.g. "Goa" -> MAO, VSG, KRMI, THVM)
+                const matchedCluster = CITY_CLUSTERS.find(c =>
+                    c.city.toLowerCase() === queryLower ||
+                    c.synonyms.some(s => s === queryLower || (queryLower.length >= 3 && (s.startsWith(queryLower) || s === queryLower)))
+                );
+                const clusterCodes = matchedCluster ? matchedCluster.stationCodes : [];
 
-            if (clusterCodes.length > 0) {
-                orConditions.unshift({ station_code: clusterCodes });
-            }
+                const orConditions = [
+                    { station_code: { [Op.iLike]: `%${queryUpper}%` } },
+                    { station_name: { [Op.iLike]: `%${queryUpper}%` } },
+                    { station_code: { [Op.iLike]: `%${rawQuery}%` } },
+                    { station_name: { [Op.iLike]: `%${rawQuery}%` } },
+                    sequelize.where(sequelize.fn('LOWER', sequelize.col('station_code')), { [Op.iLike]: `%${queryLower}%` }),
+                    sequelize.where(sequelize.fn('LOWER', sequelize.col('station_name')), { [Op.iLike]: `%${queryLower}%` }),
+                    sequelize.where(sequelize.fn('LOWER', sequelize.col('city')), { [Op.iLike]: `%${queryLower}%` }),
+                    sequelize.where(sequelize.fn('LOWER', sequelize.col('state')), { [Op.iLike]: `%${queryLower}%` })
+                ];
 
-            const clusterCodesEscaped = clusterCodes.length > 0 
-                ? clusterCodes.map(c => sequelize.escape(c.toUpperCase())).join(', ') 
-                : "''";
+                if (clusterCodes.length > 0) {
+                    orConditions.unshift({ station_code: clusterCodes });
+                }
 
-            stations = await Station.findAll({
-                where: {
-                    [Op.or]: orConditions
-                },
-                order: [
-                    [sequelize.literal(`CASE 
+                const clusterCodesEscaped = clusterCodes.length > 0
+                    ? clusterCodes.map(c => sequelize.escape(c.toUpperCase())).join(', ')
+                    : "''";
+
+                return Station.findAll({
+                    where: {
+                        [Op.or]: orConditions
+                    },
+                    order: [
+                        [sequelize.literal(`CASE 
                         WHEN UPPER(station_code) = ${escapedExact} THEN 0 
                         WHEN UPPER(station_code) IN (${clusterCodesEscaped}) THEN 1 
                         WHEN UPPER(station_code) LIKE ${escapedPrefix} THEN 2 
@@ -429,11 +434,13 @@ const searchStations = async (req, res) => {
                         WHEN LOWER(station_name) LIKE ${escapedLowerPrefix} THEN 6
                         ELSE 7 
                     END`), 'ASC'],
-                    ['station_name', 'ASC']
-                ],
-                limit: 20
-            });
-        }
+                        ['station_name', 'ASC']
+                    ],
+                    limit: 20
+                });
+            },
+            shouldCache: (rows) => Array.isArray(rows)
+        });
 
         return res.status(200).json(stations);
     } catch (error) {

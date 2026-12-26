@@ -5,12 +5,12 @@ const {
     generateAuthenticationOptions,
     verifyAuthenticationResponse
 } = require('@simplewebauthn/server');
+const { getRedisClient, metrics } = require('../config/redis');
 
-// ─── Challenge In-Memory Store with TTL ───
-// Map<challengeToken, { challenge, userId, email, expiresAt, type }>
+// In-memory fallback map (used by isolated unit tests or when Redis is offline)
 const challengeStore = new Map();
 
-// Periodic sweep for expired challenges (every 60s)
+// Periodic sweep for expired in-memory challenges (every 60s)
 setInterval(() => {
     const now = Date.now();
     for (const [token, data] of challengeStore.entries()) {
@@ -22,10 +22,20 @@ setInterval(() => {
 
 function storeChallenge(data, ttlMs = 5 * 60 * 1000) {
     const token = crypto.randomBytes(32).toString('hex');
-    challengeStore.set(token, {
+    const payload = {
         ...data,
         expiresAt: Date.now() + ttlMs
-    });
+    };
+    challengeStore.set(token, payload);
+
+    // Mirror asynchronously into Redis for multi-worker sharing
+    const client = getRedisClient();
+    if (client && ttlMs > 0) {
+        const ttlSec = Math.max(1, Math.ceil(ttlMs / 1000));
+        client.set(`session:webauthn:${token}`, JSON.stringify(payload), { EX: ttlSec }).catch(() => {
+            metrics.errors += 1;
+        });
+    }
     return token;
 }
 
@@ -37,6 +47,45 @@ function consumeChallenge(token) {
         return null;
     }
     return entry;
+}
+
+async function storeChallengeAsync(data, ttlMs = 5 * 60 * 1000) {
+    const token = crypto.randomBytes(32).toString('hex');
+    const payload = {
+        ...data,
+        expiresAt: Date.now() + ttlMs
+    };
+    const client = getRedisClient();
+    if (client && ttlMs > 0) {
+        try {
+            const ttlSec = Math.max(1, Math.ceil(ttlMs / 1000));
+            await client.set(`session:webauthn:${token}`, JSON.stringify(payload), { EX: ttlSec });
+            return token;
+        } catch {
+            metrics.errors += 1;
+        }
+    }
+    challengeStore.set(token, payload);
+    return token;
+}
+
+async function consumeChallengeAsync(token) {
+    if (!token) return null;
+    const client = getRedisClient();
+    if (client) {
+        try {
+            const raw = await client.getDel(`session:webauthn:${token}`);
+            if (raw) {
+                challengeStore.delete(token);
+                const parsed = JSON.parse(raw);
+                if (Date.now() > parsed.expiresAt) return null;
+                return parsed;
+            }
+        } catch {
+            metrics.errors += 1;
+        }
+    }
+    return consumeChallenge(token);
 }
 
 function getRpId(req) {
@@ -63,7 +112,7 @@ function getExpectedOrigins(req) {
         if (originHeader) {
             try {
                 const u = new URL(originHeader);
-                if (u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname.endsWith('devtunnels.ms')) {
+                if (u.hostname === 'localhost' || u.hostname === '127.0.0.1' || /\.(?:devtunnels\.ms|ngrok-free\.dev|ngrok-free\.app)$/i.test(u.hostname)) {
                     origins.add(originHeader);
                 }
             } catch (e) {
@@ -81,6 +130,8 @@ module.exports = {
     verifyAuthenticationResponse,
     storeChallenge,
     consumeChallenge,
+    storeChallengeAsync,
+    consumeChallengeAsync,
     getRpId,
     getExpectedOrigins
 };

@@ -12,6 +12,7 @@ services:
       - DB_PASSWORD=${DB_PASSWORD}
       - DB_NAME=${DB_NAME:-aveora_db}
       - DB_PORT=5432
+      - REDIS_URL=${REDIS_URL:-redis://aveora-redis:6379/0}
       - JWT_SECRET=${JWT_SECRET}
       - AI_SERVICE_URL=http://ai-service:8000
       - INTERNAL_SERVICE_KEY=${INTERNAL_SERVICE_KEY}
@@ -38,6 +39,7 @@ services:
       - DB_PASSWORD=${DB_PASSWORD}
       - DB_NAME=${DB_NAME:-aveora_db}
       - DB_PORT=5432
+      - REDIS_URL=${REDIS_URL:-redis://aveora-redis:6379/0}
       - INTERNAL_SERVICE_KEY=${INTERNAL_SERVICE_KEY}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
     depends_on:

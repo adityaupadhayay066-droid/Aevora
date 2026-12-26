@@ -29,7 +29,8 @@ const TEST_SUITES = [
   'b2bBillingAndConcurrencyRegression.test.js',
   'trainDiscoveryAndBookingIntegrity.test.js',
   'bookingLifecycleIntegrityMatrix.test.js',
-  'trainMultiplicityAndFerryRegression.test.js'
+  'trainMultiplicityAndFerryRegression.test.js',
+  'redisIntegration.test.js'
 ];
 
 async function runSingleSuite(suiteFile) {

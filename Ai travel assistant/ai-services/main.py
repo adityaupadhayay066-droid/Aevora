@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, BackgroundTasks, Header, Depends, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -31,15 +32,38 @@ from ai_engine.behavior_analytics import UserBehaviorNet, PERSONA_DETAILS
 
 from routing import find_best_route
 from transport_schema import TransportOption, TransportSearchResponse, VerificationStatus, RouteLeg
+from redis_client import (
+    init_redis,
+    close_redis,
+    check_redis_health,
+    get_redis_metrics,
+    cache_get_json,
+    cache_set_json,
+    cache_delete_pattern,
+    make_cache_key,
+    acquire_lock,
+    release_lock,
+)
 
 # ─── Logging ───
 logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')
 logger = logging.getLogger(__name__)
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await init_redis()
+    try:
+        yield
+    finally:
+        await close_redis()
+
+
 app = FastAPI(
     title="AEVORA AI Service",
     description="AEVORA Unified Travel Intelligence & Mobility Platform",
-    version="2.4.0"
+    version="2.4.0",
+    lifespan=lifespan,
 )
 
 # ─── Service-to-Service Authentication ───
@@ -391,11 +415,22 @@ def read_root():
     return {"message": "Welcome to AEVORA AI API", "status": "online"}
 
 @app.get("/health")
-def health_check():
+async def health_check():
+    redis_health = await check_redis_health()
     return {
         "status": "ok",
         "service": "AEVORA AI Service",
-        "models_loaded": model_delay is not None
+        "models_loaded": model_delay is not None,
+        "redis": redis_health,
+    }
+
+
+@app.get("/cache/metrics", dependencies=[Depends(verify_service_key)])
+async def cache_metrics():
+    return {
+        "status": "ok",
+        "redis": await check_redis_health(),
+        "metrics": get_redis_metrics(),
     }
 
 # 1. Train Delay Prediction
@@ -723,7 +758,12 @@ def recommend_route(req: RouteRecommendRequest):
 
 # 6. Food Recommendations
 @app.post("/recommend-food", dependencies=[Depends(verify_service_key)])
-def recommend_food(req: FoodRecommendRequest):
+async def recommend_food(req: FoodRecommendRequest):
+    cache_key = make_cache_key("cache:ai:food", payload=req.model_dump())
+    cached = await cache_get_json(cache_key)
+    if cached is not None:
+        return cached
+
     logger.info(f"Generating food recommendations for {req.destination} (Budget: {req.budget})")
     reasoning = f"Based on your travel to {req.destination} "
     tags = []
@@ -747,12 +787,14 @@ def recommend_food(req: FoodRecommendRequest):
         reasoning += "We selected high-rated, moderate budget local delicacies."
         tags.append("Local Favorites")
         
-    return {
+    result = {
         "status": "success",
         "destination": req.destination,
         "reasoning": reasoning,
         "recommended_tags": tags
     }
+    await cache_set_json(cache_key, result, 1800)  # 30 minutes
+    return result
 
 # 7. Chatbot NLP Intent Classifier
 TRAVEL_KNOWLEDGE_DYN = {
@@ -1160,95 +1202,132 @@ def generate_grounded_routing_chat(message: str):
 
     return "\n".join(reply_lines).strip()
 
+def _is_personal_or_live_chat(message: str) -> bool:
+    clean = (message or "").lower()
+    if is_transit_query(message):
+        return True
+    personal_markers = ("my ", "pnr", "booking", "ticket", "wallet", "account", "profile", "refund", "cancel")
+    return any(m in clean for m in personal_markers)
+
+
 @app.post("/chat", dependencies=[Depends(verify_service_key)])
-def chat(req: ChatRequest):
-    # 0. Zero Generative Routing: Grounded Routing Engine for Transit/Route Inquiries
-    grounded_reply = generate_grounded_routing_chat(req.message)
-    if grounded_reply:
-        return {
-            "response": grounded_reply,
-            "suggestion": "Verified by AEVORA Deterministic Routing Engine 🛡️",
-            "confidence": 99.9,
-            "intent": "grounded_transit_routing"
-        }
+async def chat(req: ChatRequest):
+    cache_key = None
+    lock_token = None
+    if not _is_personal_or_live_chat(req.message):
+        norm_msg = " ".join((req.message or "").strip().lower().split())
+        cache_key = make_cache_key("cache:ai:chat", payload={"q": norm_msg})
+        cached = await cache_get_json(cache_key)
+        if cached is not None:
+            return cached
+        lock_token = await acquire_lock(f"lock:{cache_key}", ttl_seconds=10)
 
-    # 1. Try Google Gemini API first if configured with a valid key
-    gemini_reply = generate_gemini_response(req.message)
-    if gemini_reply:
-        return {
-            "response": gemini_reply,
-            "suggestion": "Powered by Google Gemini AI ⚡",
-            "confidence": 99.0,
-            "intent": "gemini_llm"
-        }
-
-    # 2. Check TravelIQ Specialized Domain Knowledge Engine
-    domain_match = generate_expert_traveliq_response(req.message)
-    if domain_match:
-        return {
-            "response": domain_match["response"],
-            "suggestion": "Explore related tools on your AEVORA Dashboard!",
-            "confidence": domain_match["confidence"],
-            "intent": domain_match["intent"]
-        }
-
-    # 3. Check RAG Vector Database for uploaded knowledge documents
     try:
-        from rag_engine import query_rag_engine
-        rag_res = query_rag_engine(req.message)
-        if rag_res and rag_res.get("response") and rag_res.get("confidence", 0) >= 80.0:
+        # 0. Zero Generative Routing: Grounded Routing Engine for Transit/Route Inquiries
+        grounded_reply = generate_grounded_routing_chat(req.message)
+        if grounded_reply:
             return {
-                "response": rag_res["response"],
-                "suggestion": "Retrieved from verified AEVORA Knowledge Base 📚",
-                "confidence": rag_res["confidence"],
-                "intent": "rag_knowledge"
+                "response": grounded_reply,
+                "suggestion": "Verified by AEVORA Deterministic Routing Engine 🛡️",
+                "confidence": 99.9,
+                "intent": "grounded_transit_routing"
             }
-    except Exception as rag_err:
-        logger.debug(f"RAG search skipped: {rag_err}")
 
-    # 4. Fallback to PyTorch Intent Classifier Neural Network
-    if not model_chatbot:
-        return {
-            "response": "Hello! I am your AEVORA Assistant. I can assist you with Developer API keys, train booking steps, verified hotel stays, multi-day itineraries, delay predictions, station food delivery, and safety alerts!",
-            "suggestion": "Ask 'How to get developer api key' or 'Plan 5-day trip to Manali'",
-            "confidence": 80.0,
-            "intent": "general_faq"
-        }
-    try:
-        tokenizer = encoders['chatbot_tokenizer']
-        seq = tokenizer.texts_to_sequences([req.message])[0]
-        
-        flat_indices = torch.tensor(seq, dtype=torch.long)
-        offsets = torch.tensor([0], dtype=torch.long)
-        
-        with torch.no_grad():
-            logits = model_chatbot(flat_indices, offsets)
-            intent_idx = int(torch.argmax(logits, dim=-1).item())
-            prob = float(torch.softmax(logits, dim=-1)[0][intent_idx].item())
+        # 1. Try Google Gemini API first if configured with a valid key
+        gemini_reply = generate_gemini_response(req.message)
+        if gemini_reply:
+            res = {
+                "response": gemini_reply,
+                "suggestion": "Powered by Google Gemini AI ⚡",
+                "confidence": 99.0,
+                "intent": "gemini_llm"
+            }
+            if cache_key:
+                await cache_set_json(cache_key, res, 1800)  # 30 minutes
+            return res
+
+        # 2. Check TravelIQ Specialized Domain Knowledge Engine
+        domain_match = generate_expert_traveliq_response(req.message)
+        if domain_match:
+            res = {
+                "response": domain_match["response"],
+                "suggestion": "Explore related tools on your AEVORA Dashboard!",
+                "confidence": domain_match["confidence"],
+                "intent": domain_match["intent"]
+            }
+            if cache_key:
+                await cache_set_json(cache_key, res, 1800)
+            return res
+
+        # 3. Check RAG Vector Database for uploaded knowledge documents
+        try:
+            from rag_engine import query_rag_engine
+            rag_res = query_rag_engine(req.message)
+            if rag_res and rag_res.get("response") and rag_res.get("confidence", 0) >= 80.0:
+                res = {
+                    "response": rag_res["response"],
+                    "suggestion": "Retrieved from verified AEVORA Knowledge Base 📚",
+                    "confidence": rag_res["confidence"],
+                    "intent": "rag_knowledge"
+                }
+                if cache_key:
+                    await cache_set_json(cache_key, res, 1800)
+                return res
+        except Exception as rag_err:
+            logger.debug(f"RAG search skipped: {rag_err}")
+
+        # 4. Fallback to PyTorch Intent Classifier Neural Network
+        if not model_chatbot:
+            res = {
+                "response": "Hello! I am your AEVORA Assistant. I can assist you with Developer API keys, train booking steps, verified hotel stays, multi-day itineraries, delay predictions, station food delivery, and safety alerts!",
+                "suggestion": "Ask 'How to get developer api key' or 'Plan 5-day trip to Manali'",
+                "confidence": 80.0,
+                "intent": "general_faq"
+            }
+            if cache_key:
+                await cache_set_json(cache_key, res, 1800)
+            return res
+        try:
+            tokenizer = encoders['chatbot_tokenizer']
+            seq = tokenizer.texts_to_sequences([req.message])[0]
             
-        intent = INTENT_CLASSES[intent_idx]
-        response_text = TRAVEL_KNOWLEDGE_DYN.get(intent, "AEVORA is an AI-powered travel intelligence dashboard. You can plan multimodal routes, check delay forecasts, explore 3D stations, audit booking logs, and request SOS alerts.")
-        
-        # Dynamic matching for route stations
-        route_match = re.search(r'(?:from|between)\s+(\w+)\s+(?:to|and)\s+(\w+)', req.message.lower())
-        if route_match:
-            src, dst = route_match.group(1).title(), route_match.group(2).title()
-            response_text = f"Planning transit between {src} and {dst}? Click 'Plan Trip' or 'Route Optimizer' on your dashboard to see time, cost, and eco-impact options with live booking!"
+            flat_indices = torch.tensor(seq, dtype=torch.long)
+            offsets = torch.tensor([0], dtype=torch.long)
             
-        return {
-            "response": response_text,
-            "suggestion": "Ask about developer keys, booking steps, or custom itineraries!",
-            "confidence": round(prob * 100, 2),
-            "intent": intent
-        }
-    except Exception as e:
-        logger.error(f"Error in chat processing: {e}")
-        return {
-            "response": "Hello! I am your AEVORA AI assistant. Ask me about developer API keys, train tickets, hotel stays, delay predictions, or city itineraries!",
-            "suggestion": None,
-            "confidence": 75.0,
-            "intent": "general_faq"
-        }
+            with torch.no_grad():
+                logits = model_chatbot(flat_indices, offsets)
+                intent_idx = int(torch.argmax(logits, dim=-1).item())
+                prob = float(torch.softmax(logits, dim=-1)[0][intent_idx].item())
+                
+            intent = INTENT_CLASSES[intent_idx]
+            response_text = TRAVEL_KNOWLEDGE_DYN.get(intent, "AEVORA is an AI-powered travel intelligence dashboard. You can plan multimodal routes, check delay forecasts, explore 3D stations, audit booking logs, and request SOS alerts.")
+            
+            # Dynamic matching for route stations
+            route_match = re.search(r'(?:from|between)\s+(\w+)\s+(?:to|and)\s+(\w+)', req.message.lower())
+            if route_match:
+                src, dst = route_match.group(1).title(), route_match.group(2).title()
+                response_text = f"Planning transit between {src} and {dst}? Click 'Plan Trip' or 'Route Optimizer' on your dashboard to see time, cost, and eco-impact options with live booking!"
+                
+            res = {
+                "response": response_text,
+                "suggestion": "Ask about developer keys, booking steps, or custom itineraries!",
+                "confidence": round(prob * 100, 2),
+                "intent": intent
+            }
+            if cache_key:
+                await cache_set_json(cache_key, res, 1800)
+            return res
+        except Exception as e:
+            logger.error(f"Error in chat processing: {e}")
+            return {
+                "response": "Hello! I am your AEVORA AI assistant. Ask me about developer API keys, train tickets, hotel stays, delay predictions, or city itineraries!",
+                "suggestion": None,
+                "confidence": 75.0,
+                "intent": "general_faq"
+            }
+    finally:
+        if cache_key and lock_token:
+            await release_lock(f"lock:{cache_key}", lock_token)
 
 # 8. User Behavior Analytics (Persona Classification)
 @app.post("/predict-behavior", dependencies=[Depends(verify_service_key)])
@@ -1286,15 +1365,22 @@ class OptimizeRouteRequest(BaseModel):
     preference: str = "time"
 
 @app.post("/optimize-route", dependencies=[Depends(verify_service_key)])
-def optimize_route(req: OptimizeRouteRequest):
+async def optimize_route(req: OptimizeRouteRequest):
     source = req.source
     destination = req.destination
     preference = req.preference
+    cache_key = make_cache_key("cache:routes:opt", source, destination, preference)
+    cached = await cache_get_json(cache_key)
+    if cached is not None:
+        return cached
     try:
         res = find_best_route(source, destination, preference)
         if 'error' in res:
             raise HTTPException(status_code=400, detail=res['error'])
+        await cache_set_json(cache_key, res, 1800)  # 30 minutes
         return res
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Route optimization error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -1437,7 +1523,7 @@ RAG_UPLOAD_DIR = os.path.realpath(RAG_UPLOAD_DIR)
 os.makedirs(RAG_UPLOAD_DIR, exist_ok=True)
 
 @app.post("/rag/upload", dependencies=[Depends(verify_service_key)])
-def rag_upload(request: RAGUploadRequest):
+async def rag_upload(request: RAGUploadRequest):
     try:
         raw_path = (request.file_path or '').strip()
         filename = (request.filename or '').strip()
@@ -1502,6 +1588,8 @@ def rag_upload(request: RAGUploadRequest):
 
         from rag_engine import ingest_document
         res = ingest_document(candidate_path, filename, request.category)
+        if isinstance(res, dict) and res.get("success"):
+            await cache_delete_pattern("cache:ai:rag:*")
         return res
     except HTTPException:
         raise
@@ -1511,14 +1599,24 @@ def rag_upload(request: RAGUploadRequest):
 
 # 13. RAG query Q&A endpoint
 @app.post("/rag/query", dependencies=[Depends(verify_service_key)])
-def rag_query(request: RAGQueryRequest):
+async def rag_query(request: RAGQueryRequest):
+    cache_key = make_cache_key("cache:ai:rag", payload={"query": request.query.strip().lower()})
+    cached = await cache_get_json(cache_key)
+    if cached is not None:
+        return cached
+    lock_key = f"lock:{cache_key}"
+    token = await acquire_lock(lock_key, ttl_seconds=10)
     try:
         from rag_engine import query_rag_engine
         res = query_rag_engine(request.query, request.user_id)
+        if isinstance(res, dict) and res.get("response"):
+            await cache_set_json(cache_key, res, 1800)  # 30 minutes
         return res
     except Exception as e:
         logger.error(f"RAG Q&A query error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        await release_lock(lock_key, token)
 
 # 14. Voice Speech commands classification endpoint
 @app.post("/voice/respond", dependencies=[Depends(verify_service_key)])

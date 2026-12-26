@@ -389,7 +389,7 @@ const registerPasskeyChallenge = async (req, res) => {
     try {
         const {
             generateRegistrationOptions,
-            storeChallenge,
+            storeChallengeAsync,
             getRpId
         } = require('../utils/webauthn');
 
@@ -413,7 +413,7 @@ const registerPasskeyChallenge = async (req, res) => {
             }
         });
 
-        const challengeToken = storeChallenge({
+        const challengeToken = await storeChallengeAsync({
             challenge: options.challenge,
             userId: req.user.id,
             type: 'register'
@@ -437,7 +437,7 @@ const verifyPasskeyRegister = async (req, res) => {
     try {
         const {
             verifyRegistrationResponse,
-            consumeChallenge,
+            consumeChallengeAsync,
             getRpId,
             getExpectedOrigins
         } = require('../utils/webauthn');
@@ -446,7 +446,7 @@ const verifyPasskeyRegister = async (req, res) => {
             return res.status(400).json({ message: 'challengeToken is required to verify registration.' });
         }
 
-        const stored = consumeChallenge(challengeToken);
+        const stored = await consumeChallengeAsync(challengeToken);
         if (!stored || stored.userId !== req.user.id || stored.type !== 'register') {
             return res.status(401).json({ message: 'Registration challenge is invalid or has expired.' });
         }

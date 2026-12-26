@@ -14,7 +14,9 @@ const {
     passkeyLoginVerify,
     forgotPassword,
     resetPassword,
-    resendOtp
+    resendOtp,
+    sendVerificationOtp,
+    confirmVerificationOtp
 } = require('../controllers/authController');
 const { protect, optionalProtect } = require('../middleware/authMiddleware');
 const { loginLimiter, registerLimiter, otpLimiter } = require('../middleware/rateLimiter');
@@ -28,6 +30,8 @@ router.post('/refresh', refreshSession);
 router.post('/forgot-password', otpLimiter, forgotPassword);
 router.post('/reset-password', otpLimiter, resetPassword);
 router.post('/resend-otp', otpLimiter, resendOtp);
+router.post('/otp/send', protect, otpLimiter, sendVerificationOtp);
+router.post('/otp/verify', protect, otpLimiter, confirmVerificationOtp);
 
 router.post('/verify-2fa', loginLimiter, verify2FA);
 router.post('/admin/verify-2fa', loginLimiter, adminVerifyOtp);

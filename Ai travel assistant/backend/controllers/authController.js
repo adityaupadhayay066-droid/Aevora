@@ -7,6 +7,8 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const geoip = require('geoip-lite');
 const { sendEmail, sendPasswordResetEmail } = require('../services/emailService');
+const redisOtpService = require('../services/redisOtpService');
+const { getRedisClient } = require('../config/redis');
 const fs = require('fs');
 const path = require('path');
 
@@ -240,10 +242,76 @@ function buildUserResponse(user, sessionId, deviceId) {
     };
 }
 
-// ─── Helper: Verify OTP code with atomic transaction, row lock, attempt limits, and single-use ───
+async function issueAndStoreOtp(userId, type, purpose, { enforceCooldown = false } = {}) {
+    const res = await redisOtpService.issueOtp({
+        subject: userId,
+        channel: type,
+        purpose,
+        enforceCooldown
+    });
+
+    if (res.success) {
+        return { success: true, otpCode: res.otpCode, store: 'redis' };
+    }
+    if (res.cooldownActive) {
+        return {
+            success: false,
+            statusCode: 429,
+            retryAfterSeconds: res.retryAfterSeconds,
+            message: res.message
+        };
+    }
+    if (res.failClosed) {
+        return {
+            success: false,
+            statusCode: 503,
+            message: res.message || 'Verification service temporarily unavailable.'
+        };
+    }
+
+    // Isolated unit-test fallback ONLY when NODE_ENV=test without Redis initialization
+    const otpCode = redisOtpService.generateSecureOtp(6);
+    const hashedOtp = crypto.createHash('sha256').update(otpCode).digest('hex');
+    const expiresAt = new Date(Date.now() + redisOtpService.DEFAULT_OTP_TTL * 1000);
+    await OtpVerification.update(
+        { verified: true },
+        { where: { user_id: userId, type, purpose, verified: false } }
+    ).catch(() => {});
+    await OtpVerification.create({
+        user_id: userId,
+        otp_code: hashedOtp,
+        type,
+        purpose,
+        expires_at: expiresAt,
+        verified: false,
+        attempts: 0
+    });
+    return { success: true, otpCode, store: 'postgres_test_fallback' };
+}
+
+// ─── Helper: Verify OTP code via atomic Redis Lua (fail-closed in runtime) with isolated test fallback ───
 async function verifyOtp(userId, otpCode, type, purpose) {
     if (!userId || !otpCode) {
-        return { success: false, message: 'Invalid verification details.' };
+        return { success: false, statusCode: 400, message: 'Invalid verification details.' };
+    }
+
+    const redisResult = await redisOtpService.verifyOtpAtomic({
+        subject: userId,
+        otpCode,
+        channel: type,
+        purpose
+    });
+
+    if (!redisResult.redisUnavailable) {
+        return redisResult;
+    }
+
+    if (redisResult.failClosed) {
+        return {
+            success: false,
+            statusCode: 503,
+            message: redisResult.message || 'Verification service temporarily unavailable.'
+        };
     }
 
     const cleanCode = String(otpCode).trim();
@@ -265,18 +333,18 @@ async function verifyOtp(userId, otpCode, type, purpose) {
 
         if (!record) {
             await t.rollback();
-            return { success: false, message: 'Invalid or expired verification code.' };
+            return { success: false, statusCode: 400, message: 'Invalid or expired verification code.' };
         }
 
         // Attempt limit check (maximum 5 attempts)
         if ((record.attempts || 0) >= 5) {
             await t.rollback();
-            return { success: false, message: 'Maximum verification attempts exceeded. Code has been invalidated. Please request a new one.' };
+            return { success: false, statusCode: 400, message: 'Maximum verification attempts exceeded. Code has been invalidated. Please request a new one.' };
         }
 
         if (new Date() > new Date(record.expires_at)) {
             await t.rollback();
-            return { success: false, message: 'Verification code has expired. Please request a new one.' };
+            return { success: false, statusCode: 400, message: 'Verification code has expired. Please request a new one.' };
         }
 
         // Increment failed attempt counter atomically under row lock
@@ -288,7 +356,7 @@ async function verifyOtp(userId, otpCode, type, purpose) {
             await record.save({ transaction: t });
             await t.commit();
             const remaining = Math.max(0, 5 - record.attempts);
-            return { success: false, message: `Invalid verification code. ${remaining} attempt(s) remaining.` };
+            return { success: false, statusCode: 400, message: `Invalid verification code. ${remaining} attempt(s) remaining.` };
         }
 
         // Consume OTP atomically: single-use guaranteed
@@ -479,19 +547,11 @@ const loginUser = async (req, res) => {
         // If 2FA is enabled and device is NOT trusted, we must prompt for 2FA verification code
         if (isTwoFactorEnabled && !isKnownDevice) {
             await user.save();
-            const otpCode = crypto.randomInt(100000, 999999).toString();
-            const hashedOtp = crypto.createHash('sha256').update(otpCode).digest('hex');
-            const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 mins
-
-            await OtpVerification.create({
-                user_id: user.id,
-                otp_code: hashedOtp,
-                type: 'email',
-                purpose: 'login_2fa',
-                expires_at: expiresAt,
-                verified: false,
-                attempts: 0
-            });
+            const issued = await issueAndStoreOtp(user.id, 'email', 'login_2fa');
+            if (!issued.success) {
+                return res.status(issued.statusCode || 503).json({ message: issued.message });
+            }
+            const { otpCode } = issued;
 
             // Send Email OTP (non-blocking if SMTP is unconfigured in local dev)
             try {
@@ -651,19 +711,11 @@ const adminLogin = async (req, res) => {
         }
 
         if (isTwoFactorEnabled) {
-            const otpCode = crypto.randomInt(100000, 999999).toString();
-            const hashedOtp = crypto.createHash('sha256').update(otpCode).digest('hex');
-            const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 mins
-
-            await OtpVerification.create({
-                user_id: user.id,
-                otp_code: hashedOtp,
-                type: 'email',
-                purpose: 'admin_2fa',
-                expires_at: expiresAt,
-                verified: false,
-                attempts: 0
-            });
+            const issued = await issueAndStoreOtp(user.id, 'email', 'admin_2fa');
+            if (!issued.success) {
+                return res.status(issued.statusCode || 503).json({ message: issued.message });
+            }
+            const { otpCode } = issued;
 
             // Send Email OTP (non-blocking if SMTP is unconfigured in local dev)
             try {
@@ -753,7 +805,7 @@ const adminVerifyOtp = async (req, res) => {
 
         const verificationResult = await verifyOtp(userId, otpCode, 'email', 'admin_2fa');
         if (!verificationResult.success) {
-            return res.status(400).json({ message: verificationResult.message });
+            return res.status(verificationResult.statusCode || 400).json({ message: verificationResult.message });
         }
 
         // ─── Create admin session ───
@@ -926,10 +978,10 @@ const verify2FA = async (req, res) => {
         }
 
         if (!isBackupCode) {
-            // Verify via OTP table with atomic row-lock
+            // Verify via Redis atomic Lua OTP store (fail-closed)
             const verificationResult = await verifyOtp(userId, otpCode, 'email', 'login_2fa');
             if (!verificationResult.success) {
-                return res.status(400).json({ message: verificationResult.message });
+                return res.status(verificationResult.statusCode || 400).json({ message: verificationResult.message });
             }
         }
 
@@ -985,7 +1037,7 @@ const passkeyLoginChallenge = async (req, res) => {
     try {
         const {
             generateAuthenticationOptions,
-            storeChallenge,
+            storeChallengeAsync,
             getRpId
         } = require('../utils/webauthn');
 
@@ -997,7 +1049,7 @@ const passkeyLoginChallenge = async (req, res) => {
                 rpID: getRpId(req),
                 userVerification: 'preferred'
             });
-            const challengeToken = storeChallenge({
+            const challengeToken = await storeChallengeAsync({
                 challenge: dummyOptions.challenge,
                 dummy: true
             });
@@ -1014,7 +1066,7 @@ const passkeyLoginChallenge = async (req, res) => {
                 rpID: getRpId(req),
                 userVerification: 'preferred'
             });
-            const challengeToken = storeChallenge({
+            const challengeToken = await storeChallengeAsync({
                 challenge: dummyOptions.challenge,
                 dummy: true
             });
@@ -1036,7 +1088,7 @@ const passkeyLoginChallenge = async (req, res) => {
             userVerification: 'preferred'
         });
 
-        const challengeToken = storeChallenge({
+        const challengeToken = await storeChallengeAsync({
             challenge: options.challenge,
             userId: user.id,
             email: user.email,
@@ -1064,7 +1116,7 @@ const passkeyLoginVerify = async (req, res) => {
     try {
         const {
             verifyAuthenticationResponse,
-            consumeChallenge,
+            consumeChallengeAsync,
             getRpId,
             getExpectedOrigins
         } = require('../utils/webauthn');
@@ -1074,7 +1126,7 @@ const passkeyLoginVerify = async (req, res) => {
         }
 
         // Single-use challenge: consuming it immediately prevents replay attacks
-        const stored = consumeChallenge(challengeToken);
+        const stored = await consumeChallengeAsync(challengeToken);
         if (!stored || stored.dummy || stored.type !== 'login' || !stored.userId) {
             return res.status(401).json({ message: 'Passkey verification failed or challenge has expired.' });
         }
@@ -1348,8 +1400,13 @@ const forgotPassword = async (req, res) => {
         }
 
         const pwdFP = crypto.createHash('sha256').update(String(user.password)).digest('hex').slice(0, 16);
+        const jti = crypto.randomBytes(16).toString('hex');
+        const redisClient = getRedisClient();
+        if (redisClient) {
+            await redisClient.set(`session:pwdreset:${user.id}`, jti, { EX: 15 * 60 });
+        }
         const resetToken = jwt.sign(
-            { userId: user.id, purpose: 'password_reset', pwdFP },
+            { userId: user.id, purpose: 'password_reset', pwdFP, jti },
             process.env.JWT_SECRET,
             { algorithm: 'HS256', expiresIn: '15m' }
         );
@@ -1402,6 +1459,14 @@ const resetPassword = async (req, res) => {
         const currentFP = crypto.createHash('sha256').update(String(user.password)).digest('hex').slice(0, 16);
         if (currentFP !== decoded.pwdFP) {
             return res.status(400).json({ message: 'This password reset link has already been used.' });
+        }
+
+        const redisClient = getRedisClient();
+        if (redisClient && decoded.jti) {
+            const activeJti = await redisClient.getDel(`session:pwdreset:${user.id}`).catch(() => null);
+            if (!activeJti || activeJti !== decoded.jti) {
+                return res.status(400).json({ message: 'This password reset link has expired or already been used.' });
+            }
         }
 
         const policyCheck = await validatePasswordAgainstPolicy(candidatePassword);
@@ -1469,25 +1534,15 @@ const resendOtp = async (req, res) => {
             return res.status(404).json({ message: 'User not found.' });
         }
 
-        // Invalidate previous unused OTPs for this purpose
-        await OtpVerification.update(
-            { verified: true },
-            { where: { user_id: user.id, type: 'email', purpose: resolvedPurpose, verified: false } }
-        );
-
-        const otpCode = crypto.randomInt(100000, 999999).toString();
-        const hashedOtp = crypto.createHash('sha256').update(otpCode).digest('hex');
-        const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
-
-        await OtpVerification.create({
-            user_id: user.id,
-            otp_code: hashedOtp,
-            type: 'email',
-            purpose: resolvedPurpose,
-            expires_at: expiresAt,
-            verified: false,
-            attempts: 0
-        });
+        const issued = await issueAndStoreOtp(user.id, 'email', resolvedPurpose, { enforceCooldown: true });
+        if (!issued.success) {
+            return res.status(issued.statusCode || 503).json({
+                success: false,
+                retryAfterSeconds: issued.retryAfterSeconds,
+                message: issued.message
+            });
+        }
+        const { otpCode } = issued;
 
         await sendEmail({
             to: user.email,
@@ -1501,6 +1556,81 @@ const resendOtp = async (req, res) => {
     } catch (error) {
         console.error('[Resend OTP Error]:', error);
         return res.status(500).json({ message: 'Failed to resend verification code.' });
+    }
+};
+
+// ═════════════════════════════════════════════════
+// EMAIL / PHONE VERIFICATION OTP (Redis `otp:email:*` / `otp:phone:*`)
+// ═════════════════════════════════════════════════
+const sendVerificationOtp = async (req, res) => {
+    const channel = String(req.body?.channel || 'email').toLowerCase() === 'phone' ? 'phone' : 'email';
+    const purpose = channel === 'phone' ? 'phone_verify' : 'email_verify';
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ message: 'Authentication required.' });
+
+    try {
+        const user = await User.findByPk(userId);
+        if (!user) return res.status(404).json({ message: 'User not found.' });
+
+        const issued = await issueAndStoreOtp(user.id, channel, purpose, { enforceCooldown: true });
+        if (!issued.success) {
+            return res.status(issued.statusCode || 503).json({
+                success: false,
+                retryAfterSeconds: issued.retryAfterSeconds,
+                message: issued.message
+            });
+        }
+
+        if (channel === 'email') {
+            await sendEmail({
+                to: user.email,
+                subject: 'AEVORA Email Verification Code',
+                otpCode: issued.otpCode,
+                purpose,
+                html: `<div style="font-family:sans-serif;padding:20px;"><h2>Email Verification</h2><p>Your verification code is: <strong>${issued.otpCode}</strong></p><p>Expires in 5 minutes.</p></div>`
+            }).catch(() => {});
+        } else {
+            // SMS provider integration hook (no fake delivery logs, no OTP exposed in API response)
+            if (process.env.SMS_WEBHOOK_URL) {
+                await require('axios').post(process.env.SMS_WEBHOOK_URL, {
+                    phone: user.phone_number,
+                    message: `Your Aveora verification code is ${issued.otpCode}. Valid for 5 minutes.`
+                }).catch(() => {});
+            }
+        }
+
+        return res.json({ success: true, message: `Verification code dispatched to your ${channel}.` });
+    } catch (error) {
+        console.error('[Send Verification OTP Error]:', error);
+        return res.status(500).json({ message: 'Failed to send verification code.' });
+    }
+};
+
+const confirmVerificationOtp = async (req, res) => {
+    const channel = String(req.body?.channel || 'email').toLowerCase() === 'phone' ? 'phone' : 'email';
+    const purpose = channel === 'phone' ? 'phone_verify' : 'email_verify';
+    const otpCode = req.body?.otpCode;
+    const userId = req.user?.id;
+    if (!userId || !otpCode) {
+        return res.status(400).json({ message: 'Verification code is required.' });
+    }
+
+    try {
+        const verification = await verifyOtp(userId, otpCode, channel, purpose);
+        if (!verification.success) {
+            return res.status(verification.statusCode || 400).json({ message: verification.message });
+        }
+
+        const user = await User.findByPk(userId);
+        if (!user) return res.status(404).json({ message: 'User not found.' });
+        if (channel === 'phone') user.phone_verified = true;
+        else user.email_verified = true;
+        await user.save();
+
+        return res.json({ success: true, message: `${channel} verified successfully.` });
+    } catch (error) {
+        console.error('[Confirm Verification OTP Error]:', error);
+        return res.status(500).json({ message: 'Failed to confirm verification code.' });
     }
 };
 
@@ -1518,5 +1648,7 @@ module.exports = {
     passkeyLoginVerify,
     forgotPassword,
     resetPassword,
-    resendOtp
+    resendOtp,
+    sendVerificationOtp,
+    confirmVerificationOtp
 };

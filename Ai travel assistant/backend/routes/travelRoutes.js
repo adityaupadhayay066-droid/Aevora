@@ -13,7 +13,8 @@ const {
     getLiveTrainStatus,
     getSourcesHealth,
     getCorridors,
-    getBudgetSuggestions
+    getBudgetSuggestions,
+    getRecentSearches
 } = require('../controllers/travelController');
 
 const { searchStations } = require('../controllers/stationController');
@@ -30,6 +31,7 @@ router.post('/predict', travelLimiter, predictTrip);
 router.post('/optimize', travelLimiter, optimizeTripRoute);
 
 // Protected routes
+router.get('/recent-searches', protect, getRecentSearches);
 router.post('/save-trip', protect, saveUserTrip);
 router.get('/history', protect, getUserHistory);
 router.get('/analytics', protect, getUserAnalytics);

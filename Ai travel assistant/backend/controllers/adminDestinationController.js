@@ -1,6 +1,7 @@
 const { Destination, FoodRecommendation, Station } = require('../models');
 const { Op } = require('sequelize');
 const hotelService = require('../services/hotelService');
+const { TTL, buildCacheKey, withCacheAside, delPattern } = require('../services/redisCacheService');
 
 const toSlug = (name = '') =>
     String(name)
@@ -112,6 +113,7 @@ const createDestination = async (req, res) => {
             status
         });
 
+        await delPattern('cache:destinations:*');
         return res.status(201).json({ success: true, destination, message: 'Destination created successfully.' });
     } catch (error) {
         console.error('createDestination error:', error);
@@ -151,6 +153,7 @@ const updateDestination = async (req, res) => {
         }
 
         await destination.update(updates);
+        await delPattern('cache:destinations:*');
         return res.json({ success: true, destination, message: 'Destination updated successfully.' });
     } catch (error) {
         console.error('[AdminDestinationController Error]:', error.message);
@@ -167,6 +170,7 @@ const deleteDestination = async (req, res) => {
             return res.status(404).json({ success: false, message: 'Destination not found.' });
         }
         await destination.destroy();
+        await delPattern('cache:destinations:*');
         return res.json({ success: true, message: 'Destination deleted successfully.' });
     } catch (error) {
         console.error('[AdminDestinationController Error]:', error.message);
@@ -177,35 +181,46 @@ const deleteDestination = async (req, res) => {
 const getPublicDestinations = async (req, res) => {
     try {
         const { search = '', category = '', limit = 50 } = req.query || {};
-        const where = { status: 'active' };
-        if (search && search.trim()) {
-            const q = `%${search.trim()}%`;
-            where[Op.or] = [
-                { name: { [Op.iLike]: q } },
-                { state: { [Op.iLike]: q } },
-                { country: { [Op.iLike]: q } },
-                { description: { [Op.iLike]: q } },
-                { local_transport: { [Op.iLike]: q } }
-            ];
-        }
-        const rows = await Destination.findAll({
-            where,
-            order: [['popularity', 'DESC']],
-            limit: Math.min(100, parseInt(limit, 10) || 50)
+        const parsedLimit = Math.min(100, parseInt(limit, 10) || 50);
+        const cacheKey = buildCacheKey('cache:destinations:list', search || 'all', category || 'all', parsedLimit);
+
+        const { data: payload } = await withCacheAside({
+            key: cacheKey,
+            ttlSeconds: TTL.DESTINATIONS,
+            fetcher: async () => {
+                const where = { status: 'active' };
+                if (search && search.trim()) {
+                    const q = `%${search.trim()}%`;
+                    where[Op.or] = [
+                        { name: { [Op.iLike]: q } },
+                        { state: { [Op.iLike]: q } },
+                        { country: { [Op.iLike]: q } },
+                        { description: { [Op.iLike]: q } },
+                        { local_transport: { [Op.iLike]: q } }
+                    ];
+                }
+                const rows = await Destination.findAll({
+                    where,
+                    order: [['popularity', 'DESC']],
+                    limit: parsedLimit
+                });
+
+                let destinations = rows.map(serializePublicDestination);
+                if (category && category.trim() && !['all', 'all escapes'].includes(category.trim().toLowerCase())) {
+                    const cat = category.trim().toLowerCase();
+                    destinations = destinations.filter((d) =>
+                        d.tags.some((t) => String(t).toLowerCase().includes(cat))
+                    );
+                }
+
+                return { success: true, total: destinations.length, destinations };
+            }
         });
 
-        let destinations = rows.map(serializePublicDestination);
-        if (category && category.trim() && !['all', 'all escapes'].includes(category.trim().toLowerCase())) {
-            const cat = category.trim().toLowerCase();
-            destinations = destinations.filter((d) =>
-                d.tags.some((t) => String(t).toLowerCase().includes(cat))
-            );
-        }
-
         console.log(
-            `[PostgreSQL Destinations Query] search="${String(search || '').trim()}" category="${String(category || '').trim()}" -> returned ${destinations.length} record(s)`
+            `[PostgreSQL Destinations Query] search="${String(search || '').trim()}" category="${String(category || '').trim()}" -> returned ${payload.total} record(s)`
         );
-        return res.json({ success: true, total: destinations.length, destinations });
+        return res.json(payload);
     } catch (error) {
         console.error('[PublicDestinations Error]:', error.message);
         return res.status(500).json({ success: false, message: 'Failed to retrieve public destinations.' });
@@ -220,81 +235,88 @@ const getPublicDestinationById = async (req, res) => {
             return res.status(400).json({ success: false, message: 'Destination identifier is required.' });
         }
 
-        let destination = null;
-        if (/^\d+$/.test(rawParam)) {
-            destination = await Destination.findOne({
-                where: { id: parseInt(rawParam, 10), status: 'active' }
-            });
-        } else {
-            const normalizedParam = SLUG_ALIASES[toSlug(rawParam)] || toSlug(rawParam);
-            const activeRows = await Destination.findAll({ where: { status: 'active' } });
-            destination = activeRows.find((d) => {
-                const slug = toSlug(d.name);
-                return slug === normalizedParam || slug.includes(normalizedParam) || normalizedParam.includes(slug);
-            }) || null;
-        }
+        const detailCacheKey = buildCacheKey('cache:destinations:detail', rawParam);
+        const { data: detailPayload } = await withCacheAside({
+            key: detailCacheKey,
+            ttlSeconds: TTL.DESTINATIONS,
+            fetcher: async () => {
+                let destination = null;
+                if (/^\d+$/.test(rawParam)) {
+                    destination = await Destination.findOne({
+                        where: { id: parseInt(rawParam, 10), status: 'active' }
+                    });
+                } else {
+                    const normalizedParam = SLUG_ALIASES[toSlug(rawParam)] || toSlug(rawParam);
+                    const activeRows = await Destination.findAll({ where: { status: 'active' } });
+                    destination = activeRows.find((d) => {
+                        const slug = toSlug(d.name);
+                        return slug === normalizedParam || slug.includes(normalizedParam) || normalizedParam.includes(slug);
+                    }) || null;
+                }
 
-        if (!destination) {
+                if (!destination) return null;
+
+                const serialized = serializePublicDestination(destination);
+                const searchTerms = [serialized.name, serialized.state].filter(Boolean);
+
+                let dbFood = [];
+                try {
+                    dbFood = await FoodRecommendation.findAll({
+                        where: {
+                            [Op.or]: searchTerms.map((term) => ({ city: { [Op.iLike]: `%${term}%` } }))
+                        },
+                        limit: 10
+                    });
+                } catch {
+                    dbFood = [];
+                }
+
+                let gatewayStation = null;
+                try {
+                    const stateHint = serialized.state ? String(serialized.state).split('&')[0].trim() : '';
+                    const stationWhere = {
+                        [Op.or]: [
+                            { city: { [Op.iLike]: `%${serialized.name}%` } },
+                            { station_name: { [Op.iLike]: `%${serialized.name}%` } }
+                        ]
+                    };
+                    if (stateHint) {
+                        stationWhere.state = { [Op.iLike]: `%${stateHint}%` };
+                    }
+                    gatewayStation = await Station.findOne({
+                        where: stationWhere,
+                        attributes: ['station_code', 'station_name', 'city', 'state', 'latitude', 'longitude']
+                    });
+                } catch {
+                    gatewayStation = null;
+                }
+
+                const hotelStats = hotelService.isDataLoaded()
+                    ? hotelService.searchHotels(serialized.name, { limit: 1 })
+                    : { matchedCity: null, hotels: [] };
+
+                return {
+                    success: true,
+                    destination: {
+                        ...serialized,
+                        gatewayStation: gatewayStation ? gatewayStation.toJSON() : null,
+                        dbFoodRecommendations: dbFood.map((f) => (typeof f.toJSON === 'function' ? f.toJSON() : f)),
+                        hotelSummary: {
+                            matchedCity: hotelStats.matchedCity || null,
+                            hasVerifiedStays: Boolean(hotelStats.matchedCity && hotelStats.hotels.length > 0),
+                        },
+                    }
+                };
+            },
+            shouldCache: (v) => v !== null
+        });
+
+        if (!detailPayload) {
             console.log(`[PostgreSQL Destination Detail] lookup="${rawParam}" -> 0 matching records (404)`);
             return res.status(404).json({ success: false, message: 'Destination not found.' });
         }
 
-        const serialized = serializePublicDestination(destination);
-        const searchTerms = [serialized.name, serialized.state].filter(Boolean);
-
-        // Fetch related DB records (FoodRecommendation, Station, Hotel dataset summary)
-        let dbFood = [];
-        try {
-            dbFood = await FoodRecommendation.findAll({
-                where: {
-                    [Op.or]: searchTerms.map((term) => ({ city: { [Op.iLike]: `%${term}%` } }))
-                },
-                limit: 10
-            });
-        } catch {
-            dbFood = [];
-        }
-
-        let gatewayStation = null;
-        try {
-            const stateHint = serialized.state ? String(serialized.state).split('&')[0].trim() : '';
-            const stationWhere = {
-                [Op.or]: [
-                    { city: { [Op.iLike]: `%${serialized.name}%` } },
-                    { station_name: { [Op.iLike]: `%${serialized.name}%` } }
-                ]
-            };
-            if (stateHint) {
-                stationWhere.state = { [Op.iLike]: `%${stateHint}%` };
-            }
-            gatewayStation = await Station.findOne({
-                where: stationWhere,
-                attributes: ['station_code', 'station_name', 'city', 'state', 'latitude', 'longitude']
-            });
-        } catch {
-            gatewayStation = null;
-        }
-
-        const hotelStats = hotelService.isDataLoaded()
-            ? hotelService.searchHotels(serialized.name, { limit: 1 })
-            : { matchedCity: null, hotels: [] };
-
-        console.log(
-            `[PostgreSQL Destination Detail] lookup="${rawParam}" -> id=${serialized.id} name="${serialized.name}" state="${serialized.state}" gateway=${gatewayStation ? gatewayStation.station_code : 'none'} foodRows=${dbFood.length} hotels=${hotelStats.hotels.length > 0}`
-        );
-
-        return res.json({
-            success: true,
-            destination: {
-                ...serialized,
-                gatewayStation: gatewayStation ? gatewayStation.toJSON() : null,
-                dbFoodRecommendations: dbFood.map((f) => (typeof f.toJSON === 'function' ? f.toJSON() : f)),
-                hotelSummary: {
-                    matchedCity: hotelStats.matchedCity || null,
-                    hasVerifiedStays: Boolean(hotelStats.matchedCity && hotelStats.hotels.length > 0),
-                },
-            }
-        });
+        return res.json(detailPayload);
     } catch (error) {
         console.error('[PublicDestinationById Error]:', error.message);
         return res.status(500).json({ success: false, message: 'Failed to retrieve destination details.' });
