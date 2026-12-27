@@ -16,7 +16,9 @@ export function extractAuthError(err, fallback) {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [isInitializingAuth, setIsInitializingAuth] = useState(true);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [isSigningUp, setIsSigningUp] = useState(false);
   const [error, setError] = useState(null);
   const [pendingChallenge, setPendingChallenge] = useState(null);
   const [sessionExpiredRedirect, setSessionExpiredRedirect] = useState(null);
@@ -74,7 +76,7 @@ export function AuthProvider({ children }) {
         }
       } finally {
         if (isMounted) {
-          setLoading(false);
+          setIsInitializingAuth(false);
         }
       }
     };
@@ -88,6 +90,7 @@ export function AuthProvider({ children }) {
   const login = async (email, password, deviceId) => {
     setError(null);
     setSessionExpiredRedirect(null);
+    setIsLoggingIn(true);
     try {
       const response = await authApi.login({ email, password, device_id: deviceId });
       const userData = response.data;
@@ -123,12 +126,15 @@ export function AuthProvider({ children }) {
       const message = extractAuthError(err, 'Login failed. Please verify your credentials.');
       setError(message);
       return { success: false, error: message };
+    } finally {
+      setIsLoggingIn(false);
     }
   };
 
   const verifyTwoFactor = async ({ userId, otpCode, challengeToken, deviceId, trustDevice = true }) => {
     setError(null);
     setSessionExpiredRedirect(null);
+    setIsLoggingIn(true);
     try {
       const response = await authApi.verify2FA({ userId, otpCode, challengeToken, deviceId, trustDevice });
       const userData = response.data;
@@ -144,12 +150,15 @@ export function AuthProvider({ children }) {
       const message = extractAuthError(err, 'Two-factor verification failed. Check your code and try again.');
       setError(message);
       return { success: false, error: message };
+    } finally {
+      setIsLoggingIn(false);
     }
   };
 
   const register = async ({ name, email, password, phone }) => {
     setError(null);
     setSessionExpiredRedirect(null);
+    setIsSigningUp(true);
     try {
       const response = await authApi.register({
         name,
@@ -170,6 +179,8 @@ export function AuthProvider({ children }) {
       const message = extractAuthError(err, 'Registration failed. Please try again.');
       setError(message);
       return { success: false, error: message };
+    } finally {
+      setIsSigningUp(false);
     }
   };
 
@@ -188,6 +199,7 @@ export function AuthProvider({ children }) {
   const completePasskeyLogin = async ({ challengeToken, response, credentialId, deviceId }) => {
     setError(null);
     setSessionExpiredRedirect(null);
+    setIsLoggingIn(true);
     try {
       const res = await authApi.passkeyLoginVerify({ challengeToken, response, credentialId, deviceId });
       const userData = res.data;
@@ -203,6 +215,8 @@ export function AuthProvider({ children }) {
       const message = extractAuthError(err, 'Biometric passkey verification failed.');
       setError(message);
       return { success: false, error: message };
+    } finally {
+      setIsLoggingIn(false);
     }
   };
 
@@ -259,7 +273,10 @@ export function AuthProvider({ children }) {
   const value = {
     user,
     setUser,
-    loading,
+    loading: isInitializingAuth,
+    isInitializingAuth,
+    isLoggingIn,
+    isSigningUp,
     error,
     isAuthenticated: Boolean(user),
     isAdmin,

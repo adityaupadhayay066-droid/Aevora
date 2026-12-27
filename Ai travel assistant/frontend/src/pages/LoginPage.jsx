@@ -8,13 +8,13 @@ import {
   EyeOff,
   Fingerprint,
   KeyRound,
+  Loader2,
   Lock,
   Mail,
   Phone,
   User,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useAuthLayout } from '../app/layouts/AuthLayout';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REMEMBERED_EMAIL_KEY = 'aveora_remembered_email';
@@ -72,9 +72,6 @@ export default function LoginPage({ defaultMode } = {}) {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const authLayout = useAuthLayout();
-  const authPhase = authLayout?.authPhase || 'idle';
-
   const urlMode =
     searchParams.get('mode') === 'register' || defaultMode === 'register'
       ? 'register'
@@ -116,7 +113,16 @@ export default function LoginPage({ defaultMode } = {}) {
   const passwordRef = useRef(null);
   const otpRef = useRef(null);
 
-  const { login, register, verifyTwoFactor, isAuthenticated, user } = useAuth();
+  const {
+    login,
+    register,
+    verifyTwoFactor,
+    isAuthenticated,
+    user,
+    isLoggingIn,
+    isSigningUp,
+  } = useAuth();
+  const isSubmitting = isRegister ? isSigningUp : isLoggingIn;
 
   const redirectTarget = useMemo(
     () => resolveSafeRedirect(location.state?.from, searchParams.get('redirect')),
@@ -124,7 +130,7 @@ export default function LoginPage({ defaultMode } = {}) {
   );
 
   useEffect(() => {
-    if (authPhase !== 'idle') return;
+    if (isSubmitting) return;
     setIsRegister(urlMode === 'register');
     setTwoFactorChallenge(null);
     setOtpCode('');
@@ -132,10 +138,10 @@ export default function LoginPage({ defaultMode } = {}) {
     setGoogleNotice('');
     setFieldErrors({});
     setDirty({});
-  }, [urlMode, authPhase]);
+  }, [urlMode, isSubmitting]);
 
   const switchMode = (targetRegister) => {
-    if (authPhase !== 'idle') return;
+    if (isSubmitting) return;
     setIsRegister(targetRegister);
     setTwoFactorChallenge(null);
     setOtpCode('');
@@ -208,7 +214,7 @@ export default function LoginPage({ defaultMode } = {}) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (authPhase !== 'idle') return;
+    if (isSubmitting) return;
 
     setFormError('');
     setGoogleNotice('');
@@ -222,7 +228,6 @@ export default function LoginPage({ defaultMode } = {}) {
         return;
       }
 
-      authLayout?.beginVerification('mfa');
       const res = await verifyTwoFactor({
         userId: twoFactorChallenge.userId,
         otpCode: otpCode.trim(),
@@ -231,13 +236,8 @@ export default function LoginPage({ defaultMode } = {}) {
       });
 
       if (res.success) {
-        authLayout?.completeVerification({
-          mode: 'mfa',
-          name: res.user?.name || res.user?.email || '',
-          onComplete: () => navigate(redirectTarget, { replace: true }),
-        });
+        navigate(redirectTarget, { replace: true });
       } else {
-        authLayout?.resetVerification();
         setFormError(res.error || 'Verification code invalid or expired.');
       }
       return;
@@ -263,9 +263,6 @@ export default function LoginPage({ defaultMode } = {}) {
       return;
     }
 
-    const mode = isRegister ? 'register' : 'login';
-    authLayout?.beginVerification(mode);
-
     try {
       if (isRegister) {
         const res = await register({
@@ -276,13 +273,8 @@ export default function LoginPage({ defaultMode } = {}) {
         });
 
         if (res.success) {
-          authLayout?.completeVerification({
-            mode: 'register',
-            name: res.user?.name || name.trim(),
-            onComplete: () => navigate(redirectTarget, { replace: true }),
-          });
+          navigate(redirectTarget, { replace: true });
         } else {
-          authLayout?.resetVerification();
           setFormError(res.error || 'Registration could not be completed.');
         }
       } else {
@@ -299,7 +291,6 @@ export default function LoginPage({ defaultMode } = {}) {
         }
 
         if (res.twoFactorRequired && res.challenge) {
-          authLayout?.resetVerification();
           setTwoFactorChallenge(res.challenge);
           setOtpCode('');
           setFieldErrors({});
@@ -308,18 +299,12 @@ export default function LoginPage({ defaultMode } = {}) {
         }
 
         if (res.success) {
-          authLayout?.completeVerification({
-            mode: 'login',
-            name: res.user?.name || res.user?.email || '',
-            onComplete: () => navigate(redirectTarget, { replace: true }),
-          });
+          navigate(redirectTarget, { replace: true });
         } else {
-          authLayout?.resetVerification();
           setFormError(res.error || 'Invalid email or password.');
         }
       }
     } catch (_err) {
-      authLayout?.resetVerification();
       setFormError('Unable to reach Aveora authentication service.');
     }
   };
@@ -331,7 +316,7 @@ export default function LoginPage({ defaultMode } = {}) {
     );
   };
 
-  if (isAuthenticated && user && authPhase === 'idle') {
+  if (isAuthenticated && user && !isSubmitting) {
     return (
       <div className="text-center">
         <span className="text-[10px] font-sans uppercase tracking-[0.26em] text-[#C7AD85] block mb-2.5">
@@ -676,17 +661,33 @@ export default function LoginPage({ defaultMode } = {}) {
         <div className="pt-1.5">
           <button
             type="submit"
-            disabled={authPhase !== 'idle'}
-            className="w-full h-11 rounded-[2px] bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] font-sans text-[11px] font-semibold uppercase tracking-[0.22em] flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+            disabled={isSubmitting}
+            aria-busy={isSubmitting}
+            className="w-full h-11 rounded-[2px] bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] font-sans text-[11px] font-semibold uppercase tracking-[0.22em] flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-70 disabled:cursor-not-allowed"
           >
-            <span>
-              {twoFactorChallenge
-                ? 'Verify Security Code'
-                : isRegister
-                ? 'Create Aveora Account'
-                : 'Sign In to Aveora'}
-            </span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            {isSubmitting ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>
+                  {twoFactorChallenge
+                    ? 'Verifying...'
+                    : isRegister
+                    ? 'Creating Account...'
+                    : 'Signing In...'}
+                </span>
+              </>
+            ) : (
+              <>
+                <span>
+                  {twoFactorChallenge
+                    ? 'Verify Security Code'
+                    : isRegister
+                    ? 'Create Aveora Account'
+                    : 'Sign In to Aveora'}
+                </span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </>
+            )}
           </button>
         </div>
       </form>

@@ -11,7 +11,7 @@ import { AtelierEmblem } from '../../features/ai-studio/components/StudioPrimiti
  */
 export default function RequireAdmin({ children }) {
   const {
-    loading,
+    isInitializingAuth,
     isAuthenticated,
     isAdmin,
     sessionExpiredRedirect,
@@ -28,7 +28,7 @@ export default function RequireAdmin({ children }) {
     }
   }, [sessionExpiredRedirect, clearSessionExpiredRedirect, navigate]);
 
-  if (loading) {
+  if (isInitializingAuth) {
     return (
       <div
         role="status"

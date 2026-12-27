@@ -13,7 +13,6 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useAuthLayout } from '../../app/layouts/AuthLayout';
 import { startPasskeyAuthentication } from '../../utils/webauthn';
 
 /**
@@ -21,7 +20,6 @@ import { startPasskeyAuthentication } from '../../utils/webauthn';
  */
 export function VerifyOtpPage() {
   const { pendingChallenge, verifyTwoFactor, resendOtp, clearPendingChallenge } = useAuth();
-  const authLayout = useAuthLayout();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -74,7 +72,6 @@ export function VerifyOtpPage() {
     setBusy(true);
     setErrorMsg('');
     setStatusMsg('');
-    authLayout?.beginVerification('mfa');
 
     const res = await verifyTwoFactor({
       userId: pendingChallenge.userId,
@@ -85,13 +82,8 @@ export function VerifyOtpPage() {
 
     setBusy(false);
     if (res.success) {
-      authLayout?.completeVerification({
-        mode: 'mfa',
-        name: res.user?.name || res.user?.email || '',
-        onComplete: () => navigate(redirectTarget, { replace: true }),
-      });
+      navigate(redirectTarget, { replace: true });
     } else {
-      authLayout?.resetVerification();
       setErrorMsg(res.error || 'Verification code invalid or expired.');
     }
   };
@@ -426,7 +418,6 @@ export function ForgotPasswordPage() {
  */
 export function PasskeySignInPage() {
   const { getPasskeyChallenge, completePasskeyLogin } = useAuth();
-  const authLayout = useAuthLayout();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -453,7 +444,6 @@ export function PasskeySignInPage() {
       const { challengeToken, ...webauthnOptions } = chalRes.options;
       const assertion = await startPasskeyAuthentication(webauthnOptions);
 
-      authLayout?.beginVerification('login');
       const verifyRes = await completePasskeyLogin({
         challengeToken,
         response: assertion,
@@ -462,17 +452,11 @@ export function PasskeySignInPage() {
 
       setBusy(false);
       if (verifyRes.success) {
-        authLayout?.completeVerification({
-          mode: 'login',
-          name: verifyRes.user?.name || email.trim(),
-          onComplete: () => navigate(redirectTarget, { replace: true }),
-        });
+        navigate(redirectTarget, { replace: true });
       } else {
-        authLayout?.resetVerification();
         setErrorMsg(verifyRes.error || 'Passkey verification failed.');
       }
     } catch (err) {
-      authLayout?.resetVerification();
       setBusy(false);
       setErrorMsg(
         err?.message ||
@@ -547,7 +531,6 @@ export function PasskeySignInPage() {
  */
 export function SessionExpiredPage() {
   const { login, sessionExpiredRedirect, clearSessionExpiredRedirect } = useAuth();
-  const authLayout = useAuthLayout();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState(() => {
@@ -568,26 +551,19 @@ export function SessionExpiredPage() {
     if (!email.trim() || !password || busy) return;
     setBusy(true);
     setErrorMsg('');
-    authLayout?.beginVerification('login');
 
     const res = await login(email.trim(), password);
     setBusy(false);
 
     if (res.twoFactorRequired) {
-      authLayout?.resetVerification();
       navigate('/verify-otp', { state: { from: { pathname: targetPath } } });
       return;
     }
 
     if (res.success) {
       clearSessionExpiredRedirect();
-      authLayout?.completeVerification({
-        mode: 'login',
-        name: res.user?.name || email.trim(),
-        onComplete: () => navigate(targetPath, { replace: true }),
-      });
+      navigate(targetPath, { replace: true });
     } else {
-      authLayout?.resetVerification();
       setErrorMsg(res.error || 'Sign-in failed. Verify credentials.');
     }
   };

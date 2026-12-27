@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -31,6 +31,7 @@ import { useSOS } from '../../context/SOSContext';
 import { dashboardApi } from '../../services/api/dashboardApi';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 import { AtelierEmblem } from '../../components/dashboard/DashboardPrimitives';
+import { SectionLoader } from '../../components/ui/Skeleton';
 
 export const DASHBOARD_NAV_GROUPS = [
   {
@@ -409,7 +410,9 @@ export default function DashboardLayout() {
     return (
       <div className="min-h-screen bg-[#080B10] text-[#F5F2EC] flex flex-col">
         <main className="flex-1 w-full">
-          <Outlet />
+          <Suspense fallback={<SectionLoader />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     );
@@ -616,7 +619,9 @@ export default function DashboardLayout() {
 
         {/* Active Dashboard View */}
         <main className="flex-1 px-4 sm:px-8 lg:px-10 py-7 lg:py-9 max-w-7xl w-full mx-auto">
-          <Outlet />
+          <Suspense fallback={<SectionLoader />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

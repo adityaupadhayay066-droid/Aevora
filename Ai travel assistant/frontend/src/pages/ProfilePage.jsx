@@ -10,7 +10,7 @@ import Button from '../components/ui/Button';
 import { useAuth } from '../context/AuthContext';
 
 export default function ProfilePage() {
-  const { user, isAuthenticated, isAdmin, loading, logout } = useAuth();
+  const { user, isAuthenticated, isAdmin, isInitializingAuth, logout } = useAuth();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -18,7 +18,7 @@ export default function ProfilePage() {
     navigate('/');
   };
 
-  if (loading) {
+  if (isInitializingAuth) {
     return (
       <div className="min-h-[85vh] pt-32 pb-20 flex items-center justify-center bg-[#0B100D]">
         <div className="flex flex-col items-center gap-3">

@@ -87,3 +87,41 @@ export function DestinationDetailSkeleton() {
     </div>
   );
 }
+
+/**
+ * Discreet section-level suspense fallback used inside persistent layout shells
+ * (DashboardLayout, AdminLayout, AIStudioLayout) so route transitions never flash
+ * a full-page skeleton over the navbar or sidebar.
+ */
+export function SectionLoader({ label = 'Loading section' }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="w-full min-h-[260px] flex items-center justify-center py-12"
+    >
+      <div className="flex items-center gap-3 text-[#B8BEC7]">
+        <span className="w-4 h-4 rounded-full border-2 border-[#C7AD85]/30 border-t-[#C7AD85] animate-spin" />
+        <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#C7AD85]/85">
+          {label}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Lightweight top-level route suspense fallback that preserves the persistent Navbar
+ * and dark canvas without rendering a jarring full-page skeleton grid.
+ */
+export function RouteTransitionLoader() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex-1 min-h-[60vh] bg-[#05080D] flex items-center justify-center pt-20"
+    >
+      <span className="w-5 h-5 rounded-full border-2 border-[#C7AD85]/25 border-t-[#C7AD85] animate-spin" />
+    </div>
+  );
+}

@@ -9,7 +9,7 @@ import { AtelierEmblem } from '../../features/ai-studio/components/StudioPrimiti
  */
 export default function RequireAuth({ children }) {
   const {
-    loading,
+    isInitializingAuth,
     isAuthenticated,
     sessionExpiredRedirect,
     clearSessionExpiredRedirect,
@@ -25,7 +25,7 @@ export default function RequireAuth({ children }) {
     }
   }, [sessionExpiredRedirect, clearSessionExpiredRedirect, navigate]);
 
-  if (loading) {
+  if (isInitializingAuth) {
     return (
       <div
         role="status"

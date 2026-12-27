@@ -2,9 +2,11 @@ import React, { Suspense, lazy } from 'react';
 import { createBrowserRouter, Navigate, useRouteError } from 'react-router-dom';
 import App from './App';
 import HomePage from '../pages/HomePage';
+import AuthLayout from './layouts/AuthLayout';
+import LoginPage from '../pages/LoginPage';
 import RequireAuth from '../components/auth/RequireAuth';
 import RequireAdmin from '../components/auth/RequireAdmin';
-import { PageSkeleton } from '../components/ui/Skeleton';
+import { RouteTransitionLoader } from '../components/ui/Skeleton';
 
 function lazyWithRetry(importer) {
   return lazy(async () => {
@@ -40,7 +42,6 @@ const RouteExplorerPage = lazyWithRetry(() => import('../pages/RouteExplorerPage
 const DestinationsPage = lazyWithRetry(() => import('../pages/DestinationsPage'));
 const DestinationDetailPage = lazyWithRetry(() => import('../pages/DestinationDetailPage'));
 const TravelBookingPage = lazyWithRetry(() => import('../pages/TravelBookingPage'));
-const LoginPage = lazy(() => import('../pages/LoginPage'));
 const ProfilePage = lazy(() => import('../pages/ProfilePage'));
 const SosPage = lazy(() => import('../pages/SosPage'));
 const StoryDetailPage = lazy(() => import('../pages/StoryDetailPage'));
@@ -49,7 +50,6 @@ const DashboardSosHistoryPage = lazy(() => import('../pages/dashboard/SosHistory
 const AboutPage = lazy(() => import('../pages/AboutPage'));
 const PlaceholderPage = lazy(() => import('../pages/PlaceholderPage'));
 
-const AuthLayout = lazy(() => import('./layouts/AuthLayout'));
 const VerifyOtpPage = lazy(() =>
   import('../pages/auth/AuthSubRoutes').then((m) => ({ default: m.VerifyOtpPage }))
 );
@@ -159,7 +159,7 @@ const SavedResultsPage = lazy(() => import('../pages/ai-studio/SavedResultsPage'
 const PreferencesPage = lazy(() => import('../pages/ai-studio/PreferencesPage'));
 
 function RouteSuspenseFallback() {
-  return <PageSkeleton />;
+  return <RouteTransitionLoader />;
 }
 
 const withSuspense = (node) => <Suspense fallback={<RouteSuspenseFallback />}>{node}</Suspense>;
@@ -236,7 +236,7 @@ export const router = createBrowserRouter([
 
       // ─── Authentication Suite (7 Core Routes inside <AuthLayout />) ───
       {
-        element: withSuspense(<AuthLayout />),
+        element: <AuthLayout />,
         children: [
           {
             path: 'login',
@@ -252,27 +252,27 @@ export const router = createBrowserRouter([
           },
           {
             path: 'verify-otp',
-            element: withSuspense(<VerifyOtpPage />),
+            element: <VerifyOtpPage />,
           },
           {
             path: 'forgot-password',
-            element: withSuspense(<ForgotPasswordPage />),
+            element: <ForgotPasswordPage />,
           },
           {
             path: 'reset-password',
-            element: withSuspense(<ForgotPasswordPage />),
+            element: <ForgotPasswordPage />,
           },
           {
             path: 'mfa',
-            element: withSuspense(<VerifyOtpPage />),
+            element: <VerifyOtpPage />,
           },
           {
             path: 'passkey',
-            element: withSuspense(<PasskeySignInPage />),
+            element: <PasskeySignInPage />,
           },
           {
             path: 'session-expired',
-            element: withSuspense(<SessionExpiredPage />),
+            element: <SessionExpiredPage />,
           },
         ],
       },
@@ -288,75 +288,75 @@ export const router = createBrowserRouter([
         children: [
           {
             index: true,
-            element: withSuspense(<DashboardOverviewPage />),
+            element: <DashboardOverviewPage />,
           },
           {
             path: 'bookings',
-            element: withSuspense(<DashboardBookingsPage />),
+            element: <DashboardBookingsPage />,
           },
           {
             path: 'bookings/:id',
-            element: withSuspense(<DashboardBookingDetailsPage />),
+            element: <DashboardBookingDetailsPage />,
           },
           {
             path: 'tracking',
-            element: withSuspense(<DashboardTrackingPage />),
+            element: <DashboardTrackingPage />,
           },
           {
             path: 'trips',
-            element: withSuspense(<DashboardTripsPage />),
+            element: <DashboardTripsPage />,
           },
           {
             path: 'saved',
-            element: withSuspense(<DashboardSavedDestinationsPage />),
+            element: <DashboardSavedDestinationsPage />,
           },
           {
             path: 'hotels',
-            element: withSuspense(<HotelsPage />),
+            element: <HotelsPage />,
           },
           {
             path: 'food',
-            element: withSuspense(<DashboardFoodPage />),
+            element: <DashboardFoodPage />,
           },
           {
             path: 'carbon',
-            element: withSuspense(<DashboardCarbonPage />),
+            element: <DashboardCarbonPage />,
           },
           {
             path: 'ai-history',
-            element: withSuspense(<DashboardAiHistoryPage />),
+            element: <DashboardAiHistoryPage />,
           },
           {
             path: 'notifications',
-            element: withSuspense(<DashboardNotificationsPage />),
+            element: <DashboardNotificationsPage />,
           },
           {
             path: 'payments',
-            element: withSuspense(<DashboardPaymentsPage />),
+            element: <DashboardPaymentsPage />,
           },
           {
             path: 'coupons',
-            element: withSuspense(<DashboardCouponsPage />),
+            element: <DashboardCouponsPage />,
           },
           {
             path: 'profile',
-            element: withSuspense(<DashboardProfilePage />),
+            element: <DashboardProfilePage />,
           },
           {
             path: 'security',
-            element: withSuspense(<DashboardSecurityPage />),
+            element: <DashboardSecurityPage />,
           },
           {
             path: 'sessions',
-            element: withSuspense(<DashboardSessionsPage />),
+            element: <DashboardSessionsPage />,
           },
           {
             path: 'activity',
-            element: withSuspense(<DashboardActivityPage />),
+            element: <DashboardActivityPage />,
           },
           {
             path: 'support',
-            element: withSuspense(<DashboardSupportPage />),
+            element: <DashboardSupportPage />,
           },
           {
             path: 'sos',
@@ -364,7 +364,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'sos-history',
-            element: withSuspense(<DashboardSosHistoryPage />),
+            element: <DashboardSosHistoryPage />,
           },
         ],
       },
@@ -403,42 +403,42 @@ export const router = createBrowserRouter([
         ),
         children: [
           { index: true, element: <AdminOverviewPage /> },
-          { path: 'console', element: withSuspense(<AdminConsolePage />) },
+          { path: 'console', element: <AdminConsolePage /> },
           {
             path: 'users',
-            element: withSuspense(<AdminUsersPage />),
+            element: <AdminUsersPage />,
           },
           {
             path: 'bookings',
-            element: withSuspense(<AdminBookingsPage />),
+            element: <AdminBookingsPage />,
           },
           {
             path: 'corridors',
-            element: withSuspense(<AdminCorridorsPage />),
+            element: <AdminCorridorsPage />,
           },
           {
             path: 'ai-ops',
-            element: withSuspense(<AdminAiOpsPage />),
+            element: <AdminAiOpsPage />,
           },
           {
             path: 'sos',
-            element: withSuspense(<AdminSosPage />),
+            element: <AdminSosPage />,
           },
           {
             path: 'security',
-            element: withSuspense(<AdminSecurityPage />),
+            element: <AdminSecurityPage />,
           },
           {
             path: 'support',
-            element: withSuspense(<AdminSupportPage />),
+            element: <AdminSupportPage />,
           },
           {
             path: 'developer',
-            element: withSuspense(<AdminDeveloperPage />),
+            element: <AdminDeveloperPage />,
           },
           {
             path: 'editorial',
-            element: withSuspense(<AdminEditorialPage />),
+            element: <AdminEditorialPage />,
           },
         ],
       },

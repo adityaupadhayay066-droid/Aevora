@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { SectionLoader } from '../../components/ui/Skeleton';
 
 const STUDIO_NAV_GROUPS = [
   {
@@ -329,7 +330,9 @@ export default function AIStudioLayout() {
 
         {/* Active Studio Workspace Content */}
         <main className="p-4 sm:p-6 lg:p-8 min-h-[72vh]">
-          <Outlet />
+          <Suspense fallback={<SectionLoader />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

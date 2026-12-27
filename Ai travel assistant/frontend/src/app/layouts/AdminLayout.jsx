@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import gsap from 'gsap';
 import {
@@ -27,6 +27,7 @@ import { useAuth } from '../../context/AuthContext';
 import { adminApi } from '../../services/api/adminApi';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 import { AtelierEmblem } from '../../components/admin/AdminPrimitives';
+import { SectionLoader } from '../../components/ui/Skeleton';
 
 export const ADMIN_NAV_ITEMS = [
   {
@@ -737,7 +738,9 @@ export default function AdminLayout() {
 
         {/* Active Admin Module */}
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 lg:py-8 max-w-[1480px] w-full mx-auto">
-          <Outlet />
+          <Suspense fallback={<SectionLoader />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
 
