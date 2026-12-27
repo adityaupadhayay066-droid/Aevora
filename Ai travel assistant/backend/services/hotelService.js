@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const csv = require('csv-parser');
 const crypto = require('crypto');
+const { getStayImages } = require('./stayImageService');
 
 // ─── Verified Iconic & Benchmark Properties (Always available) ───
 const VERIFIED_CORE_STAYS = [
@@ -835,6 +836,11 @@ function searchHotels(destination, options = {}) {
   } else if (limit && limit > 0) {
     matched = matched.slice(0, limit);
   }
+
+  matched = matched.map((h) => ({
+    ...h,
+    ...getStayImages(h),
+  }));
 
   return { hotels: matched, matchedCity: matchedCity || destination, totalCount };
 }

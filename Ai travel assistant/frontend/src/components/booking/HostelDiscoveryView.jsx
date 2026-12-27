@@ -516,11 +516,17 @@ export default function HostelDiscoveryView({
                   >
                     <div>
                       <div className="relative h-36 bg-[#080E0B] p-4 flex flex-col justify-between border-b border-[rgba(200,173,128,0.14)] overflow-hidden">
-                        {destinationImage && (
-                          <div
-                            aria-hidden="true"
-                            className="absolute inset-0 bg-cover bg-center opacity-30"
-                            style={{ backgroundImage: `url('${destinationImage}')` }}
+                        {(hostel.imageUrl || hostel.images?.[0] || destinationImage) && (
+                          <img
+                            src={hostel.imageUrl || hostel.images?.[0] || destinationImage}
+                            alt={hostel.name}
+                            loading="lazy"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                            }}
+                            className={`absolute inset-0 w-full h-full object-cover ${
+                              hostel.imageUrl || hostel.images?.[0] ? 'opacity-85' : 'opacity-30'
+                            }`}
                           />
                         )}
                         <div className="absolute inset-0 bg-gradient-to-t from-[#080E0B] via-[#080E0B]/55 to-transparent" />
@@ -684,6 +690,19 @@ export default function HostelDiscoveryView({
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {Array.isArray(detailHostel.images) && detailHostel.images.length > 0 && (
+              <div className="grid grid-cols-3 gap-2.5">
+                {detailHostel.images.slice(0, 3).map((imgUrl, idx) => (
+                  <img
+                    key={idx}
+                    src={imgUrl}
+                    alt={`${detailHostel.name} ${idx + 1}`}
+                    className="w-full h-28 object-cover rounded-lg border border-white/[0.08]"
+                  />
+                ))}
+              </div>
+            )}
 
             <div className="space-y-3">
               <h4 className="text-xs font-mono uppercase tracking-[0.18em] text-[#C8AD80]">

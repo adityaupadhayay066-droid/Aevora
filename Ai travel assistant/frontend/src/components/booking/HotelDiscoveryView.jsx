@@ -678,11 +678,17 @@ export default function HotelDiscoveryView({
                     <div className="grid grid-cols-1 md:grid-cols-12">
                       {/* Visual Column */}
                       <div className="md:col-span-4 relative min-h-[180px] bg-[#080E0B] flex flex-col justify-between p-4 border-b md:border-b-0 md:border-r border-[rgba(200,173,128,0.14)] overflow-hidden">
-                        {destinationImage && (
-                          <div
-                            aria-hidden="true"
-                            className="absolute inset-0 bg-cover bg-center opacity-35"
-                            style={{ backgroundImage: `url('${destinationImage}')` }}
+                        {(hotel.imageUrl || hotel.images?.[0] || destinationImage) && (
+                          <img
+                            src={hotel.imageUrl || hotel.images?.[0] || destinationImage}
+                            alt={hotel.name}
+                            loading="lazy"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                            }}
+                            className={`absolute inset-0 w-full h-full object-cover ${
+                              hotel.imageUrl || hotel.images?.[0] ? 'opacity-85' : 'opacity-35'
+                            }`}
                           />
                         )}
                         <div className="absolute inset-0 bg-gradient-to-t from-[#080E0B] via-[#080E0B]/55 to-transparent" />
@@ -898,6 +904,19 @@ export default function HotelDiscoveryView({
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {Array.isArray(detailHotel.images) && detailHotel.images.length > 0 && (
+              <div className="grid grid-cols-3 gap-2.5">
+                {detailHotel.images.slice(0, 3).map((imgUrl, idx) => (
+                  <img
+                    key={idx}
+                    src={imgUrl}
+                    alt={`${detailHotel.name} ${idx + 1}`}
+                    className="w-full h-28 object-cover rounded-lg border border-white/[0.08]"
+                  />
+                ))}
+              </div>
+            )}
 
             {Array.isArray(detailHotel.features) && detailHotel.features.length > 0 && (
               <div className="flex flex-wrap gap-2">
