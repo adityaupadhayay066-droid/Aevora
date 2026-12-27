@@ -354,7 +354,7 @@ export default function HotelCartCheckout({
   return (
     <div className="space-y-5">
       {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/[0.08]">
         <button
           type="button"
           onClick={onBackToHotels}
@@ -399,50 +399,63 @@ export default function HotelCartCheckout({
               </button>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-4">
+            <div className="flex flex-col sm:flex-row gap-4 items-start">
               {stay.imageUrl && (
                 <img
                   src={stay.imageUrl}
                   alt={stay.name}
-                  className="w-full sm:w-32 h-24 object-cover rounded-lg border border-white/[0.1] shrink-0"
+                  className="w-full sm:w-36 h-28 object-cover rounded-lg border border-white/[0.1] shrink-0"
                 />
               )}
-              <div className="flex-1 space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h4 className="font-atelier text-2xl text-[#F3F1E9]">{stay.name}</h4>
+              <div className="flex-1 min-w-0 w-full space-y-3">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0 space-y-1">
+                    <h4 className="font-atelier text-xl sm:text-2xl text-[#F3F1E9] leading-snug line-clamp-2">
+                      {stay.name}
+                    </h4>
                     <p className="text-xs text-[#A4ADA4] capitalize">
                       {stay.city} · {nights} {nights === 1 ? 'Night' : 'Nights'} · {units}{' '}
-                      {units === 1 ? 'Room' : 'Rooms'} · {totalGuests} Guests
+                      {units === 1 ? 'Room' : 'Rooms'} · {totalGuests}{' '}
+                      {totalGuests === 1 ? 'Guest' : 'Guests'}
                     </p>
                   </div>
-                  <span className="font-mono text-base text-[#C8AD80]">
+                  <span className="font-mono text-base text-[#C8AD80] shrink-0 tabular-nums">
                     ₹{pricing.rate.toLocaleString('en-IN')}/nt
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                  <select
-                    aria-label="Room category"
-                    value={selectedRoom.id}
-                    onChange={(e) => onUpdateCart({ ...cartItem, roomId: e.target.value })}
-                    className="h-9 px-2.5 rounded bg-[#080E0B] border border-white/[0.14] text-xs text-white"
-                  >
-                    {roomTypes.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name} (₹{Math.round(r.pricePerNight).toLocaleString('en-IN')})
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Meal plan"
-                    value={mealPlan}
-                    onChange={(e) => setMealPlan(e.target.value)}
-                    className="h-9 px-2.5 rounded bg-[#080E0B] border border-white/[0.14] text-xs text-white"
-                  >
-                    <option value="Room Only">Room Only</option>
-                    <option value="Breakfast Included">Breakfast Included (+₹250/guest/nt)</option>
-                  </select>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-mono uppercase tracking-[0.16em] text-[#809587]">
+                      Room Category
+                    </label>
+                    <select
+                      aria-label="Room category"
+                      value={selectedRoom.id}
+                      onChange={(e) => onUpdateCart({ ...cartItem, roomId: e.target.value })}
+                      className="w-full h-10 px-3 rounded bg-[#080E0B] border border-white/[0.14] focus:border-[#C8AD80] focus:outline-none text-xs text-white"
+                    >
+                      {roomTypes.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name} (₹{Math.round(r.pricePerNight).toLocaleString('en-IN')})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-mono uppercase tracking-[0.16em] text-[#809587]">
+                      Meal Plan
+                    </label>
+                    <select
+                      aria-label="Meal plan"
+                      value={mealPlan}
+                      onChange={(e) => setMealPlan(e.target.value)}
+                      className="w-full h-10 px-3 rounded bg-[#080E0B] border border-white/[0.14] focus:border-[#C8AD80] focus:outline-none text-xs text-white"
+                    >
+                      <option value="Room Only">Room Only</option>
+                      <option value="Breakfast Included">Breakfast Included (+₹250/guest/nt)</option>
+                    </select>
+                  </div>
                 </div>
               </div>
             </div>
@@ -453,28 +466,43 @@ export default function HotelCartCheckout({
             <h3 className="text-sm font-mono uppercase tracking-[0.16em] text-[#F3F1E9] border-b border-white/[0.08] pb-3">
               2. Guest &amp; Contact Information
             </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <input
-                type="text"
-                placeholder="Full Name *"
-                value={guestName}
-                onChange={(e) => setGuestName(e.target.value)}
-                className="h-10 px-3 rounded bg-[#080E0B] border border-white/[0.14] text-xs text-white"
-              />
-              <input
-                type="email"
-                placeholder="Email Address *"
-                value={guestEmail}
-                onChange={(e) => setGuestEmail(e.target.value)}
-                className="h-10 px-3 rounded bg-[#080E0B] border border-white/[0.14] text-xs text-white"
-              />
-              <input
-                type="tel"
-                placeholder="Phone Number *"
-                value={guestPhone}
-                onChange={(e) => setGuestPhone(e.target.value)}
-                className="h-10 px-3 rounded bg-[#080E0B] border border-white/[0.14] text-xs font-mono text-white"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div className="space-y-1">
+                <label className="block text-[10px] font-mono uppercase tracking-[0.16em] text-[#809587]">
+                  Full Name *
+                </label>
+                <input
+                  type="text"
+                  placeholder="Full Name"
+                  value={guestName}
+                  onChange={(e) => setGuestName(e.target.value)}
+                  className="w-full h-10 px-3 rounded bg-[#080E0B] border border-white/[0.14] focus:border-[#C8AD80] focus:outline-none text-xs text-white"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[10px] font-mono uppercase tracking-[0.16em] text-[#809587]">
+                  Email Address *
+                </label>
+                <input
+                  type="email"
+                  placeholder="Email Address"
+                  value={guestEmail}
+                  onChange={(e) => setGuestEmail(e.target.value)}
+                  className="w-full h-10 px-3 rounded bg-[#080E0B] border border-white/[0.14] focus:border-[#C8AD80] focus:outline-none text-xs text-white"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[10px] font-mono uppercase tracking-[0.16em] text-[#809587]">
+                  Phone Number *
+                </label>
+                <input
+                  type="tel"
+                  placeholder="Phone Number"
+                  value={guestPhone}
+                  onChange={(e) => setGuestPhone(e.target.value)}
+                  className="w-full h-10 px-3 rounded bg-[#080E0B] border border-white/[0.14] focus:border-[#C8AD80] focus:outline-none text-xs font-mono text-white"
+                />
+              </div>
             </div>
           </div>
 
@@ -703,7 +731,7 @@ export default function HotelCartCheckout({
         </div>
 
         {/* Right: Sticky Amazon-Style Order Summary */}
-        <aside className="lg:col-span-4 rounded-xl bg-[#101A14] border border-[rgba(200,173,128,0.28)] p-5 space-y-4 sticky top-24">
+        <aside className="lg:col-span-4 rounded-xl bg-[#101A14] border border-[rgba(200,173,128,0.28)] p-5 space-y-4 lg:sticky lg:top-6">
           <h3 className="text-sm font-mono uppercase tracking-[0.16em] text-[#C8AD80] border-b border-white/[0.08] pb-3">
             Order Summary
           </h3>
@@ -715,12 +743,12 @@ export default function HotelCartCheckout({
               placeholder="Promo (AEVORA10 / SUPERSTAY20)"
               value={promoCode}
               onChange={(e) => setPromoCode(e.target.value)}
-              className="flex-1 h-9 px-2.5 rounded bg-[#080E0B] border border-white/[0.14] text-xs font-mono text-white"
+              className="flex-1 min-w-0 h-9 px-2.5 rounded bg-[#080E0B] border border-white/[0.14] focus:border-[#C8AD80] focus:outline-none text-xs font-mono text-white"
             />
             <button
               type="button"
               onClick={() => setAppliedPromo(promoCode)}
-              className="h-9 px-3 rounded bg-[#142019] border border-[#C8AD80]/40 text-[11px] font-mono text-[#C8AD80] cursor-pointer"
+              className="h-9 px-3 rounded bg-[#142019] border border-[#C8AD80]/40 text-[11px] font-mono text-[#C8AD80] shrink-0 cursor-pointer"
             >
               Apply
             </button>
