@@ -174,6 +174,18 @@ export const travelApi = {
   checkHealth: async () => api.get('/health'),
 };
 
+export const transportApi = {
+  search: async (params) => (await api.get('/transport/search', { params })).data,
+  getCities: async (q = '') => (await api.get('/transport/cities', { params: { q } })).data,
+  getRoutes: async () => (await api.get('/transport/routes')).data,
+  getServiceById: async (serviceId) =>
+    (await api.get(`/transport/services/${encodeURIComponent(serviceId)}`)).data,
+  getOperators: async () => (await api.get('/transport/operators')).data,
+  getFilters: async () => (await api.get('/transport/filters')).data,
+  createBooking: async (payload) => (await api.post('/transport/bookings', payload)).data,
+  getBookings: async () => (await api.get('/transport/bookings')).data,
+};
+
 export const aiApi = {
   predictDelay: async (payload) => api.post('/ai/predict-delay', payload),
   predictFare: async (payload) => api.post('/ai/predict-fare', payload),

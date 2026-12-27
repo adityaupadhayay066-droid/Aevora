@@ -27,6 +27,7 @@ import Container from '../components/ui/Container';
 import StationAutocompleteInput from '../components/search/StationAutocompleteInput';
 import BookingModal from '../components/booking/BookingModal';
 import StayBookingPanel from '../components/booking/StayBookingPanel';
+import TransportSearchExperience from '../components/transport/TransportSearchExperience';
 import { useAuth } from '../context/AuthContext';
 import { useBookingLifecycle } from '../hooks/useBookingLifecycle';
 import { api, resolveMediaUrl, travelApi } from '../services/api';
@@ -777,6 +778,13 @@ export default function TravelBookingPage() {
                   </button>
                 )}
               </div>
+
+              <TransportSearchExperience
+                defaultOrigin={source || 'Delhi'}
+                defaultDestination={destination || 'Manali'}
+                defaultDate={departureDate}
+                defaultPassengers={passengers}
+              />
 
               {transportLoading ? (
                 <div className="p-10 rounded-xl bg-[#0B111A] border border-white/[0.1] flex items-center justify-center gap-3 text-sm text-[#B8BEC7]">

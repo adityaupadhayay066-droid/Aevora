@@ -57,6 +57,13 @@ const IdempotencyKey = require('./IdempotencyKey');
 const BookingEvent = require('./BookingEvent');
 const Wallet = require('./Wallet');
 const WalletTransaction = require('./WalletTransaction');
+const City = require('./City');
+const TransportOperator = require('./TransportOperator');
+const TransportRoute = require('./TransportRoute');
+const TransportService = require('./TransportService');
+const TransportStop = require('./TransportStop');
+const TransportFare = require('./TransportFare');
+const TransportBooking = require('./TransportBooking');
 
 
 // Relationships
@@ -238,6 +245,29 @@ ApiUsageLog.belongsTo(Organization, { foreignKey: 'org_id' });
 ApiKey.hasMany(ApiUsageLog, { foreignKey: 'api_key_id', onDelete: 'SET NULL' });
 ApiUsageLog.belongsTo(ApiKey, { foreignKey: 'api_key_id' });
 
+// Transport Search System Relationships
+City.hasMany(TransportRoute, { foreignKey: 'origin_city_id', as: 'OriginRoutes', onDelete: 'CASCADE' });
+City.hasMany(TransportRoute, { foreignKey: 'destination_city_id', as: 'DestinationRoutes', onDelete: 'CASCADE' });
+TransportRoute.belongsTo(City, { foreignKey: 'origin_city_id', as: 'OriginCity' });
+TransportRoute.belongsTo(City, { foreignKey: 'destination_city_id', as: 'DestinationCity' });
+
+TransportOperator.hasMany(TransportService, { foreignKey: 'operator_id', onDelete: 'CASCADE' });
+TransportService.belongsTo(TransportOperator, { foreignKey: 'operator_id', as: 'Operator' });
+
+TransportRoute.hasMany(TransportService, { foreignKey: 'route_id', onDelete: 'CASCADE' });
+TransportService.belongsTo(TransportRoute, { foreignKey: 'route_id', as: 'Route' });
+
+TransportService.hasMany(TransportStop, { foreignKey: 'service_id', as: 'Stops', onDelete: 'CASCADE' });
+TransportStop.belongsTo(TransportService, { foreignKey: 'service_id', as: 'Service' });
+
+TransportService.hasMany(TransportFare, { foreignKey: 'service_id', as: 'Fares', onDelete: 'CASCADE' });
+TransportFare.belongsTo(TransportService, { foreignKey: 'service_id', as: 'Service' });
+
+User.hasMany(TransportBooking, { foreignKey: 'user_id', onDelete: 'CASCADE' });
+TransportBooking.belongsTo(User, { foreignKey: 'user_id' });
+TransportService.hasMany(TransportBooking, { foreignKey: 'service_id', as: 'Bookings', onDelete: 'RESTRICT' });
+TransportBooking.belongsTo(TransportService, { foreignKey: 'service_id', as: 'Service' });
+
 module.exports = {
   sequelize,
   User,
@@ -301,6 +331,13 @@ module.exports = {
   Wallet,
   WalletTransaction,
   Story,
-  NewsletterSubscriber
+  NewsletterSubscriber,
+  City,
+  TransportOperator,
+  TransportRoute,
+  TransportService,
+  TransportStop,
+  TransportFare,
+  TransportBooking
 };
 

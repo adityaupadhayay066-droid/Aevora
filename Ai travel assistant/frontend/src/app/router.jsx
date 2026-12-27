@@ -42,6 +42,7 @@ const RouteExplorerPage = lazyWithRetry(() => import('../pages/RouteExplorerPage
 const DestinationsPage = lazyWithRetry(() => import('../pages/DestinationsPage'));
 const DestinationDetailPage = lazyWithRetry(() => import('../pages/DestinationDetailPage'));
 const TravelBookingPage = lazyWithRetry(() => import('../pages/TravelBookingPage'));
+const TransportServiceDetailPage = lazyWithRetry(() => import('../pages/TransportServiceDetailPage'));
 const ProfilePage = lazy(() => import('../pages/ProfilePage'));
 const SosPage = lazy(() => import('../pages/SosPage'));
 const StoryDetailPage = lazy(() => import('../pages/StoryDetailPage'));
@@ -232,6 +233,10 @@ export const router = createBrowserRouter([
       {
         path: 'book',
         element: <RequireAuth>{withSuspense(<TravelBookingPage />)}</RequireAuth>,
+      },
+      {
+        path: 'transport/:serviceId',
+        element: <RequireAuth>{withSuspense(<TransportServiceDetailPage />)}</RequireAuth>,
       },
 
       // ─── Authentication Suite (7 Core Routes inside <AuthLayout />) ───
