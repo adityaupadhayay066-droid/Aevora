@@ -86,6 +86,9 @@ async function seedTransportSystem() {
   const manDelConn = await upsertRoute('Manali', 'Delhi', 545, 730, 'connecting');
   const manDelAir = await upsertRoute('Manali', 'Delhi', 420, 210, 'multimodal');
 
+  const delChdDirect = await upsertRoute('Delhi', 'Chandigarh', 245, 210, 'direct');
+  const chdManDirect = await upsertRoute('Chandigarh', 'Manali', 295, 480, 'direct');
+
   const forwardStops = [
     { stop_name: 'ISBT Kashmere Gate', stop_city: 'Delhi', arrival_time: null, departure_time: '19:30', stop_order: 1 },
     { stop_name: 'Sector 43 ISBT', stop_city: 'Chandigarh', arrival_time: '00:10', departure_time: '00:25', stop_order: 2 },
@@ -478,6 +481,91 @@ async function seedTransportSystem() {
         { stop_name: 'Indira Gandhi Intl (DEL)', stop_city: 'Delhi', arrival_time: '13:15', departure_time: null, stop_order: 3 },
       ],
       fares: [{ seat_class: 'Airport Cab + Economy', base_price: 5900, taxes: 550, total_price: 6450 }],
+    },
+
+    // ─── DELHI -> CHANDIGARH ───
+    {
+      op: 'Indian Railways::train',
+      route: delChdDirect,
+      service_name: 'Kalka Shatabdi Express (12005) (Reference)',
+      transport_type: 'train',
+      departure_location: 'New Delhi (NDLS)',
+      arrival_location: 'Chandigarh Jn (CDG)',
+      departure_time: '07:40',
+      arrival_time: '11:05',
+      duration_minutes: 205,
+      base_fare: 720,
+      available_seats: null,
+      data_source: 'reference_sample',
+      verification_status: 'sample_reference',
+      cancellation_policy: 'IRCTC cancellation rules apply',
+      stops: [
+        { stop_name: 'New Delhi (NDLS)', stop_city: 'Delhi', arrival_time: null, departure_time: '07:40', stop_order: 1 },
+        { stop_name: 'Chandigarh Jn (CDG)', stop_city: 'Chandigarh', arrival_time: '11:05', departure_time: null, stop_order: 2 },
+      ],
+      fares: [
+        { seat_class: 'AC Chair Car (CC)', base_price: 686, taxes: 34, total_price: 720 },
+        { seat_class: 'Executive Chair (EC)', base_price: 1350, taxes: 68, total_price: 1418 },
+      ],
+    },
+    {
+      op: 'HRTC (Himachal Road Transport)::bus',
+      route: delChdDirect,
+      service_name: 'HRTC Volvo AC Express Delhi-Chandigarh (Reference)',
+      transport_type: 'bus',
+      departure_location: 'ISBT Kashmere Gate, Delhi',
+      arrival_location: 'Sector 43 ISBT, Chandigarh',
+      departure_time: '06:30',
+      arrival_time: '11:00',
+      duration_minutes: 270,
+      base_fare: 650,
+      available_seats: null,
+      data_source: 'reference_sample',
+      verification_status: 'sample_reference',
+      cancellation_policy: 'HRTC standard refund terms apply',
+      stops: [
+        { stop_name: 'ISBT Kashmere Gate', stop_city: 'Delhi', arrival_time: null, departure_time: '06:30', stop_order: 1 },
+        { stop_name: 'Sector 43 ISBT', stop_city: 'Chandigarh', arrival_time: '11:00', departure_time: null, stop_order: 2 },
+      ],
+      fares: [{ seat_class: 'Volvo AC Semi-Sleeper', base_price: 619, taxes: 31, total_price: 650 }],
+    },
+
+    // ─── CHANDIGARH -> MANALI ───
+    {
+      op: 'HRTC (Himachal Road Transport)::bus',
+      route: chdManDirect,
+      service_name: 'HRTC Himsuta Volvo Chandigarh-Manali (Reference)',
+      transport_type: 'bus',
+      departure_location: 'Sector 43 ISBT, Chandigarh',
+      arrival_location: 'Manali Bus Stand, Manali',
+      departure_time: '11:50',
+      arrival_time: '19:50',
+      duration_minutes: 480,
+      base_fare: 950,
+      available_seats: null,
+      data_source: 'reference_sample',
+      verification_status: 'sample_reference',
+      cancellation_policy: 'HRTC standard refund terms apply',
+      stops: forwardStops.slice(1).map((st, idx) => ({ ...st, stop_order: idx + 1 })),
+      fares: [{ seat_class: 'Volvo AC Semi-Sleeper', base_price: 905, taxes: 45, total_price: 950 }],
+    },
+    {
+      op: 'Himalayan Cab Collective::cab',
+      route: chdManDirect,
+      service_name: 'Chandigarh to Manali Private Cab (Reference)',
+      transport_type: 'cab',
+      departure_location: 'Chandigarh Airport / Railway Station',
+      arrival_location: 'Manali Hotel Drop',
+      departure_time: '08:00',
+      arrival_time: '15:30',
+      duration_minutes: 450,
+      base_fare: 4800,
+      available_seats: null,
+      data_source: 'reference_sample',
+      verification_status: 'enquiry_only',
+      cancellation_policy: 'Estimated private valley transfer',
+      stops: forwardStops.slice(1).map((st, idx) => ({ ...st, stop_order: idx + 1 })),
+      fares: [{ seat_class: 'Private Sedan (up to 4 Pax)', base_price: 4571, taxes: 229, total_price: 4800 }],
     },
   ];
 

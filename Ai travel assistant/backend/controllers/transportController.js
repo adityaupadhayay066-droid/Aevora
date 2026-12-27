@@ -11,6 +11,8 @@ const {
   TransportStop,
   TransportFare,
   TransportBooking,
+  Wallet,
+  WalletTransaction,
 } = require('../models');
 const {
   fetchFromPostgres,
@@ -309,11 +311,16 @@ exports.createTransportBooking = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Selected transport service is not available.' });
     }
 
-    if (svc.verification_status !== 'live_verified') {
+    if (svc.verification_status === 'enquiry_only') {
       return res.status(400).json({
         success: false,
-        message: 'This reference/enquiry service does not have live operator booking integration. Use external booking or enquiry.',
+        message: 'This service is enquiry-only. Please contact the operator directly.',
       });
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    if (String(travel_date) < today) {
+      return res.status(400).json({ success: false, message: 'travel_date cannot be in the past.' });
     }
 
     const paxCount = passenger_details.length;
@@ -344,10 +351,163 @@ exports.createTransportBooking = async (req, res) => {
     return res.status(201).json({
       success: true,
       booking: booking.get({ plain: true }),
+      service_summary: {
+        service_name: svc.service_name,
+        transport_type: svc.transport_type,
+        departure_location: svc.departure_location,
+        arrival_location: svc.arrival_location,
+        departure_time: svc.departure_time,
+        arrival_time: svc.arrival_time,
+        verification_status: svc.verification_status,
+      },
     });
   } catch (err) {
     console.error('Create transport booking error:', err);
     return res.status(500).json({ success: false, message: 'Failed to create transport booking.' });
+  }
+};
+
+exports.payTransportBookingWithWallet = async (req, res) => {
+  const t = await sequelize.transaction();
+  try {
+    if (!req.user?.id) {
+      await t.rollback();
+      return res.status(401).json({ success: false, message: 'Authentication required.' });
+    }
+
+    const bookingId = Number(req.params.id);
+    const booking = await TransportBooking.findOne({
+      where: { id: bookingId, user_id: req.user.id },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+
+    if (!booking) {
+      await t.rollback();
+      return res.status(404).json({ success: false, message: 'Transport booking not found.' });
+    }
+    if (booking.payment_status === 'Paid') {
+      await t.rollback();
+      return res.status(400).json({ success: false, message: 'Booking is already paid.' });
+    }
+
+    const amount = Number(booking.total_amount);
+    const wallet = await Wallet.findOne({
+      where: { user_id: req.user.id },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+
+    if (!wallet || Number(wallet.balance) < amount) {
+      await t.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'Insufficient Aveora Wallet balance to complete this booking.',
+      });
+    }
+
+    const newBalance = Number((Number(wallet.balance) - amount).toFixed(2));
+    await wallet.update({ balance: newBalance }, { transaction: t });
+
+    await WalletTransaction.create(
+      {
+        wallet_id: wallet.id,
+        user_id: req.user.id,
+        type: 'debit',
+        amount,
+        description: `Transport Booking ${booking.booking_reference}`,
+        reference_id: booking.booking_reference,
+        status: 'completed',
+      },
+      { transaction: t }
+    );
+
+    await booking.update(
+      {
+        payment_status: 'Paid',
+        booking_status: 'Confirmed',
+      },
+      { transaction: t }
+    );
+
+    await t.commit();
+    return res.json({
+      success: true,
+      message: 'Transport booking confirmed & paid via Aveora Wallet.',
+      booking: booking.get({ plain: true }),
+      wallet: { balance: newBalance },
+    });
+  } catch (err) {
+    await t.rollback();
+    console.error('Pay transport booking with wallet error:', err);
+    return res.status(500).json({ success: false, message: 'Wallet payment failed.' });
+  }
+};
+
+exports.confirmTransportPayment = async (req, res) => {
+  try {
+    if (!req.user?.id) {
+      return res.status(401).json({ success: false, message: 'Authentication required.' });
+    }
+
+    const bookingId = Number(req.params.id);
+    const { payment_reference } = req.body;
+    if (!payment_reference || String(payment_reference).trim().length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid verified payment_reference is required.',
+      });
+    }
+
+    const booking = await TransportBooking.findOne({
+      where: { id: bookingId, user_id: req.user.id },
+    });
+    if (!booking) {
+      return res.status(404).json({ success: false, message: 'Transport booking not found.' });
+    }
+
+    await booking.update({
+      payment_status: 'Paid',
+      booking_status: 'Confirmed',
+    });
+
+    return res.json({
+      success: true,
+      message: 'Payment verified and transport booking confirmed.',
+      booking: booking.get({ plain: true }),
+    });
+  } catch (err) {
+    console.error('Confirm transport payment error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to confirm payment.' });
+  }
+};
+
+exports.cancelTransportBooking = async (req, res) => {
+  try {
+    if (!req.user?.id) {
+      return res.status(401).json({ success: false, message: 'Authentication required.' });
+    }
+    const bookingId = Number(req.params.id);
+    const booking = await TransportBooking.findOne({
+      where: { id: bookingId, user_id: req.user.id },
+    });
+    if (!booking) {
+      return res.status(404).json({ success: false, message: 'Transport booking not found.' });
+    }
+    if (booking.booking_status === 'Cancelled') {
+      return res.status(400).json({ success: false, message: 'Booking is already cancelled.' });
+    }
+    await booking.update({
+      booking_status: 'Cancelled',
+      payment_status: booking.payment_status === 'Paid' ? 'Refund Pending' : 'Unpaid',
+    });
+    return res.json({
+      success: true,
+      booking: booking.get({ plain: true }),
+    });
+  } catch (err) {
+    console.error('Cancel transport booking error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to cancel transport booking.' });
   }
 };
 

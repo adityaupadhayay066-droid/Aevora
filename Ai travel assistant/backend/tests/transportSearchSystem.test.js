@@ -5,7 +5,9 @@ const express = require('express');
 const http = require('http');
 require('dotenv').config();
 
-const { sequelize } = require('../models');
+const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
+const { sequelize, User, Session, TransportBooking } = require('../models');
 const { initRedis, closeRedis, getRedisClient } = require('../config/redis');
 const { delPattern } = require('../services/redisCacheService');
 const transportRoutes = require('../routes/transportRoutes');
@@ -155,7 +157,107 @@ async function runTests() {
       assert.strictEqual(r.status, 401);
     });
 
-    await test('9. Redis keys created under cache:transport:* namespace', async () => {
+    await test('9. Delhi -> Chandigarh & Chandigarh -> Manali corridors return seeded PostgreSQL records', async () => {
+      const dc = await requestJson(server, 'GET', '/api/transport/search?origin=Delhi&destination=Chandigarh');
+      assert.strictEqual(dc.status, 200);
+      assert.ok(dc.body.results.length >= 2);
+
+      const cm = await requestJson(server, 'GET', '/api/transport/search?origin=Chandigarh&destination=Manali');
+      assert.strictEqual(cm.status, 200);
+      assert.ok(cm.body.results.length >= 2);
+    });
+
+    await test('10. Authenticated transport booking creation, payment confirmation, history & cancellation work end-to-end', async () => {
+      const testUser = await User.findOne({ order: [['id', 'ASC']] });
+      assert.ok(testUser, 'At least one user must exist in PostgreSQL');
+      const sessionId = crypto.randomUUID();
+      await Session.create({
+        session_id: sessionId,
+        user_id: testUser.id,
+        device_id: 'test-device-transport',
+        expires_at: new Date(Date.now() + 3600000),
+      });
+      const token = jwt.sign(
+        { id: testUser.id, sessionId, role: testUser.role },
+        process.env.JWT_SECRET,
+        { algorithm: 'HS256', expiresIn: '1h' }
+      );
+
+      const searchRes = await requestJson(server, 'GET', '/api/transport/search?origin=Delhi&destination=Manali&transport_type=bus');
+      const busSvc = searchRes.body.results.find((s) => s.is_bookable);
+      assert.ok(busSvc, 'At least one bookable bus service must exist');
+
+      const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+      const createRes = await new Promise((resolve, reject) => {
+        const addr = server.address();
+        const req = http.request(
+          {
+            hostname: '127.0.0.1',
+            port: addr.port,
+            path: '/api/transport/bookings',
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+          },
+          (res) => {
+            let raw = '';
+            res.on('data', (c) => (raw += c));
+            res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(raw) }));
+          }
+        );
+        req.on('error', reject);
+        req.write(
+          JSON.stringify({
+            service_id: busSvc.id,
+            travel_date: tomorrow,
+            seat_class: busSvc.fares?.[0]?.seat_class || 'Standard',
+            passenger_details: [{ name: 'Test Traveler', age: 29, gender: 'Other' }],
+          })
+        );
+        req.end();
+      });
+
+      assert.strictEqual(createRes.status, 201);
+      const bkId = createRes.body.booking.id;
+      assert.strictEqual(createRes.body.booking.booking_status, 'Pending');
+      assert.strictEqual(createRes.body.booking.payment_status, 'Unpaid');
+
+      // Confirm payment
+      const payRes = await new Promise((resolve, reject) => {
+        const addr = server.address();
+        const req = http.request(
+          {
+            hostname: '127.0.0.1',
+            port: addr.port,
+            path: `/api/transport/bookings/${bkId}/confirm-payment`,
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+          },
+          (res) => {
+            let raw = '';
+            res.on('data', (c) => (raw += c));
+            res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(raw) }));
+          }
+        );
+        req.on('error', reject);
+        req.write(JSON.stringify({ payment_reference: `PG-TEST-${Date.now()}` }));
+        req.end();
+      });
+      assert.strictEqual(payRes.status, 200);
+      assert.strictEqual(payRes.body.booking.booking_status, 'Confirmed');
+      assert.strictEqual(payRes.body.booking.payment_status, 'Paid');
+
+      // Clean up test booking & session rows
+      await TransportBooking.destroy({ where: { id: bkId } });
+      await Session.destroy({ where: { session_id: sessionId } });
+    });
+
+    await test('11. Redis keys created under cache:transport:* namespace', async () => {
       const client = getRedisClient();
       assert.ok(client);
       const keys = [];
@@ -168,6 +270,7 @@ async function runTests() {
   } finally {
     server.close();
     await closeRedis();
+    await sequelize.close();
   }
 
   console.log(`\nTransport Search Summary: ${passed} Passed, ${failed} Failed\n`);

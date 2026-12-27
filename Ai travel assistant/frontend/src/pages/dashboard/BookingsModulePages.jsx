@@ -13,6 +13,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { dashboardApi } from '../../services/api/dashboardApi';
+import { transportApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { initiateBookingCheckout } from '../../utils/razorpayCheckout';
 import { openHotelInvoicePrint } from '../../utils/hotelInvoice';
@@ -28,6 +29,7 @@ import {
 export function DashboardBookingsPage() {
   const [bookings, setBookings] = useState([]);
   const [hotelReservations, setHotelReservations] = useState([]);
+  const [transportBookings, setTransportBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionMsg, setActionMsg] = useState('');
@@ -39,9 +41,10 @@ export function DashboardBookingsPage() {
     setLoading(true);
     setError('');
     try {
-      const [railRes, hotelRes] = await Promise.allSettled([
+      const [railRes, hotelRes, transRes] = await Promise.allSettled([
         dashboardApi.getBookings({ page: 1, limit: 40 }),
         dashboardApi.getHotelReservations({ page: 1, limit: 40, scope: 'mine' }),
+        transportApi.getBookings(),
       ]);
       if (railRes.status === 'fulfilled') {
         setBookings(railRes.value?.bookings || []);
@@ -49,7 +52,10 @@ export function DashboardBookingsPage() {
       if (hotelRes.status === 'fulfilled') {
         setHotelReservations(hotelRes.value?.reservations || []);
       }
-      if (railRes.status === 'rejected' && hotelRes.status === 'rejected') {
+      if (transRes.status === 'fulfilled') {
+        setTransportBookings(transRes.value?.bookings || []);
+      }
+      if (railRes.status === 'rejected' && hotelRes.status === 'rejected' && transRes.status === 'rejected') {
         setError('Unable to load bookings.');
       }
     } catch (err) {
@@ -126,10 +132,19 @@ export function DashboardBookingsPage() {
       _sortDate: hr.created_at || hr.check_in_date || hr.checkInDate || '',
     }));
 
-    return [...railItems, ...stayItems].sort((a, b) =>
+    const transItems = transportBookings.map((tb) => ({
+      ...tb,
+      _kind: 'transport',
+      _key: `transport-${tb.id}`,
+      _status: tb.booking_status || 'Pending',
+      _ref: tb.booking_reference || `TR-${tb.id}`,
+      _sortDate: tb.created_at || tb.travel_date || '',
+    }));
+
+    return [...railItems, ...stayItems, ...transItems].sort((a, b) =>
       String(b._sortDate).localeCompare(String(a._sortDate))
     );
-  }, [bookings, hotelReservations]);
+  }, [bookings, hotelReservations, transportBookings]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -242,7 +257,60 @@ export function DashboardBookingsPage() {
       ) : (
         <div className="space-y-3">
           {filtered.map((item) =>
-            item._kind === 'stay' ? (
+            item._kind === 'transport' ? (
+              <div
+                key={item._key}
+                className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/16 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Ticket className="w-4 h-4 text-[#C4A77D]" />
+                    <span className="font-mono text-xs text-[#C4A77D]">{item._ref}</span>
+                    <span className="px-2 py-0.5 rounded bg-[#0B100D] border border-white/10 text-[10px] font-mono text-white">
+                      {item.booking_status}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[#0B100D] border border-white/10 text-[10px] font-mono text-[#91B39A]">
+                      {item.payment_status}
+                    </span>
+                  </div>
+                  <h3 className="font-atelier text-xl text-[#F1F3ED]">
+                    {item.Service?.service_name || 'Transport Booking'} &bull; {item.seat_class}
+                  </h3>
+                  <p className="text-xs font-mono text-[#8E9B90]">
+                    {item.travel_date} &bull; {item.passenger_count} Pax &bull; Total: ₹
+                    {Number(item.total_amount || 0).toLocaleString('en-IN')}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Link
+                    to={`/transport/${item.service_id}`}
+                    className="atelier-btn-ghost px-3.5 py-2 text-[11px] inline-flex items-center gap-1.5"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>View Service</span>
+                  </Link>
+                  {item._status !== 'Cancelled' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await transportApi.cancelBooking(item.id);
+                          setActionMsg('Transport booking cancelled.');
+                          loadBookings();
+                        } catch (err) {
+                          setError(err?.response?.data?.message || 'Cancellation failed.');
+                        }
+                      }}
+                      className="px-3.5 py-2 rounded-[2px] border border-[#8B2635]/60 text-[#E4B8B8] hover:bg-[#8B2635]/20 text-[11px] font-mono inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>Cancel</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : item._kind === 'stay' ? (
               <div
                 key={item._key}
                 className="p-5 rounded-[2px] bg-[#111A14] border border-[#C4A77D]/16 flex flex-col lg:flex-row lg:items-center justify-between gap-4"

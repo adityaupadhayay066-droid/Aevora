@@ -295,8 +295,8 @@ export default function StayReservationModal({
         </div>
 
         {/* Body */}
-        <div className="p-6 overflow-y-auto aveora-scroll space-y-5">
-          {confirmedReservation ? (
+        {confirmedReservation ? (
+          <div className="p-6 overflow-y-auto aveora-scroll space-y-5">
             <div className="py-2 space-y-5">
               <div className="text-center space-y-2">
                 <div className="w-12 h-12 rounded-full bg-[#C8AD80]/15 border border-[#C8AD80]/45 flex items-center justify-center mx-auto text-[#C8AD80]">
@@ -409,8 +409,10 @@ export default function StayReservationModal({
                 </button>
               </div>
             </div>
+          </div>
           ) : (
-            <form onSubmit={handleSubmit} noValidate className="space-y-5">
+            <form onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 min-h-0">
+              <div className="p-6 overflow-y-auto aveora-scroll space-y-5 flex-1">
               <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-[#142019]/75 border border-[#C8AD80]/25 text-xs">
                 <span className="text-[#C7D0C7] text-[11px]">
                   Instant MMT-style booking with email tax invoice &amp; My Bookings sync.
@@ -784,27 +786,37 @@ export default function StayReservationModal({
                   </span>
                 </div>
               </div>
+              </div>
 
-              <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-4 py-2.5 rounded-full bg-[#060A10] border border-white/[0.14] text-xs text-[#B8BEC7] hover:text-white cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="px-6 py-2.5 rounded-full bg-[#C8AD80] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.16em] inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>{isSubmitting ? 'Confirming...' : `Confirm ${isHostel ? 'Hostel Bed' : 'Stay'}`}</span>
-                </button>
+              <div className="px-6 py-4 bg-[#060A10] border-t border-white/[0.1] flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <div>
+                  <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#858D99] block">
+                    Total Payable
+                  </span>
+                  <span className="font-atelier text-xl text-[#C8AD80] tabular-nums">
+                    ₹{pricingEstimate.grandTotal.toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-2.5 rounded-full bg-[#0B111A] border border-white/[0.14] text-xs text-[#B8BEC7] hover:text-white cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="px-6 py-2.5 rounded-full bg-[#C8AD80] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.16em] inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{isSubmitting ? 'Confirming...' : `Confirm ${isHostel ? 'Hostel Bed' : 'Stay'}`}</span>
+                  </button>
+                </div>
               </div>
             </form>
           )}
-        </div>
       </div>
     </dialog>
   );

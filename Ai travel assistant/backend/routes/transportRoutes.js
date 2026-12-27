@@ -15,5 +15,8 @@ router.get('/filters', travelLimiter, transportController.getFilters);
 
 router.post('/bookings', protect, transportController.createTransportBooking);
 router.get('/bookings', protect, transportController.getUserTransportBookings);
+router.post('/bookings/:id/pay-wallet', protect, transportController.payTransportBookingWithWallet);
+router.post('/bookings/:id/confirm-payment', protect, transportController.confirmTransportPayment);
+router.post('/bookings/:id/cancel', protect, transportController.cancelTransportBooking);
 
 module.exports = router;

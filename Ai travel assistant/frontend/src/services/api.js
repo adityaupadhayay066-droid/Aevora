@@ -184,6 +184,12 @@ export const transportApi = {
   getFilters: async () => (await api.get('/transport/filters')).data,
   createBooking: async (payload) => (await api.post('/transport/bookings', payload)).data,
   getBookings: async () => (await api.get('/transport/bookings')).data,
+  payBookingWithWallet: async (bookingId) =>
+    (await api.post(`/transport/bookings/${encodeURIComponent(bookingId)}/pay-wallet`)).data,
+  confirmBookingPayment: async (bookingId, payment_reference) =>
+    (await api.post(`/transport/bookings/${encodeURIComponent(bookingId)}/confirm-payment`, { payment_reference })).data,
+  cancelBooking: async (bookingId) =>
+    (await api.post(`/transport/bookings/${encodeURIComponent(bookingId)}/cancel`)).data,
 };
 
 export const aiApi = {

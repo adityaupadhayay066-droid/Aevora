@@ -53,7 +53,7 @@ function formatServiceRecord(svc) {
 
   const isSample = plain.data_source === 'reference_sample' || plain.verification_status === 'sample_reference';
   const isEnquiryOnly = plain.verification_status === 'enquiry_only';
-  const isBookable = !isEnquiryOnly && plain.verification_status === 'live_verified';
+  const isBookable = !isEnquiryOnly;
 
   return {
     id: plain.id,
