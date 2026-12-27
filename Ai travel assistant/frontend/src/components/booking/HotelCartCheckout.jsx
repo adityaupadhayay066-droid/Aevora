@@ -4,9 +4,11 @@ import {
   AlertCircle,
   ArrowLeft,
   Building2,
+  CalendarClock,
   CheckCircle2,
   CreditCard,
   Download,
+  Landmark,
   Lock,
   ShieldCheck,
   ShoppingBag,
@@ -24,16 +26,37 @@ const PAYMENT_OPTIONS = [
   {
     id: 'upi_fampay',
     title: 'UPI / FamPay / QR',
-    subtitle: 'Instant payment via FamPay, GPay, PhonePe, or Paytm',
+    subtitle: 'Instant payment via FamPay, GPay, PhonePe, Paytm, BHIM, or Amazon Pay',
     badge: 'FamPay · Razorpay UPI',
     icon: Smartphone,
   },
   {
     id: 'card',
     title: 'Credit / Debit Card',
-    subtitle: 'Visa, Mastercard, RuPay — secured with 6-digit Bank OTP',
+    subtitle: 'Visa, Mastercard, RuPay, Amex — secured with 6-digit Bank OTP',
     badge: 'OTP Required',
     icon: CreditCard,
+  },
+  {
+    id: 'netbanking',
+    title: 'NetBanking',
+    subtitle: 'HDFC, ICICI, SBI, Axis, Kotak, and 50+ Indian banks',
+    badge: 'Razorpay NetBanking',
+    icon: Landmark,
+  },
+  {
+    id: 'wallets_other',
+    title: 'Other Wallets',
+    subtitle: 'Amazon Pay, Paytm Wallet, PhonePe Wallet, MobiKwik',
+    badge: '1-Click Wallet',
+    icon: Wallet,
+  },
+  {
+    id: 'emi_paylater',
+    title: 'EMI & Pay Later',
+    subtitle: 'No-Cost EMI, Simpl, LazyPay, or Amazon Pay Later',
+    badge: '0% Interest',
+    icon: CalendarClock,
   },
   {
     id: 'wallet',
@@ -50,6 +73,19 @@ const PAYMENT_OPTIONS = [
     icon: Building2,
   },
 ];
+
+const NETBANKING_BANKS = [
+  'HDFC Bank',
+  'ICICI Bank',
+  'State Bank of India',
+  'Axis Bank',
+  'Kotak Mahindra Bank',
+  'Yes Bank',
+];
+
+const OTHER_WALLETS = ['Amazon Pay', 'Paytm Wallet', 'PhonePe Wallet', 'MobiKwik', 'Freecharge'];
+
+const PAY_LATER_OPTIONS = ['No-Cost Card EMI', 'Amazon Pay Later', 'Simpl', 'LazyPay'];
 
 export default function HotelCartCheckout({
   cartItem,
@@ -90,6 +126,9 @@ export default function HotelCartCheckout({
   const [paymentMethod, setPaymentMethod] = useState('upi_fampay');
   const [upiApp, setUpiApp] = useState('FamPay');
   const [upiId, setUpiId] = useState('');
+  const [selectedBank, setSelectedBank] = useState('HDFC Bank');
+  const [externalWallet, setExternalWallet] = useState('Amazon Pay');
+  const [payLaterProvider, setPayLaterProvider] = useState('No-Cost Card EMI');
   const [cardNumber, setCardNumber] = useState('');
   const [cardExpiry, setCardExpiry] = useState('');
   const [cardCvv, setCardCvv] = useState('');
@@ -157,6 +196,12 @@ export default function HotelCartCheckout({
           ? `${upiApp} / Razorpay UPI (${upiId.trim()})`
           : paymentMethod === 'card'
           ? `Card •••• ${cardNumber.replace(/\D/g, '').slice(-4)} (OTP Verified)`
+          : paymentMethod === 'netbanking'
+          ? `NetBanking (${selectedBank})`
+          : paymentMethod === 'wallets_other'
+          ? `${externalWallet} (Razorpay)`
+          : paymentMethod === 'emi_paylater'
+          ? `${payLaterProvider}`
           : paymentMethod === 'wallet'
           ? 'Aveora Wallet'
           : 'Pay at Property';
@@ -440,7 +485,7 @@ export default function HotelCartCheckout({
                 3. Select Payment Method
               </h3>
               <span className="text-[10px] font-mono text-[#C8AD80]">
-                Razorpay · FamPay · Cards · Wallet
+                Razorpay · FamPay · Cards · NetBanking · EMI · Wallet
               </span>
             </div>
 
@@ -487,7 +532,7 @@ export default function HotelCartCheckout({
                     {active && opt.id === 'upi_fampay' && (
                       <div className="px-4 pb-4 pt-1 space-y-2.5 border-t border-white/[0.08]">
                         <div className="flex flex-wrap gap-2 pt-2">
-                          {['FamPay', 'Google Pay', 'PhonePe', 'Paytm'].map((app) => (
+                          {['FamPay', 'Google Pay', 'PhonePe', 'Paytm', 'BHIM UPI', 'Amazon Pay'].map((app) => (
                             <button
                               key={app}
                               type="button"
@@ -576,6 +621,78 @@ export default function HotelCartCheckout({
                             </div>
                           </div>
                         )}
+                      </div>
+                    )}
+
+                    {/* NetBanking Bank Selector */}
+                    {active && opt.id === 'netbanking' && (
+                      <div className="px-4 pb-4 pt-2 space-y-2.5 border-t border-white/[0.08]">
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {NETBANKING_BANKS.map((bank) => (
+                            <button
+                              key={bank}
+                              type="button"
+                              onClick={() => setSelectedBank(bank)}
+                              className={`px-3 py-1 rounded text-[11px] font-mono border cursor-pointer ${
+                                selectedBank === bank
+                                  ? 'bg-[#C8AD80] text-[#080E0B] border-[#C8AD80] font-semibold'
+                                  : 'bg-[#080E0B] text-[#A4ADA4] border-white/[0.12]'
+                              }`}
+                            >
+                              {bank}
+                            </button>
+                          ))}
+                        </div>
+                        <p className="text-[11px] text-[#9BA3B2]">
+                          You will authorize payment securely via <span className="text-white">{selectedBank}</span> Razorpay NetBanking.
+                        </p>
+                      </div>
+                    )}
+
+                    {/* External Wallets Selector */}
+                    {active && opt.id === 'wallets_other' && (
+                      <div className="px-4 pb-4 pt-2 space-y-2.5 border-t border-white/[0.08]">
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {OTHER_WALLETS.map((walletName) => (
+                            <button
+                              key={walletName}
+                              type="button"
+                              onClick={() => setExternalWallet(walletName)}
+                              className={`px-3 py-1 rounded text-[11px] font-mono border cursor-pointer ${
+                                externalWallet === walletName
+                                  ? 'bg-[#C8AD80] text-[#080E0B] border-[#C8AD80] font-semibold'
+                                  : 'bg-[#080E0B] text-[#A4ADA4] border-white/[0.12]'
+                              }`}
+                            >
+                              {walletName}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* EMI & Pay Later Selector */}
+                    {active && opt.id === 'emi_paylater' && (
+                      <div className="px-4 pb-4 pt-2 space-y-2.5 border-t border-white/[0.08]">
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {PAY_LATER_OPTIONS.map((provider) => (
+                            <button
+                              key={provider}
+                              type="button"
+                              onClick={() => setPayLaterProvider(provider)}
+                              className={`px-3 py-1 rounded text-[11px] font-mono border cursor-pointer ${
+                                payLaterProvider === provider
+                                  ? 'bg-[#C8AD80] text-[#080E0B] border-[#C8AD80] font-semibold'
+                                  : 'bg-[#080E0B] text-[#A4ADA4] border-white/[0.12]'
+                              }`}
+                            >
+                              {provider}
+                            </button>
+                          ))}
+                        </div>
+                        <p className="text-[11px] text-[#9BA3B2]">
+                          Selected: <span className="text-white">{payLaterProvider}</span> &bull; 3-month no-cost split available on orders above ₹3,000.
+                        </p>
                       </div>
                     )}
                   </div>
