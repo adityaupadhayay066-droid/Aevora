@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
   Bookmark,
   Calendar,
@@ -13,24 +14,40 @@ import {
   Lightbulb,
   MapPin,
   Mountain,
-  Navigation,
   Sparkles,
   Sun,
   Train,
+  Users,
 } from 'lucide-react';
 import Container from '../components/ui/Container';
 import { DestinationDetailSkeleton } from '../components/ui/Skeleton';
-import DestinationBookingStudio from '../components/destination/DestinationBookingStudio';
+import DestinationPlanningWorkspace from '../components/destination/DestinationPlanningWorkspace';
 import { dashboardApi } from '../services/api/dashboardApi';
 import { mapDbDestination } from '../data/mapDbDestination';
+import { addLocalDaysISO, getTodayLocalISO } from '../data/destinationBookingMeta';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { useSavedDestinations } from '../hooks/useSavedDestinations';
 
 export default function DestinationDetailPage() {
   const { id } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const todayISO = useMemo(() => getTodayLocalISO(), []);
+
   const initialFrom = (searchParams.get('from') || '').trim();
-  const initialDate = (searchParams.get('date') || '').trim();
+  const initialDate = (searchParams.get('date') || '').trim() || addLocalDaysISO(todayISO, 1);
+  const initialReturnDate =
+    (searchParams.get('returnDate') || '').trim() || addLocalDaysISO(initialDate, 3);
+  const initialGuests = Math.max(1, Number(searchParams.get('guests')) || 1);
+
+  const [heroDate, setHeroDate] = useState(initialDate);
+  const [heroReturnDate, setHeroReturnDate] = useState(initialReturnDate);
+  const [heroGuests, setHeroGuests] = useState(initialGuests);
+  const [activeStep, setActiveStep] = useState('destination'); // 'destination' | 'transport' | 'accommodation' | 'summary'
+  const [stayMode, setStayMode] = useState('hotels'); // 'hotels' | 'hostels'
+
+  const exploreSectionRef = useRef(null);
+  const workspaceRef = useRef(null);
+
   const { isSaved: checkSaved, toggleSave } = useSavedDestinations();
   const reducedMotion = usePrefersReducedMotion();
 
@@ -219,40 +236,101 @@ export default function DestinationDetailPage() {
               {destination.description}
             </p>
 
+            {/* Hero Travel Dates & Travellers Selector */}
+            <div className="max-w-2xl p-3.5 sm:p-4 rounded-[6px] bg-[#101A14]/90 backdrop-blur-md border border-[rgba(200,173,128,0.24)] mb-6">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label htmlFor="hero-dep-date" className="block text-[10px] font-mono uppercase tracking-[0.18em] text-[#C8AD80] mb-1">
+                    Departure Date
+                  </label>
+                  <input
+                    id="hero-dep-date"
+                    type="date"
+                    min={todayISO}
+                    value={heroDate}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setHeroDate(next);
+                      if (heroReturnDate < next) setHeroReturnDate(next);
+                      const sp = new URLSearchParams(searchParams);
+                      sp.set('date', next);
+                      setSearchParams(sp, { replace: true });
+                    }}
+                    className="aveora-date-input w-full h-10 px-3 rounded-[4px] bg-[#080E0B] border border-white/[0.14] text-xs font-mono text-[#F3F1E9]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="hero-ret-date" className="block text-[10px] font-mono uppercase tracking-[0.18em] text-[#C8AD80] mb-1">
+                    Return Date
+                  </label>
+                  <input
+                    id="hero-ret-date"
+                    type="date"
+                    min={heroDate || todayISO}
+                    value={heroReturnDate}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setHeroReturnDate(next);
+                      const sp = new URLSearchParams(searchParams);
+                      sp.set('returnDate', next);
+                      setSearchParams(sp, { replace: true });
+                    }}
+                    className="aveora-date-input w-full h-10 px-3 rounded-[4px] bg-[#080E0B] border border-white/[0.14] text-xs font-mono text-[#F3F1E9]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="hero-travellers" className="block text-[10px] font-mono uppercase tracking-[0.18em] text-[#C8AD80] mb-1">
+                    Travellers
+                  </label>
+                  <div className="relative flex items-center">
+                    <Users className="w-3.5 h-3.5 text-[#C8AD80] absolute left-3 pointer-events-none" />
+                    <select
+                      id="hero-travellers"
+                      value={heroGuests}
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        setHeroGuests(n);
+                        const sp = new URLSearchParams(searchParams);
+                        sp.set('guests', String(n));
+                        setSearchParams(sp, { replace: true });
+                      }}
+                      className="w-full h-10 pl-9 pr-3 rounded-[4px] bg-[#080E0B] border border-white/[0.14] text-xs font-mono text-[#F3F1E9]"
+                    >
+                      {[1, 2, 3, 4, 5, 6].map((n) => (
+                        <option key={n} value={n}>
+                          {n} {n === 1 ? 'Traveller' : 'Travellers'}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={() =>
-                  document
-                    .getElementById('destination-booking-studio')
-                    ?.scrollIntoView({ behavior: 'smooth' })
-                }
-                className="h-11 px-6 rounded-[4px] bg-[#C8AD80] hover:bg-[#d6be96] text-[#080E0B] text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 transition-colors cursor-pointer"
+                onClick={() => {
+                  setActiveStep('transport');
+                  workspaceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="h-11 px-7 rounded-[4px] bg-[#C8AD80] hover:bg-[#d6be96] text-[#080E0B] text-xs font-semibold uppercase tracking-[0.18em] inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Book Journey &amp; Stay</span>
+                <span>Plan My Trip</span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </button>
 
               <button
                 type="button"
                 onClick={() =>
-                  document
-                    .getElementById('ai-route-advisor')
-                    ?.scrollIntoView({ behavior: 'smooth' })
+                  exploreSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
                 }
                 className="h-11 px-5 rounded-[4px] bg-[#142019]/90 hover:bg-[#1a2b21] border border-[rgba(200,173,128,0.3)] text-[#F3F1E9] text-xs uppercase tracking-[0.18em] inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
-                <Train className="w-3.5 h-3.5 text-[#C8AD80]" />
-                <span>AI Route Advice</span>
+                <Compass className="w-3.5 h-3.5 text-[#C8AD80]" />
+                <span>Explore Destination</span>
               </button>
-
-              <Link
-                to={`/book?to=${encodeURIComponent(destination.name)}`}
-                className="h-11 px-5 rounded-[4px] bg-[#101A14]/85 hover:border-[#C8AD80]/60 border border-[rgba(200,173,128,0.22)] text-[#F3F1E9] text-xs uppercase tracking-[0.18em] inline-flex items-center gap-2 transition-colors"
-              >
-                <Navigation className="w-3.5 h-3.5 text-[#C8AD80]" />
-                <span>3D Planner</span>
-              </Link>
 
               <button
                 type="button"
@@ -339,7 +417,7 @@ export default function DestinationDetailPage() {
       </section>
 
       {/* 3. About, Experiences, Transit Corridor, Attractions & Travel Tips */}
-      <section className="py-16 relative">
+      <section ref={exploreSectionRef} className="py-16 relative">
         <Container>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div className="lg:col-span-7 space-y-6">
@@ -467,22 +545,26 @@ export default function DestinationDetailPage() {
                 <div className="pt-4 border-t border-[rgba(200,173,128,0.16)] flex flex-col gap-2.5">
                   <button
                     type="button"
-                    onClick={() =>
-                      document
-                        .getElementById('destination-booking-studio')
-                        ?.scrollIntoView({ behavior: 'smooth' })
-                    }
+                    onClick={() => {
+                      setActiveStep('transport');
+                      workspaceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
                     className="w-full py-3 rounded-[4px] bg-[#C8AD80] hover:bg-[#d6be96] text-[#080E0B] text-xs font-semibold uppercase tracking-[0.18em] flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
-                    <span>Book Journey &amp; Stays</span>
+                    <span>Plan My Trip</span>
                     <ArrowUpRight className="w-4 h-4" />
                   </button>
-                  <Link
-                    to={`/book?to=${encodeURIComponent(destination.name)}`}
-                    className="w-full py-2.5 rounded-[4px] bg-[#142019] hover:border-[#C8AD80] border border-[rgba(200,173,128,0.22)] text-[#F3F1E9] text-[11px] font-mono uppercase tracking-[0.16em] flex items-center justify-center gap-2 transition-colors"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStayMode('hotels');
+                      setActiveStep('accommodation');
+                      workspaceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className="w-full py-2.5 rounded-[4px] bg-[#142019] hover:border-[#C8AD80] border border-[rgba(200,173,128,0.22)] text-[#F3F1E9] text-[11px] font-mono uppercase tracking-[0.16em] flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
-                    <span>Book & Plan Journey</span>
-                  </Link>
+                    <span>Browse Stays Directly</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -490,12 +572,19 @@ export default function DestinationDetailPage() {
         </Container>
       </section>
 
-      {/* 3.5 Interactive AI Route Advisor, Destination Booking & Post-Booking Hotel / Hostel Stays */}
-      <DestinationBookingStudio
-        key={`${destination.id}-${initialFrom}-${initialDate}`}
+      {/* 3.5 Interactive 4-Stage Trip Planning Workspace */}
+      <DestinationPlanningWorkspace
+        key={`${destination.id}-${initialFrom}`}
         destination={destination}
         initialFrom={initialFrom}
-        initialDate={initialDate}
+        initialDate={heroDate}
+        initialReturnDate={heroReturnDate}
+        initialGuests={heroGuests}
+        activeStep={activeStep}
+        setActiveStep={setActiveStep}
+        stayMode={stayMode}
+        setStayMode={setStayMode}
+        workspaceRef={workspaceRef}
       />
 
       {/* 4. Related Indian Sanctuaries */}

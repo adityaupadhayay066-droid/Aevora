@@ -14,7 +14,24 @@ const emailService = require('../services/emailService');
  */
 exports.searchHotels = async (req, res) => {
     try {
-        const { destination, sort, limit, category, isHostel } = req.query;
+        const {
+            destination,
+            sort,
+            limit,
+            page,
+            category,
+            isHostel,
+            isHotel,
+            minPrice,
+            maxPrice,
+            minRating,
+            hotelType,
+            roomType,
+            amenities,
+            availableOnly,
+            minCapacity,
+            search,
+        } = req.query;
 
         if (!destination || !destination.trim()) {
             return res.status(400).json({
@@ -32,14 +49,28 @@ exports.searchHotels = async (req, res) => {
         }
 
         const parsedLimit = parseInt(limit) || 100;
-        const sortBy = ['rating', 'price_low', 'price_high'].includes(sort) ? sort : 'rating';
+        const parsedPage = page ? Math.max(1, parseInt(page) || 1) : null;
+        const sortBy = ['rating', 'price_low', 'price_high', 'popular', 'recommended'].includes(sort)
+            ? sort
+            : 'rating';
 
         // Search all hotels for the destination
         const hotelResults = hotelService.searchHotels(destination.trim(), {
             sort: sortBy,
             limit: parsedLimit,
-            category: category,
-            isHostelOnly: isHostel === 'true' || isHostel === '1'
+            page: parsedPage,
+            category,
+            isHostelOnly: isHostel === 'true' || isHostel === '1',
+            isHotelOnly: isHotel === 'true' || isHotel === '1',
+            minPrice,
+            maxPrice,
+            minRating,
+            hotelType,
+            roomType,
+            amenities,
+            availableOnly,
+            minCapacity,
+            search,
         });
 
         // Search hotels with restaurant amenity
@@ -48,6 +79,9 @@ exports.searchHotels = async (req, res) => {
             limit: 20
         });
 
+        const totalCount = hotelResults.totalCount ?? hotelResults.hotels.length;
+        const totalPages = parsedLimit > 0 ? Math.max(1, Math.ceil(totalCount / parsedLimit)) : 1;
+
         res.json({
             success: true,
             destination: destination.trim(),
@@ -55,6 +89,9 @@ exports.searchHotels = async (req, res) => {
             hotels: hotelResults.hotels,
             diningOptions: diningResults.hotels,
             totalHotels: hotelResults.hotels.length,
+            totalCount,
+            page: parsedPage || 1,
+            totalPages,
             totalDining: diningResults.hotels.length
         });
     } catch (err) {

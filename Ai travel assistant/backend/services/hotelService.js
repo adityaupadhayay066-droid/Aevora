@@ -619,11 +619,34 @@ function resolveCity(query) {
  * @param {object} options — { sort: 'rating'|'price_low'|'price_high', limit: number, category: string, isHostelOnly: boolean }
  * @returns {{ hotels: Array, matchedCity: string|null }}
  */
+function parseRoomCapacity(cap) {
+  if (typeof cap === 'number') return cap;
+  const nums = String(cap || '').match(/\d+/g);
+  if (!nums || !nums.length) return 2;
+  return nums.reduce((sum, n) => sum + Number(n), 0);
+}
+
 function searchHotels(destination, options = {}) {
-  const { sort = 'rating', limit = 50, category, isHostelOnly } = options;
+  const {
+    sort = 'rating',
+    limit = 50,
+    page = null,
+    category,
+    isHostelOnly,
+    isHotelOnly,
+    minPrice,
+    maxPrice,
+    minRating,
+    hotelType,
+    roomType,
+    amenities,
+    availableOnly,
+    minCapacity,
+    search,
+  } = options;
 
   if (!destination) {
-    return { hotels: [], matchedCity: null };
+    return { hotels: [], matchedCity: null, totalCount: 0 };
   }
 
   const candidates = resolveCity(destination);
@@ -655,7 +678,12 @@ function searchHotels(destination, options = {}) {
 
   // If no verified matches exist in dataset, return empty without fabricating fake properties
   if (matched.length === 0) {
-    return { hotels: [], matchedCity: null };
+    return { hotels: [], matchedCity: null, totalCount: 0 };
+  }
+
+  // Separate hotel vs hostel modes when requested
+  if (isHotelOnly) {
+    matched = matched.filter(h => !h.isHostel && !h.category?.toLowerCase().includes('hostel') && !h.category?.toLowerCase().includes('dorm'));
   }
 
   // Filter by category or isHostel if specified
@@ -678,15 +706,137 @@ function searchHotels(destination, options = {}) {
     matched = matched.filter(h => h.category?.toLowerCase().includes(category.toLowerCase()));
   }
 
+  // Optional advanced filters (server-side)
+  if (search && String(search).trim()) {
+    const q = String(search).trim().toLowerCase();
+    matched = matched.filter(h =>
+      (h.name || '').toLowerCase().includes(q) ||
+      (h.city || '').toLowerCase().includes(q) ||
+      (h.type || '').toLowerCase().includes(q) ||
+      (h.category || '').toLowerCase().includes(q)
+    );
+  }
+
+  if (minPrice !== undefined && minPrice !== null && minPrice !== '') {
+    const minP = Number(minPrice);
+    if (Number.isFinite(minP)) {
+      matched = matched.filter(h => (Number(h.price) || 0) >= minP);
+    }
+  }
+
+  if (maxPrice !== undefined && maxPrice !== null && maxPrice !== '') {
+    const maxP = Number(maxPrice);
+    if (Number.isFinite(maxP)) {
+      matched = matched.filter(h => (Number(h.price) || 0) <= maxP);
+    }
+  }
+
+  if (minRating !== undefined && minRating !== null && minRating !== '') {
+    const minR = Number(minRating);
+    if (Number.isFinite(minR)) {
+      matched = matched.filter(h => (Number(h.rating) || 0) >= minR);
+    }
+  }
+
+  if (hotelType && String(hotelType).trim()) {
+    const htList = String(hotelType).split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+    if (htList.length > 0) {
+      matched = matched.filter(h => {
+        const hay = `${h.category || ''} ${h.type || ''} ${h.name || ''}`.toLowerCase();
+        const price = Number(h.price) || 0;
+        return htList.some(ht => {
+          if (ht === 'budget') return price > 0 && price <= 1800;
+          if (ht === '3-star') return hay.includes('3-star') || hay.includes('standard');
+          if (ht === '4-star') return hay.includes('4-star') || hay.includes('premium');
+          if (ht === '5-star') return hay.includes('5-star') || hay.includes('luxury');
+          if (ht === 'boutique') return hay.includes('boutique') || hay.includes('homestay') || hay.includes('villa');
+          if (ht === 'resort') return hay.includes('resort');
+          return hay.includes(ht);
+        });
+      });
+    }
+  }
+
+  if (roomType && String(roomType).trim()) {
+    const rtList = String(roomType).split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+    if (rtList.length > 0) {
+      matched = matched.filter(h => {
+        const rooms = Array.isArray(h.roomTypes) ? h.roomTypes : [];
+        return rtList.some(rt =>
+          rooms.some(r => {
+            const hay = `${r.id || ''} ${r.name || ''} ${r.bedType || ''}`.toLowerCase();
+            if (rt === 'single') return hay.includes('single') || hay.includes('pod') || hay.includes('dorm');
+            if (rt === 'double') return hay.includes('double') || hay.includes('queen') || hay.includes('king');
+            if (rt === 'twin') return hay.includes('twin') || hay.includes('bunk');
+            if (rt === 'family') return hay.includes('family') || hay.includes('triple') || hay.includes('suite');
+            if (rt === 'suite') return hay.includes('suite');
+            if (rt === 'mixed-dorm') return hay.includes('mixed');
+            if (rt === 'female-dorm') return hay.includes('female');
+            if (rt === 'private') return hay.includes('private');
+            if (rt === 'capsule') return hay.includes('capsule') || hay.includes('pod');
+            return hay.includes(rt);
+          })
+        );
+      });
+    }
+  }
+
+  if (amenities && String(amenities).trim()) {
+    const reqAmenities = Array.isArray(amenities)
+      ? amenities.map(a => String(a).trim().toLowerCase()).filter(Boolean)
+      : String(amenities).split(',').map(a => a.trim().toLowerCase()).filter(Boolean);
+    if (reqAmenities.length > 0) {
+      matched = matched.filter(h => {
+        const featList = [
+          ...(Array.isArray(h.features) ? h.features : []),
+          ...(Array.isArray(h.roomTypes) ? h.roomTypes.flatMap(r => r.amenities || []) : []),
+        ].map(f => String(f).toLowerCase());
+        return reqAmenities.every(req => {
+          if (req === 'wifi' || req === 'free wi-fi') return featList.some(f => f.includes('wi-fi') || f.includes('wifi'));
+          if (req === 'pool' || req === 'swimming pool') return featList.some(f => f.includes('pool'));
+          if (req === 'parking') return featList.some(f => f.includes('parking'));
+          if (req === 'breakfast') return featList.some(f => f.includes('breakfast'));
+          if (req === 'restaurant') return h.hasRestaurant || featList.some(f => f.includes('restaurant'));
+          if (req === 'ac' || req === 'air conditioning') return featList.some(f => f.includes('air conditioning') || f.includes('ac'));
+          if (req === 'mountain view') return featList.some(f => f.includes('mountain') || f.includes('scenic') || f.includes('balcony'));
+          return featList.some(f => f.includes(req));
+        });
+      });
+    }
+  }
+
+  if (availableOnly === true || availableOnly === 'true' || availableOnly === '1') {
+    matched = matched.filter(h => {
+      const rooms = Array.isArray(h.roomTypes) ? h.roomTypes : [];
+      return rooms.length === 0 || rooms.some(r => (Number(r.availableUnits) || 0) > 0);
+    });
+  }
+
+  if (minCapacity !== undefined && minCapacity !== null && minCapacity !== '') {
+    const reqCap = Number(minCapacity);
+    if (Number.isFinite(reqCap) && reqCap > 1) {
+      matched = matched.filter(h => {
+        const rooms = Array.isArray(h.roomTypes) ? h.roomTypes : [];
+        if (rooms.length === 0) return true;
+        return rooms.some(r => parseRoomCapacity(r.capacity) >= reqCap || (Number(r.availableUnits) || 1) * parseRoomCapacity(r.capacity) >= reqCap);
+      });
+    }
+  }
+
   // Sort results
   matched = sortHotels(matched, sort);
+  const totalCount = matched.length;
 
-  // Apply limit
-  if (limit && limit > 0) {
+  // Apply pagination or limit
+  if (page && Number(page) >= 1 && limit && limit > 0) {
+    const p = Number(page);
+    const start = (p - 1) * limit;
+    matched = matched.slice(start, start + limit);
+  } else if (limit && limit > 0) {
     matched = matched.slice(0, limit);
   }
 
-  return { hotels: matched, matchedCity: matchedCity || destination };
+  return { hotels: matched, matchedCity: matchedCity || destination, totalCount };
 }
 
 /**
@@ -726,6 +876,16 @@ function sortHotels(hotels, sort) {
         if (a.price === null) return 1;
         if (b.price === null) return -1;
         return b.price - a.price;
+      });
+      break;
+    case 'popular':
+      sorted.sort((a, b) => (b.ratingCount || 0) - (a.ratingCount || 0) || (b.rating || 0) - (a.rating || 0));
+      break;
+    case 'recommended':
+      sorted.sort((a, b) => {
+        const scoreA = (a.rating || 0) * 20 + Math.min(a.ratingCount || 0, 1500) / 100;
+        const scoreB = (b.rating || 0) * 20 + Math.min(b.ratingCount || 0, 1500) / 100;
+        return scoreB - scoreA;
       });
       break;
     case 'rating':
