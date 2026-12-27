@@ -387,6 +387,18 @@ export default function TransportServiceDetailPage() {
                 )}
 
                 <Link
+                  to={`/book?to=${encodeURIComponent(
+                    service.route?.destination_city?.city_name || service.arrival_location || 'Manali'
+                  )}&date=${encodeURIComponent(createdBooking.travel_date || '')}&passengers=${
+                    createdBooking.passenger_count || 1
+                  }&step=2`}
+                  className="w-full h-11 rounded bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center gap-2"
+                >
+                  <span>Continue to Hotel Booking</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+
+                <Link
                   to="/dashboard/bookings"
                   className="w-full h-10 rounded bg-[#142019] border border-[#C7AD85]/35 text-xs font-mono uppercase tracking-[0.16em] text-[#C7AD85] flex items-center justify-center gap-2"
                 >

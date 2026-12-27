@@ -26,7 +26,7 @@ import {
 import Container from '../components/ui/Container';
 import StationAutocompleteInput from '../components/search/StationAutocompleteInput';
 import BookingModal from '../components/booking/BookingModal';
-import StayBookingPanel from '../components/booking/StayBookingPanel';
+import HotelDiscoveryView from '../components/booking/HotelDiscoveryView';
 import TransportSearchExperience from '../components/transport/TransportSearchExperience';
 import { useAuth } from '../context/AuthContext';
 import { useBookingLifecycle } from '../hooks/useBookingLifecycle';
@@ -131,7 +131,7 @@ export default function TravelBookingPage() {
   const { isAuthenticated } = useAuth();
   const todayISO = useMemo(() => getTodayLocalISO(), []);
 
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState(() => (Number(searchParams.get('step')) === 2 ? 2 : 1));
   const [origin, setOrigin] = useState(() => searchParams.get('from') || '');
   const [destination, setDestination] = useState(
     () => searchParams.get('to') || searchParams.get('destination') || ''
@@ -142,7 +142,17 @@ export default function TravelBookingPage() {
   const [returnDate, setReturnDate] = useState(
     () => searchParams.get('returnDate') || addLocalDaysISO(todayISO, 3)
   );
-  const [guests, setGuests] = useState(() => Math.max(1, Number(searchParams.get('guests')) || 2));
+  const [guests, setGuests] = useState(() =>
+    Math.max(1, Number(searchParams.get('guests') || searchParams.get('passengers')) || 2)
+  );
+  const [childrenCount, setChildrenCount] = useState(0);
+  const [roomsCount, setRoomsCount] = useState(1);
+
+  useEffect(() => {
+    if (Number(searchParams.get('step')) === 2) {
+      setStep(2);
+    }
+  }, [searchParams]);
   const [budget, setBudget] = useState(0);
   const [hotelCategory, setHotelCategory] = useState('all');
 
@@ -956,16 +966,27 @@ export default function TravelBookingPage() {
               </div>
             </div>
 
-            <StayBookingPanel
+            <HotelDiscoveryView
               destinationName={cleanDestLabel}
               stayHubCity={cleanDestLabel}
-              defaultCheckIn={departureDate}
-              defaultCheckOut={returnDate}
-              defaultGuests={guests}
-              bookedJourney={bookedJourney}
-              initialCategory={hotelCategory}
-              allowCityInput
-              title={`Recommended Hotels & Stays in ${cleanDestLabel}`}
+              destinationImage={destInfo?.imageUrl || ''}
+              checkInDate={departureDate}
+              setCheckInDate={setDepartureDate}
+              checkOutDate={returnDate}
+              setCheckOutDate={setReturnDate}
+              adults={guests}
+              setAdults={setGuests}
+              childrenCount={childrenCount}
+              setChildrenCount={setChildrenCount}
+              roomsCount={roomsCount}
+              setRoomsCount={setRoomsCount}
+              todayISO={todayISO}
+              onProceedToSummary={() => setStep(3)}
+              onSwitchToHostels={() =>
+                navigate(
+                  `/destinations/${encodeURIComponent(cleanDestLabel.toLowerCase().replace(/\s+/g, '-'))}?tab=hostels`
+                )
+              }
             />
           </div>
         )}

@@ -986,7 +986,8 @@ function calculateAuthoritativePricing(hotelName, city, roomType, nights, unitsC
 
   const taxableAmount = Math.max(0, baseTotal + mealsTotal - discount);
   const taxes = Math.round(taxableAmount * 0.12);
-  const grandTotal = taxableAmount + taxes;
+  const platformFee = 10;
+  const grandTotal = taxableAmount + taxes + platformFee;
 
   return {
     ratePerNight,
@@ -995,6 +996,7 @@ function calculateAuthoritativePricing(hotelName, city, roomType, nights, unitsC
     discount,
     promoCode: discount > 0 ? cleanPromo : null,
     taxes,
+    platformFee,
     grandTotal,
     nights: validNights,
     unitsCount: validUnits,

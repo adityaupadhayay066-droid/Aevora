@@ -14,13 +14,14 @@ import {
   MapPin,
   Search,
   ShieldCheck,
+  ShoppingBag,
   SlidersHorizontal,
   Star,
   Users,
   X,
 } from 'lucide-react';
 import { dashboardApi } from '../../services/api/dashboardApi';
-import StayReservationModal from './StayReservationModal';
+import HotelCartCheckout from './HotelCartCheckout';
 
 const HOTEL_TYPES = [
   { id: 'budget', label: 'Budget Hotels' },
@@ -106,9 +107,8 @@ export default function HotelDiscoveryView({
   const [errorMsg, setErrorMsg] = useState('');
 
   const [detailHotel, setDetailHotel] = useState(null);
-  const [bookingHotel, setBookingHotel] = useState(null);
-  const [initialRoomId, setInitialRoomId] = useState('');
-  const [modalOpen, setModalOpen] = useState(false);
+  const [cartItem, setCartItem] = useState(null);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
 
   const totalGuests = Math.max(1, (Number(adults) || 1) + (Number(childrenCount) || 0));
 
@@ -215,10 +215,16 @@ export default function HotelDiscoveryView({
     return chips;
   }, [nameSearch, minPrice, maxPrice, selectedHotelTypes, selectedRoomTypes, minRating, selectedAmenities]);
 
-  const openBookingModal = (hotel, roomId = '') => {
-    setBookingHotel(hotel);
-    setInitialRoomId(roomId);
-    setModalOpen(true);
+  const handleAddToCart = (hotel, roomId = '') => {
+    const resolvedRoomId = roomId || hotel?.roomTypes?.[0]?.id || '';
+    setCartItem({ stay: hotel, roomId: resolvedRoomId });
+  };
+
+  const openCartCheckout = (hotel, roomId = '') => {
+    const resolvedRoomId = roomId || hotel?.roomTypes?.[0]?.id || '';
+    setCartItem({ stay: hotel, roomId: resolvedRoomId });
+    setCheckoutOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const filterPanelContent = (
@@ -664,6 +670,40 @@ export default function HotelDiscoveryView({
             </div>
           ) : (
             <div className="space-y-4">
+              {cartItem && (
+                <div className="p-4 rounded-xl bg-[#142019] border border-[#C8AD80]/45 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-lg bg-[#C8AD80]/15 border border-[#C8AD80]/40 flex items-center justify-center shrink-0">
+                      <ShoppingBag className="w-4 h-4 text-[#C8AD80]" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C8AD80] block">
+                        Hotel Cart Ready
+                      </span>
+                      <p className="text-sm text-[#F3F1E9] font-medium truncate">
+                        {cartItem.stay?.name}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setCartItem(null)}
+                      className="h-9 px-3 rounded-[4px] border border-white/[0.14] text-[11px] text-[#9BA3B2] hover:text-white cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCheckoutOpen(true)}
+                      className="h-9 px-4 rounded-[4px] bg-[#C8AD80] hover:bg-[#d6be96] text-[#080E0B] text-[11px] font-semibold uppercase tracking-[0.16em] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>Proceed to Checkout</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
               {hotels.map((hotel) => {
                 const roomList = Array.isArray(hotel.roomTypes) ? hotel.roomTypes : [];
                 const totalUnits = roomList.reduce((sum, r) => sum + (Number(r.availableUnits) || 0), 0);
@@ -790,14 +830,29 @@ export default function HotelDiscoveryView({
                             <span>View Details</span>
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={() => openBookingModal(hotel, roomList[0]?.id || '')}
-                            className="h-9 px-5 rounded-[4px] bg-[#C8AD80] hover:bg-[#d6be96] text-[#080E0B] text-[11px] font-semibold uppercase tracking-[0.16em] inline-flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <span>Book Now</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleAddToCart(hotel, roomList[0]?.id || '')}
+                              className={`h-9 px-3.5 rounded-[4px] border text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                cartItem?.stay?.id === hotel.id
+                                  ? 'bg-[#142019] border-[#C8AD80] text-[#C8AD80]'
+                                  : 'bg-[#0B120E] border-white/[0.16] text-[#F3F1E9] hover:border-[#C8AD80]/60'
+                              }`}
+                            >
+                              <ShoppingBag className="w-3.5 h-3.5" />
+                              <span>{cartItem?.stay?.id === hotel.id ? 'In Cart' : 'Add to Cart'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => openCartCheckout(hotel, roomList[0]?.id || '')}
+                              className="h-9 px-5 rounded-[4px] bg-[#C8AD80] hover:bg-[#d6be96] text-[#080E0B] text-[11px] font-semibold uppercase tracking-[0.16em] inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <span>Book Now</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -958,7 +1013,7 @@ export default function HotelDiscoveryView({
                       onClick={() => {
                         const target = detailHotel;
                         setDetailHotel(null);
-                        openBookingModal(target, room.id);
+                        openCartCheckout(target, room.id);
                       }}
                       className="h-9 px-4 rounded-[4px] bg-[#C8AD80] text-[#080E0B] text-xs font-semibold uppercase tracking-[0.14em] cursor-pointer"
                     >
@@ -972,20 +1027,30 @@ export default function HotelDiscoveryView({
         </div>
       )}
 
-      {/* Existing Backend StayReservationModal */}
-      <StayReservationModal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        stay={bookingHotel}
-        initialRoomId={initialRoomId}
-        cityQuery={matchedCity || cityQuery}
-        defaultCheckIn={checkInDate}
-        defaultCheckOut={checkOutDate}
-        defaultGuests={totalGuests}
-        onReservationCreated={(res) => {
-          onReservationCreated?.(res);
-        }}
-      />
+      {/* Amazon-style Hotel Cart & Razorpay/FamPay Checkout Overlay */}
+      {checkoutOpen && cartItem && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-[#070C09]/95 backdrop-blur-sm p-4 sm:p-6 lg:p-10">
+          <div className="max-w-6xl mx-auto">
+            <HotelCartCheckout
+              cartItem={cartItem}
+              onUpdateCart={(next) => setCartItem(next)}
+              onRemoveCart={() => {
+                setCartItem(null);
+                setCheckoutOpen(false);
+              }}
+              onBackToHotels={() => setCheckoutOpen(false)}
+              checkInDate={checkInDate}
+              checkOutDate={checkOutDate}
+              adults={adults}
+              childrenCount={childrenCount}
+              roomsCount={roomsCount}
+              onReservationCompleted={(res) => {
+                onReservationCreated?.(res);
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
