@@ -790,10 +790,10 @@ export default function TravelBookingPage() {
               </div>
 
               <TransportSearchExperience
-                defaultOrigin={source || 'Delhi'}
+                defaultOrigin={origin || 'Delhi'}
                 defaultDestination={destination || 'Manali'}
                 defaultDate={departureDate}
-                defaultPassengers={passengers}
+                defaultPassengers={guests}
               />
 
               {transportLoading ? (
