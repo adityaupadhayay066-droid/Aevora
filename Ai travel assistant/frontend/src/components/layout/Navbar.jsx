@@ -250,34 +250,14 @@ export default function Navbar() {
       >
       <div
         ref={navShellRef}
-        onPointerMove={isWorkspaceHeader ? undefined : handleShellPointerMove}
-        onPointerLeave={isWorkspaceHeader ? undefined : handleShellPointerLeave}
-        style={
-          isWorkspaceHeader
-            ? undefined
-            : {
-                transform: reducedMotion
-                  ? undefined
-                  : `perspective(1200px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateZ(0)`,
-                transition: tilt.hovered
-                  ? 'transform 120ms ease-out, background-color 400ms ease, border-color 350ms ease, box-shadow 350ms ease'
-                  : 'transform 450ms cubic-bezier(0.22, 1, 0.36, 1), background-color 400ms ease, border-color 350ms ease, box-shadow 350ms ease',
-              }
-        }
         className={
           isWorkspaceHeader
             ? 'h-full w-full'
-            : `relative mx-auto max-w-[1260px] rounded-full backdrop-blur-[22px] border transition-all bg-[#060A10]/68 border-[#C7AD85]/22 hover:border-[#C7AD85]/42 shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_14px_38px_rgba(0,0,0,0.48)] ${
+            : `relative mx-auto max-w-[1260px] rounded-full backdrop-blur-xl border transition-all bg-[#070B11]/88 border-white/[0.1] hover:border-white/[0.18] shadow-[0_12px_32px_rgba(0,0,0,0.42)] ${
                 isScrolled ? 'pointer-events-none' : 'pointer-events-auto'
               }`
         }
       >
-        {!isWorkspaceHeader && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#C7AD85]/45 to-transparent"
-          />
-        )}
 
         <nav
           aria-label={isWorkspaceHeader ? 'Aveora Workspace Header' : 'Aveora Main Navigation'}

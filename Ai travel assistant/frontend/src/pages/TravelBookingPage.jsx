@@ -449,20 +449,17 @@ export default function TravelBookingPage() {
     <div className="min-h-screen bg-[#05080D] text-[#F5F2EA] pt-24 sm:pt-28 pb-20 font-sans">
       <Container className="space-y-8">
         {/* Header & Workflow Stepper */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-3">
-              <span className="h-px w-6 bg-[#C7AD85]" />
-              <span className="text-[10px] uppercase tracking-[0.28em] text-[#C7AD85]">
-                Integrated Travel Booking
-              </span>
-            </div>
-            <h1 className="font-atelier font-normal text-3xl sm:text-5xl text-white leading-[1.08]">
-              Search, Book &amp; <span className="italic text-[#C7AD85]">Curate Your Stay.</span>
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-white/[0.08] pb-5">
+          <div className="space-y-1.5">
+            <h1 className="font-atelier font-normal text-3xl sm:text-4xl text-white leading-tight">
+              Plan Your Journey
             </h1>
+            <p className="text-sm text-[#9BA3B2]">
+              Search multimodal corridors, compare live routes on the map, and curate your stay.
+            </p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex items-center gap-1 bg-[#0B1017] border border-white/[0.08] rounded-md p-1">
             {WORKFLOW_STEPS.map((s) => {
               const active = step === s.id;
               const completed = step > s.id;
@@ -475,12 +472,12 @@ export default function TravelBookingPage() {
                       setStep(s.id);
                     }
                   }}
-                  className={`px-3.5 py-2 rounded-[2px] border text-[10.5px] font-mono uppercase tracking-[0.14em] transition-colors cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#C7AD85] text-[#05080D] border-[#C7AD85] font-semibold'
+                      ? 'bg-[#C7AD85] text-[#05080D] font-semibold'
                       : completed
-                      ? 'bg-[#111A14] text-[#91B39A] border-[#4E8B63]/45'
-                      : 'bg-[#0B111A] text-[#A4A6AA] border-white/[0.12] hover:text-white'
+                      ? 'text-[#91B39A] hover:text-white'
+                      : 'text-[#8E96A3] hover:text-white'
                   }`}
                 >
                   {s.label}
@@ -490,10 +487,10 @@ export default function TravelBookingPage() {
           </div>
         </div>
 
-        {/* Search Bar */}
+        {/* SECTION A — Unified Horizontal Journey Search */}
         <form
           onSubmit={handleSearchSubmit}
-          className="p-5 sm:p-6 rounded-xl bg-[#0B111A] border border-white/[0.12] grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
+          className="p-4 sm:p-5 rounded-lg bg-[#0B1017] border border-white/[0.08] grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
         >
           <div className="md:col-span-3">
             <StationAutocompleteInput
@@ -771,18 +768,18 @@ export default function TravelBookingPage() {
             <section className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="font-atelier text-2xl sm:text-3xl text-white">
-                    Available Transportation
+                  <h2 className="font-atelier text-2xl text-white">
+                    {origin ? `${origin} to ${cleanDestLabel}` : `Routes to ${cleanDestLabel}`}
                   </h2>
-                  <p className="text-xs text-[#A4A6AA]">
-                    Live rail, flight, and transit schedules from the Aveora backend.
+                  <p className="text-xs text-[#8E96A3]">
+                    Select a journey to inspect its route map, stops, and chronological timeline.
                   </p>
                 </div>
                 {destination.trim() && (
                   <button
                     type="button"
                     onClick={() => setStep(2)}
-                    className="px-4 py-2 rounded-full border border-[#C7AD85]/50 text-[11px] font-mono uppercase tracking-[0.16em] text-[#C7AD85] hover:bg-[#C7AD85]/10 cursor-pointer"
+                    className="px-4 py-2 rounded bg-white/[0.06] hover:bg-white/[0.1] text-xs font-medium text-[#E5E7EB] cursor-pointer"
                   >
                     Skip Transport to Hotels &rarr;
                   </button>

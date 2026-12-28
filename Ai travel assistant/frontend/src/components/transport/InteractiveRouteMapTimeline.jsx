@@ -1,19 +1,21 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import {
+  ArrowRight,
   Bus,
   Car,
   Clock,
   Compass,
+  ExternalLink,
   MapPin,
   Minus,
   Plane,
   Plus,
   RotateCcw,
   Train,
-  ArrowRight,
 } from 'lucide-react';
-import { feature } from 'topojson-client';
-import landAtlas from 'world-atlas/land-110m.json';
 
 function ModeIcon({ mode, className = 'w-3.5 h-3.5' }) {
   const m = String(mode || '').toLowerCase();
@@ -40,49 +42,17 @@ function normalizeCityKey(name) {
     .trim();
 }
 
-// Precompute land GeoJSON once at module load
-const LAND_GEO = feature(landAtlas, landAtlas.objects.land);
-
-function geoPathD(ring, project) {
-  if (!ring || ring.length === 0) return '';
-  return (
-    ring
-      .map(([lng, lat], i) => {
-        const [x, y] = project(lat, lng);
-        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(' ') + ' Z'
-  );
-}
-
-function buildLandPaths(project) {
-  const paths = [];
-  const geom = LAND_GEO;
-  const polys =
-    geom.type === 'FeatureCollection'
-      ? geom.features.flatMap((f) =>
-          f.geometry?.type === 'Polygon'
-            ? [f.geometry.coordinates]
-            : f.geometry?.type === 'MultiPolygon'
-            ? f.geometry.coordinates
-            : []
-        )
-      : geom.type === 'Feature'
-      ? geom.geometry?.type === 'Polygon'
-        ? [geom.geometry.coordinates]
-        : geom.geometry?.coordinates || []
-      : [];
-
-  polys.forEach((poly) => {
-    poly.forEach((ring) => {
-      // Quick bounding box filter around South Asia so we don't project distant continents unnecessarily
-      const nearIndia = ring.some(([lng, lat]) => lng >= 55 && lng <= 105 && lat >= 0 && lat <= 45);
-      if (nearIndia) {
-        paths.push(geoPathD(ring, project));
-      }
-    });
-  });
-  return paths;
+function buildArcPoints(lat1, lng1, lat2, lng2, steps = 24) {
+  const pts = [];
+  const dLat = lat2 - lat1;
+  const dLng = lng2 - lng1;
+  const curveOffset = Math.min(1.6, Math.hypot(dLat, dLng) * 0.16);
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const arch = Math.sin(t * Math.PI) * curveOffset;
+    pts.push([lat1 + dLat * t + arch, lng1 + dLng * t]);
+  }
+  return pts;
 }
 
 export default function InteractiveRouteMapTimeline({
@@ -90,11 +60,17 @@ export default function InteractiveRouteMapTimeline({
   originCity,
   destinationCity,
   cities = [],
+  departureDate = '',
+  passengers = 1,
+  onBookRailRoute,
+  onSelectAndContinueToHotels,
 }) {
-  const [zoom, setZoom] = useState(1);
+  const mapHostRef = useRef(null);
+  const mapInstanceRef = useRef(null);
+  const layerGroupRef = useRef(null);
   const [selectedNodeIdx, setSelectedNodeIdx] = useState(0);
 
-  // Lookup map of city coordinates from PostgreSQL /api/transport/cities
+  // Lookup map of real PostgreSQL city coordinates & hub codes
   const cityLookup = useMemo(() => {
     const map = new Map();
     [originCity, destinationCity, ...(Array.isArray(cities) ? cities : [])].forEach((c) => {
@@ -114,7 +90,7 @@ export default function InteractiveRouteMapTimeline({
     return map;
   }, [originCity, destinationCity, cities]);
 
-  // Build ordered route nodes (Origin -> Intermediate Stops/Transfers -> Destination)
+  // Ordered geographic nodes (Origin -> Intermediate Stops/Transfers -> Destination)
   const routeNodes = useMemo(() => {
     if (!service) return [];
     const nodes = [];
@@ -124,7 +100,6 @@ export default function InteractiveRouteMapTimeline({
       if (!geo) return;
       const prev = nodes[nodes.length - 1];
       if (prev && normalizeCityKey(prev.name) === key) {
-        // Merge timing/transfer info into existing node
         nodes[nodes.length - 1] = { ...prev, ...extra };
         return;
       }
@@ -135,8 +110,12 @@ export default function InteractiveRouteMapTimeline({
       });
     };
 
-    const origName = service.route?.origin_city?.city_name || originCity?.city_name || service.departure_location;
-    const destName = service.route?.destination_city?.city_name || destinationCity?.city_name || service.arrival_location;
+    const origName =
+      service.route?.origin_city?.city_name || originCity?.city_name || service.departure_location;
+    const destName =
+      service.route?.destination_city?.city_name ||
+      destinationCity?.city_name ||
+      service.arrival_location;
 
     if (Array.isArray(service.legs) && service.legs.length > 0) {
       service.legs.forEach((leg, idx) => {
@@ -156,7 +135,12 @@ export default function InteractiveRouteMapTimeline({
     } else if (Array.isArray(service.stops) && service.stops.length > 0) {
       service.stops.forEach((st, idx) => {
         pushNode(st.stop_city || st.stop_name, {
-          role: idx === 0 ? 'origin' : idx === service.stops.length - 1 ? 'destination' : 'stop',
+          role:
+            idx === 0
+              ? 'origin'
+              : idx === service.stops.length - 1
+              ? 'destination'
+              : 'stop',
           mode: service.transport_type,
           arrTime: st.arrival_time,
           depTime: st.departure_time,
@@ -183,58 +167,134 @@ export default function InteractiveRouteMapTimeline({
 
   useEffect(() => {
     setSelectedNodeIdx(0);
-    setZoom(1);
   }, [service?.id]);
 
-  // Build bounding-box projection for the SVG map (520 x 290)
-  const WIDTH = 520;
-  const HEIGHT = 290;
+  // Initialize Leaflet map once
+  useEffect(() => {
+    if (!mapHostRef.current || mapInstanceRef.current) return;
 
-  const { project, landPaths, projectedNodes } = useMemo(() => {
-    let minLat = 26.5;
-    let maxLat = 34.0;
-    let minLng = 74.0;
-    let maxLng = 80.5;
-
-    if (routeNodes.length > 0) {
-      const lats = routeNodes.map((n) => n.lat);
-      const lngs = routeNodes.map((n) => n.lng);
-      minLat = Math.min(...lats);
-      maxLat = Math.max(...lats);
-      minLng = Math.min(...lngs);
-      maxLng = Math.max(...lngs);
-    }
-
-    const latSpan = Math.max(1.8, maxLat - minLat);
-    const lngSpan = Math.max(2.4, maxLng - minLng);
-    const centerLat = (minLat + maxLat) / 2;
-    const centerLng = (minLng + maxLng) / 2;
-
-    const padFactor = 1.65 / zoom;
-    const viewLatSpan = latSpan * padFactor;
-    const viewLngSpan = Math.max(lngSpan * padFactor, viewLatSpan * (WIDTH / HEIGHT));
-
-    const proj = (lat, lng) => {
-      const x = ((lng - (centerLng - viewLngSpan / 2)) / viewLngSpan) * WIDTH;
-      const y = ((centerLat + viewLatSpan / 2 - lat) / viewLatSpan) * HEIGHT;
-      return [x, y];
-    };
-
-    const pNodes = routeNodes.map((n) => {
-      const [x, y] = proj(n.lat, n.lng);
-      return { ...n, x, y };
+    const map = L.map(mapHostRef.current, {
+      center: [30.4, 77.2],
+      zoom: 6,
+      zoomControl: false,
+      attributionControl: false,
+      scrollWheelZoom: true,
     });
 
-    return {
-      project: proj,
-      landPaths: buildLandPaths(proj),
-      projectedNodes: pNodes,
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      maxZoom: 18,
+      subdomains: 'abcd',
+    }).addTo(map);
+
+    const layerGroup = L.layerGroup().addTo(map);
+    mapInstanceRef.current = map;
+    layerGroupRef.current = layerGroup;
+
+    return () => {
+      map.remove();
+      mapInstanceRef.current = null;
+      layerGroupRef.current = null;
     };
-  }, [routeNodes, zoom]);
+  }, []);
 
-  const activeNode = projectedNodes[selectedNodeIdx] || projectedNodes[0] || null;
+  // Update markers & polylines when selected journey changes
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    const group = layerGroupRef.current;
+    if (!map || !group) return;
 
-  // Build timeline segments
+    group.clearLayers();
+    if (routeNodes.length === 0) return;
+
+    // Draw route segments
+    for (let i = 0; i < routeNodes.length - 1; i++) {
+      const a = routeNodes[i];
+      const b = routeNodes[i + 1];
+      const segMode = String(b.mode || a.mode || service?.transport_type || '').toLowerCase();
+      const isFlight = segMode === 'flight' || segMode === 'air';
+      const isRail = segMode === 'train' || segMode === 'rail';
+
+      const latlngs = isFlight
+        ? buildArcPoints(a.lat, a.lng, b.lat, b.lng)
+        : [
+            [a.lat, a.lng],
+            [b.lat, b.lng],
+          ];
+
+      L.polyline(latlngs, {
+        color: isFlight ? '#E8D5B5' : isRail ? '#7FB695' : '#C7AD85',
+        weight: isFlight ? 2.5 : 3,
+        opacity: 0.9,
+        dashArray: isFlight ? '6 6' : isRail ? '8 5' : undefined,
+      }).addTo(group);
+    }
+
+    // Draw city/stop markers
+    const bounds = [];
+    routeNodes.forEach((node, idx) => {
+      bounds.push([node.lat, node.lng]);
+      const isEndpoint = node.role === 'origin' || node.role === 'destination';
+      const isTransfer = node.role === 'transfer';
+
+      const fillColor =
+        node.role === 'origin'
+          ? '#C7AD85'
+          : node.role === 'destination'
+          ? '#34D399'
+          : isTransfer
+          ? '#F59E0B'
+          : '#E5E7EB';
+
+      const marker = L.circleMarker([node.lat, node.lng], {
+        radius: isEndpoint ? 7 : isTransfer ? 6 : 4.5,
+        color: '#060A10',
+        weight: 2,
+        fillColor,
+        fillOpacity: 1,
+      }).addTo(group);
+
+      const hubCodes = [
+        node.airportCode ? `Airport: ${node.airportCode}` : null,
+        node.railwayCode ? `Rail: ${node.railwayCode}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+
+      marker.bindPopup(
+        `<div style="font-family: sans-serif; color: #111827; min-width: 140px;">
+          <strong style="font-size: 13px;">${node.name}</strong>
+          ${node.state ? `<div style="font-size: 11px; color: #4B5563;">${node.state}</div>` : ''}
+          ${node.stopName ? `<div style="font-size: 11px; margin-top: 3px;">${node.stopName}</div>` : ''}
+          ${hubCodes ? `<div style="font-size: 10px; color: #065F46; margin-top: 3px;">${hubCodes}</div>` : ''}
+        </div>`
+      );
+
+      marker.on('click', () => {
+        setSelectedNodeIdx(idx);
+      });
+    });
+
+    if (bounds.length > 1) {
+      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 9 });
+    } else if (bounds.length === 1) {
+      map.setView(bounds[0], 8);
+    }
+  }, [routeNodes, service?.transport_type]);
+
+  const handleResetView = () => {
+    const map = mapInstanceRef.current;
+    if (!map || routeNodes.length === 0) return;
+    const bounds = routeNodes.map((n) => [n.lat, n.lng]);
+    if (bounds.length > 1) {
+      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 9 });
+    } else {
+      map.setView(bounds[0], 8);
+    }
+  };
+
+  const activeNode = routeNodes[selectedNodeIdx] || routeNodes[0] || null;
+
+  // Chronological timeline segments
   const timelineSegments = useMemo(() => {
     if (!service) return [];
     if (Array.isArray(service.legs) && service.legs.length > 0) {
@@ -248,7 +308,7 @@ export default function InteractiveRouteMapTimeline({
         arrTime: leg.arrival_time || '—',
         duration: leg.duration_minutes ? formatDuration(leg.duration_minutes) : null,
         cost: leg.fare ? `₹${Math.round(leg.fare).toLocaleString('en-IN')}` : null,
-        transferNote: idx < service.legs.length - 1 ? leg.transfer_note || 'Hub transfer' : null,
+        transferNote: idx < service.legs.length - 1 ? leg.transfer_note || 'Hub connection' : null,
       }));
     }
 
@@ -270,273 +330,221 @@ export default function InteractiveRouteMapTimeline({
 
   if (!service) {
     return (
-      <div className="rounded-xl bg-[#0B111A] border border-white/[0.12] p-6 text-center space-y-2">
-        <Compass className="w-7 h-7 text-[#C7AD85] mx-auto opacity-80" />
-        <p className="text-sm text-white font-atelier">Select a journey card to inspect its route map &amp; timeline</p>
+      <div className="rounded-lg bg-[#0B1017] border border-white/[0.08] p-8 text-center space-y-2">
+        <Compass className="w-6 h-6 text-[#9BA3B2] mx-auto" />
+        <p className="text-sm text-white">Select a journey to view its route map and timeline</p>
         <p className="text-xs text-[#858D99]">
-          Real coordinates, airport/rail hubs, and intermediate stops will update here.
+          Real geographic route geometry and transfer stops appear here.
         </p>
       </div>
     );
   }
 
+  const transferCount =
+    Array.isArray(service.legs) && service.legs.length > 1 ? service.legs.length - 1 : 0;
+
   return (
-    <div className="rounded-xl bg-[#0B111A] border border-[rgba(199,173,133,0.22)] overflow-hidden">
-      {/* Map Header */}
-      <div className="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between gap-2 bg-[#080D14]">
-        <div className="min-w-0">
-          <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C7AD85] block">
-            Interactive Corridor Map
-          </span>
-          <h3 className="text-sm font-medium text-white truncate">
-            {service.service_name}
-          </h3>
+    <div className="rounded-lg bg-[#0B1017] border border-white/[0.08] overflow-hidden divide-y divide-white/[0.08]">
+      {/* Selected Journey Summary Header */}
+      <div className="p-4 sm:p-5 space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <div className="flex items-center gap-2 text-xs text-[#9BA3B2]">
+              <ModeIcon mode={service.transport_type} className="w-3.5 h-3.5 text-[#C7AD85]" />
+              <span>{service.operator?.operator_name || service.transport_type}</span>
+              <span>&middot;</span>
+              <span>{transferCount === 0 ? 'Direct' : `${transferCount} Transfer`}</span>
+            </div>
+            <h3 className="font-atelier text-xl text-white leading-snug truncate">
+              {service.service_name}
+            </h3>
+          </div>
+          <div className="text-right shrink-0">
+            <div className="text-lg font-semibold text-white tabular-nums">
+              {service.total_price > 0
+                ? `₹${Math.round(service.total_price).toLocaleString('en-IN')}`
+                : 'Provider Fare'}
+            </div>
+            <div className="text-[11px] text-[#858D99]">
+              {formatDuration(service.duration_minutes)}
+            </div>
+          </div>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {service.isTravelRoute ? (
+            <>
+              {service.is_bookable && onBookRailRoute && (
+                <button
+                  type="button"
+                  onClick={() => onBookRailRoute(service.rawRoute)}
+                  className="h-9 px-4 rounded bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-xs font-semibold cursor-pointer"
+                >
+                  Book Rail &amp; Continue
+                </button>
+              )}
+              {onSelectAndContinueToHotels && (
+                <button
+                  type="button"
+                  onClick={() => onSelectAndContinueToHotels(service.rawRoute)}
+                  className="h-9 px-3.5 rounded bg-white/[0.05] hover:bg-white/[0.1] text-xs text-white cursor-pointer"
+                >
+                  Continue to Hotels &rarr;
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              {service.is_bookable ? (
+                <Link
+                  to={`/transport/${service.id}?date=${encodeURIComponent(departureDate)}&passengers=${passengers}&book=1`}
+                  className="h-9 px-4 rounded bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <span>Book Journey</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              ) : service.operator?.website ? (
+                <a
+                  href={service.operator.website}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="h-9 px-4 rounded bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <span>Operator Portal</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              ) : null}
+
+              <Link
+                to={`/transport/${service.id}?date=${encodeURIComponent(departureDate)}&passengers=${passengers}`}
+                className="h-9 px-3.5 rounded bg-white/[0.05] hover:bg-white/[0.1] text-xs text-[#E5E7EB] inline-flex items-center"
+              >
+                Full Details
+              </Link>
+
+              {onSelectAndContinueToHotels && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSelectAndContinueToHotels({
+                      id: service.id,
+                      name: service.service_name,
+                      carrier: service.operator?.operator_name,
+                      mode: service.transport_type,
+                      depTime: service.departure_time,
+                      arrTime: service.arrival_time,
+                      estimatedCostInr: service.total_price,
+                    })
+                  }
+                  className="h-9 px-3 rounded text-xs text-[#9BA3B2] hover:text-white cursor-pointer"
+                >
+                  Hotels &rarr;
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Real Interactive Tile Map */}
+      <div className="relative bg-[#070B10]">
+        <div
+          ref={mapHostRef}
+          className="w-full h-[260px] z-0"
+          aria-label={`Interactive route map for ${service.service_name}`}
+        />
+
+        {/* Map Zoom Controls */}
+        <div className="absolute top-3 right-3 z-[400] flex flex-col gap-1">
           <button
             type="button"
             aria-label="Zoom in map"
-            onClick={() => setZoom((z) => Math.min(2.4, Number((z + 0.35).toFixed(2))))}
-            className="w-7 h-7 rounded bg-[#101A14] border border-white/[0.14] text-[#C7AD85] hover:text-white flex items-center justify-center cursor-pointer"
+            onClick={() => mapInstanceRef.current?.zoomIn()}
+            className="w-7 h-7 rounded bg-[#0B1017]/90 border border-white/[0.14] text-white hover:border-[#C7AD85] flex items-center justify-center cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
             aria-label="Zoom out map"
-            onClick={() => setZoom((z) => Math.max(0.7, Number((z - 0.35).toFixed(2))))}
-            className="w-7 h-7 rounded bg-[#101A14] border border-white/[0.14] text-[#C7AD85] hover:text-white flex items-center justify-center cursor-pointer"
+            onClick={() => mapInstanceRef.current?.zoomOut()}
+            className="w-7 h-7 rounded bg-[#0B1017]/90 border border-white/[0.14] text-white hover:border-[#C7AD85] flex items-center justify-center cursor-pointer"
           >
             <Minus className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
-            aria-label="Reset map zoom"
-            onClick={() => setZoom(1)}
-            className="w-7 h-7 rounded bg-[#101A14] border border-white/[0.14] text-[#9BA3B2] hover:text-white flex items-center justify-center cursor-pointer"
+            aria-label="Reset map bounds"
+            onClick={handleResetView}
+            className="w-7 h-7 rounded bg-[#0B1017]/90 border border-white/[0.14] text-[#9BA3B2] hover:text-white flex items-center justify-center cursor-pointer"
           >
             <RotateCcw className="w-3 h-3" />
           </button>
         </div>
-      </div>
 
-      {/* SVG Geographic Map */}
-      <div className="relative bg-[#060A10] border-b border-white/[0.08]">
-        <svg
-          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-          className="w-full h-[250px] sm:h-[270px] block select-none"
-          role="img"
-          aria-label={`Route map for ${service.service_name}`}
-        >
-          {/* Subtle coordinate grid */}
-          <defs>
-            <pattern id="aveora-map-grid" width="40" height="40" patternUnits="userSpaceOnUse">
-              <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(199,173,133,0.06)" strokeWidth="1" />
-            </pattern>
-          </defs>
-          <rect width={WIDTH} height={HEIGHT} fill="url(#aveora-map-grid)" />
-
-          {/* Real land polygons */}
-          {landPaths.map((d, i) => (
-            <path
-              key={i}
-              d={d}
-              fill="rgba(20, 34, 26, 0.72)"
-              stroke="rgba(199, 173, 133, 0.2)"
-              strokeWidth="0.9"
-            />
-          ))}
-
-          {/* Route segments */}
-          {projectedNodes.map((node, idx) => {
-            if (idx === projectedNodes.length - 1) return null;
-            const next = projectedNodes[idx + 1];
-            const isFlight = String(next.mode || node.mode || service.transport_type).toLowerCase() === 'flight';
-            const isRail = String(next.mode || node.mode || service.transport_type).toLowerCase() === 'train';
-
-            const midX = (node.x + next.x) / 2;
-            const midY = (node.y + next.y) / 2 - (isFlight ? 34 : 12);
-            const pathD = `M ${node.x} ${node.y} Q ${midX} ${midY} ${next.x} ${next.y}`;
-
-            return (
-              <path
-                key={`seg-${idx}`}
-                d={pathD}
-                fill="none"
-                stroke={isFlight ? '#E8D5B5' : isRail ? '#91B39A' : '#C7AD85'}
-                strokeWidth={isFlight ? '2' : '2.2'}
-                strokeDasharray={isRail ? '5 4' : isFlight ? '3 3' : undefined}
-                strokeLinecap="round"
-                opacity="0.9"
-              />
-            );
-          })}
-
-          {/* City & Stop Markers */}
-          {projectedNodes.map((node, idx) => {
-            const isSelected = idx === selectedNodeIdx;
-            const isEndpoint = node.role === 'origin' || node.role === 'destination';
-            const isTransfer = node.role === 'transfer';
-
-            return (
-              <g
-                key={`${node.name}-${idx}`}
-                className="cursor-pointer"
-                onClick={() => setSelectedNodeIdx(idx)}
-              >
-                {isSelected && (
-                  <circle
-                    cx={node.x}
-                    cy={node.y}
-                    r={isEndpoint ? 13 : 10}
-                    fill="rgba(199, 173, 133, 0.2)"
-                  />
-                )}
-                <circle
-                  cx={node.x}
-                  cy={node.y}
-                  r={isEndpoint ? 6.5 : isTransfer ? 5.5 : 4}
-                  fill={
-                    node.role === 'origin'
-                      ? '#C7AD85'
-                      : node.role === 'destination'
-                      ? '#34D399'
-                      : isTransfer
-                      ? '#F59E0B'
-                      : '#E5E7EB'
-                  }
-                  stroke="#060A10"
-                  strokeWidth="2"
-                />
-                {(isEndpoint || isTransfer || isSelected || projectedNodes.length <= 4) && (
-                  <text
-                    x={node.x}
-                    y={node.y - 11}
-                    textAnchor="middle"
-                    fill={isSelected ? '#FFFFFF' : '#D1D5DB'}
-                    fontSize="10"
-                    fontFamily="ui-monospace, SFMono-Regular, monospace"
-                    fontWeight={isEndpoint || isSelected ? '600' : '400'}
-                  >
-                    {node.name}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-        </svg>
-
-        {/* Legend */}
-        <div className="px-3.5 py-2 bg-[#080D14]/90 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-[#9BA3B2]">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-[#C7AD85]" /> Origin
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-400" /> Destination
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-amber-400" /> Transfer / Stop
-            </span>
-          </div>
-          <span>Click any marker for hub info</span>
-        </div>
-      </div>
-
-      {/* Selected Marker Inspector */}
-      {activeNode && (
-        <div className="px-4 py-3 bg-[#0E1612] border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="space-y-0.5 min-w-0">
-            <div className="flex items-center gap-2">
+        {/* Selected Node Strip */}
+        {activeNode && (
+          <div className="px-4 py-2.5 bg-[#090E14] border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
               <MapPin className="w-3.5 h-3.5 text-[#C7AD85] shrink-0" />
-              <span className="font-semibold text-white">{activeNode.name}</span>
-              {activeNode.state && <span className="text-[#858D99]">· {activeNode.state}</span>}
+              <span className="font-medium text-white truncate">{activeNode.name}</span>
+              {activeNode.stopName && (
+                <span className="text-[#858D99] truncate hidden sm:inline">
+                  &middot; {activeNode.stopName}
+                </span>
+              )}
             </div>
-            {activeNode.stopName && (
-              <p className="text-[11px] text-[#A4ADA4] pl-5 truncate">{activeNode.stopName}</p>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
-            {activeNode.airportCode && (
-              <span className="px-2 py-0.5 rounded bg-[#080E0B] border border-[#C7AD85]/35 text-[#C7AD85]">
-                AIR: {activeNode.airportCode}
+            <div className="flex items-center gap-2 text-[11px] font-mono text-[#9BA3B2]">
+              {activeNode.airportCode && <span>AIR {activeNode.airportCode}</span>}
+              {activeNode.railwayCode && <span>RAIL {activeNode.railwayCode}</span>}
+              <span>
+                {activeNode.lat.toFixed(2)}°, {activeNode.lng.toFixed(2)}°
               </span>
-            )}
-            {activeNode.railwayCode && (
-              <span className="px-2 py-0.5 rounded bg-[#080E0B] border border-emerald-500/35 text-emerald-300">
-                RAIL: {activeNode.railwayCode}
-              </span>
-            )}
-            <span className="text-[#858D99]">
-              {activeNode.lat.toFixed(2)}°N, {activeNode.lng.toFixed(2)}°E
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* Journey Timeline */}
-      <div className="p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C7AD85]">
-            Journey Timeline
-          </span>
-          <span className="text-[11px] font-mono text-[#9BA3B2]">
-            Total {formatDuration(service.duration_minutes)}
-          </span>
-        </div>
-
-        {/* Sequence Pill Strip */}
-        {projectedNodes.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-white pb-1">
-            {projectedNodes.map((n, idx) => (
-              <React.Fragment key={`seq-${idx}`}>
-                <button
-                  type="button"
-                  onClick={() => setSelectedNodeIdx(idx)}
-                  className={`px-2 py-0.5 rounded border cursor-pointer transition-colors ${
-                    idx === selectedNodeIdx
-                      ? 'bg-[#C7AD85] text-[#05080D] border-[#C7AD85] font-semibold'
-                      : 'bg-[#060A10] text-[#D1D5DB] border-white/[0.12] hover:border-[#C7AD85]/50'
-                  }`}
-                >
-                  {n.name}
-                </button>
-                {idx < projectedNodes.length - 1 && (
-                  <ArrowRight className="w-3 h-3 text-[#C7AD85] shrink-0" />
-                )}
-              </React.Fragment>
-            ))}
+            </div>
           </div>
         )}
+      </div>
 
-        {/* Segment Breakdown */}
-        <div className="space-y-3 pt-1">
+      {/* Section C: Chronological Journey Timeline */}
+      <div className="p-4 sm:p-5 space-y-3.5">
+        <div className="flex items-center justify-between">
+          <h4 className="text-xs font-medium text-[#E5E7EB]">Journey Timeline</h4>
+          {routeNodes.length > 1 && (
+            <span className="text-xs text-[#858D99] truncate max-w-[220px]">
+              {routeNodes[0].name} &rarr; {routeNodes[routeNodes.length - 1].name}
+            </span>
+          )}
+        </div>
+
+        <div className="space-y-3">
           {timelineSegments.map((seg, idx) => (
-            <div key={seg.id} className="relative pl-5 border-l border-[#C7AD85]/35 space-y-1.5">
-              <span className="absolute -left-[5px] top-1 w-2.5 h-2.5 rounded-full bg-[#C7AD85] border-2 border-[#0B111A]" />
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase text-[#C7AD85]">
+            <div key={seg.id} className="relative pl-5 border-l border-white/[0.14] space-y-1.5">
+              <span className="absolute -left-[4.5px] top-1.5 w-2 h-2 rounded-full bg-[#C7AD85]" />
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 text-[#C7AD85] font-medium capitalize">
                   <ModeIcon mode={seg.mode} className="w-3.5 h-3.5" />
                   <span>{seg.mode}</span>
-                  <span className="text-[#858D99]">&bull; {seg.title}</span>
+                  <span className="text-[#858D99] font-normal">&middot; {seg.title}</span>
                 </span>
-                {seg.cost && <span className="text-xs font-mono text-white">{seg.cost}</span>}
+                {seg.cost && <span className="text-xs font-medium text-white tabular-nums">{seg.cost}</span>}
               </div>
 
               <div className="flex items-center justify-between gap-2 text-xs text-white">
                 <span className="truncate">
-                  <strong className="font-mono">{seg.depTime}</strong> {seg.from}
+                  <span className="font-mono text-[#D1D5DB] mr-1.5">{seg.depTime}</span>
+                  {seg.from}
                 </span>
-                <ArrowRight className="w-3.5 h-3.5 text-[#858D99] shrink-0" />
+                <ArrowRight className="w-3 h-3 text-[#858D99] shrink-0" />
                 <span className="truncate text-right">
-                  <strong className="font-mono">{seg.arrTime}</strong> {seg.to}
+                  <span className="font-mono text-[#D1D5DB] mr-1.5">{seg.arrTime}</span>
+                  {seg.to}
                 </span>
               </div>
 
               {seg.duration && (
-                <div className="text-[10.5px] font-mono text-[#858D99] flex items-center gap-1">
-                  <Clock className="w-3 h-3 text-[#C7AD85]" />
-                  <span>Segment duration: {seg.duration}</span>
+                <div className="text-[11px] text-[#858D99] flex items-center gap-1">
+                  <Clock className="w-3 h-3" />
+                  <span>{seg.duration}</span>
                 </div>
               )}
 
@@ -545,12 +553,12 @@ export default function InteractiveRouteMapTimeline({
                   {seg.stops.slice(1, -1).map((st) => (
                     <div
                       key={st.id || st.stop_order}
-                      className="flex items-center justify-between text-[11px] text-[#9BA3B2] bg-[#060A10] px-2.5 py-1 rounded border border-white/[0.06]"
+                      className="flex items-center justify-between text-[11px] text-[#9BA3B2] pl-2 border-l border-white/[0.08]"
                     >
                       <span className="truncate">
-                        {st.stop_city} · {st.stop_name}
+                        {st.stop_city} &middot; {st.stop_name}
                       </span>
-                      <span className="font-mono text-[10px] text-[#C7AD85] shrink-0 ml-2">
+                      <span className="font-mono text-[10.5px] text-[#858D99] shrink-0 ml-2">
                         {st.arrival_time || st.departure_time || 'Stop'}
                       </span>
                     </div>
@@ -559,8 +567,8 @@ export default function InteractiveRouteMapTimeline({
               )}
 
               {seg.transferNote && idx < timelineSegments.length - 1 && (
-                <div className="mt-1.5 px-2.5 py-1 rounded bg-amber-500/10 border border-amber-500/25 text-[10.5px] font-mono text-amber-200">
-                  Transfer: {seg.transferNote}
+                <div className="text-[11px] text-amber-300/90 pt-0.5">
+                  Connection: {seg.transferNote}
                 </div>
               )}
             </div>
