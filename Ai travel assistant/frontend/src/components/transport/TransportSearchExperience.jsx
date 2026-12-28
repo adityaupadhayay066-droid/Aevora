@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -10,15 +10,19 @@ import {
   Clock,
   Compass,
   ExternalLink,
+  GitBranch,
   MapPin,
   Plane,
   Search,
   ShieldCheck,
+  Sparkles,
   Train,
   Users,
+  Zap,
 } from 'lucide-react';
 import { transportApi } from '../../services/api';
 import { SkeletonBlock } from '../ui/Skeleton';
+import InteractiveRouteMapTimeline from './InteractiveRouteMapTimeline';
 
 const MODE_TABS = [
   { id: 'all', label: 'All Modes', icon: Compass },
@@ -47,6 +51,9 @@ export default function TransportSearchExperience({
   defaultDestination = 'Manali',
   defaultDate = '',
   defaultPassengers = 2,
+  extraRoutes = [],
+  onBookRailRoute,
+  onSelectAndContinueToHotels,
 }) {
   const todayISO = new Date().toISOString().slice(0, 10);
 
@@ -59,14 +66,34 @@ export default function TransportSearchExperience({
   const [sortBy, setSortBy] = useState('price_low');
 
   const [cities, setCities] = useState([]);
+  const [originCity, setOriginCity] = useState(null);
+  const [destinationCity, setDestinationCity] = useState(null);
   const [originOpen, setOriginOpen] = useState(false);
   const [destOpen, setDestOpen] = useState(false);
 
   const [results, setResults] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
+  const [selectedServiceId, setSelectedServiceId] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [hasSearched, setHasSearched] = useState(false);
+
+  // Sync with parent TravelBookingPage search inputs when they change
+  useEffect(() => {
+    if (defaultOrigin) setOrigin(defaultOrigin);
+  }, [defaultOrigin]);
+
+  useEffect(() => {
+    if (defaultDestination) setDestination(defaultDestination);
+  }, [defaultDestination]);
+
+  useEffect(() => {
+    if (defaultDate) setDepartureDate(defaultDate);
+  }, [defaultDate]);
+
+  useEffect(() => {
+    if (defaultPassengers) setPassengers(Math.max(1, Number(defaultPassengers) || 1));
+  }, [defaultPassengers]);
 
   useEffect(() => {
     let active = true;
@@ -106,10 +133,15 @@ export default function TransportSearchExperience({
           max_price: (overrides.maxPrice ?? maxPrice) < 12000 ? overrides.maxPrice ?? maxPrice : undefined,
           sort_by: overrides.sortBy ?? sortBy,
         });
-        setResults(Array.isArray(res?.results) ? res.results : []);
-        setTotalCount(Number(res?.totalCount ?? res?.results?.length ?? 0));
+        const list = Array.isArray(res?.results) ? res.results : [];
+        setResults(list);
+        setOriginCity(res?.originCity || null);
+        setDestinationCity(res?.destinationCity || null);
+        setTotalCount(Number(res?.totalCount ?? list.length ?? 0));
       } catch (err) {
         setResults([]);
+        setOriginCity(null);
+        setDestinationCity(null);
         setTotalCount(0);
         setErrorMsg(
           err?.response?.data?.message || 'Unable to fetch transport services from the backend.'
@@ -123,7 +155,100 @@ export default function TransportSearchExperience({
 
   useEffect(() => {
     executeSearch();
-  }, [transportType, sortBy]);
+  }, [transportType, sortBy, defaultOrigin, defaultDestination, defaultDate]);
+
+  // Merge any extra backend routes (e.g., direct IRCTC trains from /api/travel/routes) without duplicating
+  const unifiedResults = useMemo(() => {
+    const base = Array.isArray(results) ? [...results] : [];
+    if (Array.isArray(extraRoutes) && extraRoutes.length > 0 && transportType === 'all') {
+      const existingNames = new Set(base.map((b) => String(b.service_name || '').toLowerCase()));
+      extraRoutes.forEach((rt) => {
+        const nameKey = String(rt.name || '').toLowerCase();
+        if (existingNames.has(nameKey)) return;
+        const mappedType =
+          rt.mode === 'air' ? 'flight' : rt.mode === 'road' ? 'bus' : rt.mode === 'rail' ? 'train' : 'train';
+        const price = Number(rt.estimatedCostInr || 0);
+        if (maxPrice < 12000 && price > maxPrice) return;
+        base.push({
+          id: `travel-${rt.id}`,
+          isTravelRoute: true,
+          rawRoute: rt,
+          service_name: rt.name,
+          transport_type: mappedType,
+          operator: { operator_name: rt.carrier || 'Aveora Rail' },
+          departure_location: origin,
+          arrival_location: destination,
+          departure_time: rt.depTime || '—',
+          arrival_time: rt.arrTime || '—',
+          duration_minutes: Number(rt.durationMin || 0),
+          base_fare: price,
+          taxes: 0,
+          total_price: price,
+          available_seats: null,
+          is_bookable: Boolean(rt.isBookableTrain),
+          availability_status: rt.availabilityLabel || 'Schedule Verified',
+          cancellation_policy: `Schedule: ${rt.runningDays || 'Check provider'}`,
+          legs: null,
+          stops: [],
+        });
+      });
+    }
+    return base;
+  }, [results, extraRoutes, transportType, maxPrice, origin, destination]);
+
+  // Compute authoritative backend-grounded badges (only when supported by actual data)
+  const badgeStats = useMemo(() => {
+    if (unifiedResults.length === 0) {
+      return { fastestId: null, cheapestId: null, recommendedId: null, hasDirectTrain: false };
+    }
+    const validDur = unifiedResults.filter((r) => Number(r.duration_minutes) > 0);
+    const validPrice = unifiedResults.filter((r) => Number(r.total_price) > 0);
+
+    const fastestId =
+      validDur.length > 1
+        ? validDur.reduce((min, cur) => (cur.duration_minutes < min.duration_minutes ? cur : min), validDur[0]).id
+        : null;
+
+    const cheapestId =
+      validPrice.length > 1
+        ? validPrice.reduce((min, cur) => (cur.total_price < min.total_price ? cur : min), validPrice[0]).id
+        : null;
+
+    // Balanced score for Recommended (fewer transfers + reasonable duration + price)
+    const scored = unifiedResults.map((r) => {
+      const transfers = Array.isArray(r.legs) && r.legs.length > 1 ? r.legs.length - 1 : 0;
+      const durScore = Number(r.duration_minutes) || 9999;
+      const priceScore = (Number(r.total_price) || 99999) / 10;
+      return { id: r.id, score: transfers * 300 + durScore + priceScore };
+    });
+    const recommendedId =
+      scored.length > 1
+        ? scored.reduce((best, cur) => (cur.score < best.score ? cur : best), scored[0]).id
+        : unifiedResults[0]?.id;
+
+    const hasDirectTrain = unifiedResults.some(
+      (r) => r.transport_type === 'train' && (!Array.isArray(r.legs) || r.legs.length <= 1)
+    );
+
+    return { fastestId, cheapestId, recommendedId, hasDirectTrain };
+  }, [unifiedResults]);
+
+  // Keep selectedServiceId synced to a valid result
+  useEffect(() => {
+    if (unifiedResults.length === 0) {
+      setSelectedServiceId(null);
+      return;
+    }
+    const stillExists = unifiedResults.some((r) => r.id === selectedServiceId);
+    if (!stillExists) {
+      setSelectedServiceId(unifiedResults[0].id);
+    }
+  }, [unifiedResults, selectedServiceId]);
+
+  const selectedService = useMemo(
+    () => unifiedResults.find((r) => r.id === selectedServiceId) || unifiedResults[0] || null,
+    [unifiedResults, selectedServiceId]
+  );
 
   const filterCitySuggestions = (query) => {
     const clean = String(query || '').trim().toLowerCase();
@@ -387,18 +512,26 @@ export default function TransportSearchExperience({
         </div>
       )}
 
-      {/* Results */}
+      {/* Results: Hybrid Two-Column A + C Layout */}
       {isLoading ? (
-        <div className="space-y-3">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="p-5 rounded-xl bg-[#060A10] border border-white/[0.08] space-y-3">
-              <SkeletonBlock className="h-5 w-1/3" />
-              <SkeletonBlock className="h-4 w-2/3" />
-              <SkeletonBlock className="h-8 w-full" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-7 space-y-3">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="p-5 rounded-xl bg-[#060A10] border border-white/[0.08] space-y-3">
+                <SkeletonBlock className="h-5 w-1/3" />
+                <SkeletonBlock className="h-4 w-2/3" />
+                <SkeletonBlock className="h-8 w-full" />
+              </div>
+            ))}
+          </div>
+          <div className="lg:col-span-5">
+            <div className="p-5 rounded-xl bg-[#060A10] border border-white/[0.08] space-y-3">
+              <SkeletonBlock className="h-60 w-full" />
+              <SkeletonBlock className="h-24 w-full" />
             </div>
-          ))}
+          </div>
         </div>
-      ) : hasSearched && results.length === 0 ? (
+      ) : hasSearched && unifiedResults.length === 0 ? (
         <div className="p-8 rounded-xl bg-[#060A10] border border-white/[0.1] text-center space-y-2">
           <p className="text-sm text-white">
             No transport services matched {origin} → {destination}.
@@ -408,114 +541,247 @@ export default function TransportSearchExperience({
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
-          <div className="text-xs font-mono text-[#9BA3B2]">
-            Showing {results.length} of {totalCount} matching services
+        <div className="space-y-4">
+          {/* Intelligent Direct-Rail Advisory Banner when no direct train exists */}
+          {hasSearched && !badgeStats.hasDirectTrain && (
+            <div className="p-3.5 rounded-lg bg-[#101A14] border border-[#C7AD85]/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-[#E5E7EB]">
+                <GitBranch className="w-4 h-4 text-[#C7AD85] shrink-0" />
+                <span>
+                  No direct train corridor returned between <strong className="text-white">{origin}</strong> and{' '}
+                  <strong className="text-white">{destination}</strong>. Showing verified connecting trains, flights,
+                  Volvo buses, and multimodal combinations ranked by duration, price &amp; transfers.
+                </span>
+              </div>
+              <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#C7AD85]">
+                {unifiedResults.length} Verified Options
+              </span>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between text-xs font-mono text-[#9BA3B2]">
+            <span>
+              Showing {unifiedResults.length} of {Math.max(totalCount, unifiedResults.length)} journeys · Click any card to inspect route map &amp; timeline
+            </span>
           </div>
-          {results.map((svc) => (
-            <article
-              key={svc.id}
-              className="p-5 rounded-xl bg-[#060A10] border border-white/[0.12] hover:border-[#C7AD85]/45 transition-colors space-y-4"
-            >
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                {/* Operator & Service */}
-                <div className="space-y-1.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-[#0B111A] border border-white/[0.12] text-[10px] font-mono uppercase tracking-[0.14em] text-[#C7AD85]">
-                      <ModeBadgeIcon type={svc.transport_type} />
-                      {svc.operator?.operator_name || svc.transport_type}
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-mono ${
-                        svc.is_bookable
-                          ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                          : 'bg-[#101A14] text-[#C7AD85] border border-[#C7AD85]/30'
-                      }`}
-                    >
-                      {svc.availability_status}
-                    </span>
-                  </div>
-                  <h3 className="font-atelier text-xl sm:text-2xl text-white">
-                    {svc.service_name}
-                  </h3>
-                </div>
 
-                {/* Timings */}
-                <div className="flex items-center gap-4 text-xs">
-                  <div>
-                    <div className="font-mono text-base font-semibold text-white">{svc.departure_time}</div>
-                    <div className="text-[#9BA3B2] max-w-[160px] truncate">{svc.departure_location}</div>
-                  </div>
-                  <div className="text-center px-2">
-                    <div className="text-[10px] font-mono text-[#C7AD85] flex items-center gap-1 justify-center">
-                      <Clock className="w-3 h-3" />
-                      {formatDuration(svc.duration_minutes)}
-                    </div>
-                    {svc.distance_km && (
-                      <div className="text-[10px] font-mono text-[#858D99]">{svc.distance_km} km</div>
-                    )}
-                  </div>
-                  <div>
-                    <div className="font-mono text-base font-semibold text-white">{svc.arrival_time}</div>
-                    <div className="text-[#9BA3B2] max-w-[160px] truncate">{svc.arrival_location}</div>
-                  </div>
-                </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* LEFT COLUMN (58%): Premium Journey Cards */}
+            <div className="lg:col-span-7 space-y-3.5">
+              {unifiedResults.map((svc) => {
+                const isSelected = selectedService?.id === svc.id;
+                const transferCount = Array.isArray(svc.legs) && svc.legs.length > 1 ? svc.legs.length - 1 : 0;
+                const stopNames = Array.isArray(svc.stops) && svc.stops.length > 2
+                  ? svc.stops.slice(1, -1).map((s) => s.stop_city || s.stop_name)
+                  : [];
 
-                {/* Price */}
-                <div className="text-left lg:text-right shrink-0">
-                  <div className="text-xl font-mono font-semibold text-white">
-                    ₹{Math.round(svc.total_price).toLocaleString('en-IN')}
-                  </div>
-                  <div className="text-[10.5px] font-mono text-[#858D99]">
-                    Base ₹{Math.round(svc.base_fare).toLocaleString('en-IN')}
-                    {svc.taxes > 0 ? ` + ₹${Math.round(svc.taxes)} tax` : ' · Incl. taxes'}
-                  </div>
-                  {svc.available_seats !== null && (
-                    <div className="text-[11px] text-emerald-400 font-mono">
-                      {svc.available_seats} seats available
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Footer Actions */}
-              <div className="pt-3 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
-                <div className="text-[11px] text-[#858D99] flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#C7AD85]" />
-                  <span>{svc.cancellation_policy || 'Check operator terms before booking'}</span>
-                </div>
-
-                <div className="flex items-center gap-2.5">
-                  <Link
-                    to={`/transport/${svc.id}?date=${encodeURIComponent(departureDate)}&passengers=${passengers}`}
-                    className="h-9 px-4 rounded-[4px] bg-[#0B111A] hover:border-[#C7AD85] border border-white/[0.16] text-xs text-white inline-flex items-center gap-1.5"
+                return (
+                  <article
+                    key={svc.id}
+                    onClick={() => setSelectedServiceId(svc.id)}
+                    className={`p-5 rounded-xl border transition-all cursor-pointer space-y-4 ${
+                      isSelected
+                        ? 'bg-[#101820] border-[#C7AD85] shadow-[0_0_0_1px_rgba(199,173,133,0.25)]'
+                        : 'bg-[#060A10] border-white/[0.12] hover:border-[#C7AD85]/45'
+                    }`}
                   >
-                    <span>View Details</span>
-                    <ArrowRight className="w-3.5 h-3.5 text-[#C7AD85]" />
-                  </Link>
+                    {/* Top Badges Row */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-[#0B111A] border border-white/[0.12] text-[10px] font-mono uppercase tracking-[0.14em] text-[#C7AD85]">
+                          <ModeBadgeIcon type={svc.transport_type} />
+                          {svc.operator?.operator_name || svc.transport_type}
+                        </span>
 
-                  {svc.is_bookable ? (
-                    <Link
-                      to={`/transport/${svc.id}?date=${encodeURIComponent(departureDate)}&passengers=${passengers}&book=1`}
-                      className="h-9 px-4 rounded-[4px] bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5"
+                        {badgeStats.recommendedId === svc.id && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#C7AD85]/15 border border-[#C7AD85]/40 text-[10px] font-mono text-[#C7AD85]">
+                            <Sparkles className="w-2.5 h-2.5" /> Recommended
+                          </span>
+                        )}
+                        {badgeStats.fastestId === svc.id && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-[10px] font-mono text-sky-300">
+                            <Zap className="w-2.5 h-2.5" /> Fastest
+                          </span>
+                        )}
+                        {badgeStats.cheapestId === svc.id && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-[10px] font-mono text-emerald-300">
+                            Lowest Price
+                          </span>
+                        )}
+                        {transferCount === 0 && (
+                          <span className="px-2 py-0.5 rounded bg-white/[0.04] border border-white/[0.1] text-[10px] font-mono text-[#B8BEC7]">
+                            Direct Route
+                          </span>
+                        )}
+                      </div>
+
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-mono ${
+                          svc.is_bookable
+                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                            : 'bg-[#101A14] text-[#C7AD85] border border-[#C7AD85]/30'
+                        }`}
+                      >
+                        {svc.availability_status}
+                      </span>
+                    </div>
+
+                    {/* Title + Timings + Price */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="space-y-2 min-w-0 flex-1">
+                        <h3 className="font-atelier text-xl sm:text-2xl text-white leading-snug">
+                          {svc.service_name}
+                        </h3>
+
+                        <div className="flex flex-wrap items-center gap-4 text-xs">
+                          <div>
+                            <div className="font-mono text-base font-semibold text-white">{svc.departure_time}</div>
+                            <div className="text-[#9BA3B2] max-w-[170px] truncate">{svc.departure_location}</div>
+                          </div>
+                          <div className="text-center px-2">
+                            <div className="text-[10px] font-mono text-[#C7AD85] flex items-center gap-1 justify-center">
+                              <Clock className="w-3 h-3" />
+                              {formatDuration(svc.duration_minutes)}
+                            </div>
+                            <div className="text-[10px] font-mono text-[#858D99]">
+                              {transferCount === 0 ? 'Non-stop' : `${transferCount} Transfer`}
+                              {svc.distance_km ? ` · ${svc.distance_km} km` : ''}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="font-mono text-base font-semibold text-white">{svc.arrival_time}</div>
+                            <div className="text-[#9BA3B2] max-w-[170px] truncate">{svc.arrival_location}</div>
+                          </div>
+                        </div>
+
+                        {stopNames.length > 0 && (
+                          <p className="text-[11px] text-[#858D99] truncate">
+                            Via: <span className="text-[#C7D0C7]">{stopNames.join(' · ')}</span>
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="text-left sm:text-right shrink-0">
+                        <div className="text-2xl font-mono font-semibold text-[#C7AD85] tabular-nums">
+                          {svc.total_price > 0
+                            ? `₹${Math.round(svc.total_price).toLocaleString('en-IN')}`
+                            : 'Provider Fare'}
+                        </div>
+                        {svc.total_price > 0 && (
+                          <div className="text-[10.5px] font-mono text-[#858D99]">
+                            Base ₹{Math.round(svc.base_fare || svc.total_price).toLocaleString('en-IN')}
+                            {svc.taxes > 0 ? ` + ₹${Math.round(svc.taxes)} tax` : ' · Incl. taxes'}
+                          </div>
+                        )}
+                        {svc.available_seats !== null && svc.available_seats !== undefined && (
+                          <div className="text-[11px] text-emerald-400 font-mono">
+                            {svc.available_seats} seats available
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Footer Actions */}
+                    <div
+                      className="pt-3 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-3"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <span>Book Now</span>
-                    </Link>
-                  ) : svc.operator?.website ? (
-                    <a
-                      href={svc.operator.website}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="h-9 px-3.5 rounded-[4px] bg-[#142019] border border-[#C7AD85]/30 text-[11px] text-[#C7AD85] hover:text-white inline-flex items-center gap-1.5"
-                    >
-                      <span>Operator Portal</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  ) : null}
-                </div>
-              </div>
-            </article>
-          ))}
+                      <div className="text-[11px] text-[#858D99] flex items-center gap-1.5">
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#C7AD85] shrink-0" />
+                        <span className="truncate max-w-[230px]">
+                          {svc.cancellation_policy || 'Check operator terms before booking'}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {svc.isTravelRoute ? (
+                          <>
+                            {svc.is_bookable && onBookRailRoute && (
+                              <button
+                                type="button"
+                                onClick={() => onBookRailRoute(svc.rawRoute)}
+                                className="h-9 px-4 rounded-[4px] bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-xs font-semibold uppercase tracking-[0.14em] cursor-pointer"
+                              >
+                                Book Rail &amp; Continue
+                              </button>
+                            )}
+                            {onSelectAndContinueToHotels && (
+                              <button
+                                type="button"
+                                onClick={() => onSelectAndContinueToHotels(svc.rawRoute)}
+                                className="h-9 px-3.5 rounded-[4px] bg-[#0B111A] hover:border-[#C7AD85] border border-white/[0.16] text-xs text-[#C7AD85] cursor-pointer"
+                              >
+                                Select &rarr; Hotels
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <Link
+                              to={`/transport/${svc.id}?date=${encodeURIComponent(departureDate)}&passengers=${passengers}`}
+                              className="h-9 px-3.5 rounded-[4px] bg-[#0B111A] hover:border-[#C7AD85] border border-white/[0.16] text-xs text-white inline-flex items-center gap-1.5"
+                            >
+                              <span>View Details</span>
+                              <ArrowRight className="w-3.5 h-3.5 text-[#C7AD85]" />
+                            </Link>
+
+                            {svc.is_bookable ? (
+                              <Link
+                                to={`/transport/${svc.id}?date=${encodeURIComponent(departureDate)}&passengers=${passengers}&book=1`}
+                                className="h-9 px-4 rounded-[4px] bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5"
+                              >
+                                <span>Book Now</span>
+                              </Link>
+                            ) : svc.operator?.website ? (
+                              <a
+                                href={svc.operator.website}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="h-9 px-3.5 rounded-[4px] bg-[#142019] border border-[#C7AD85]/30 text-[11px] text-[#C7AD85] hover:text-white inline-flex items-center gap-1.5"
+                              >
+                                <span>Operator Portal</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            ) : null}
+
+                            {onSelectAndContinueToHotels && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onSelectAndContinueToHotels({
+                                    id: svc.id,
+                                    name: svc.service_name,
+                                    carrier: svc.operator?.operator_name,
+                                    mode: svc.transport_type,
+                                    depTime: svc.departure_time,
+                                    arrTime: svc.arrival_time,
+                                    estimatedCostInr: svc.total_price,
+                                  })
+                                }
+                                className="h-9 px-3 rounded-[4px] bg-[#0B111A] hover:border-[#C7AD85] border border-white/[0.14] text-[11px] font-mono text-[#C7AD85] cursor-pointer"
+                              >
+                                Hotels &rarr;
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* RIGHT COLUMN (42%): Interactive Route Map + Journey Timeline */}
+            <div className="lg:col-span-5 lg:sticky lg:top-24">
+              <InteractiveRouteMapTimeline
+                service={selectedService}
+                originCity={originCity}
+                destinationCity={destinationCity}
+                cities={cities}
+              />
+            </div>
+          </div>
         </div>
       )}
     </section>
