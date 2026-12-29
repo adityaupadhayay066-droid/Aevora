@@ -469,9 +469,12 @@ const loginUser = async (req, res) => {
 
         // ─── Brute-force lockout check ───
         if (user.suspended_until && new Date() < new Date(user.suspended_until)) {
-            const minutesLeft = Math.ceil((new Date(user.suspended_until) - new Date()) / 1000 / 60);
+            const msLeft = new Date(user.suspended_until) - new Date();
+            const hoursLeft = Math.ceil(msLeft / (1000 * 60 * 60));
+            const minutesLeft = Math.ceil(msLeft / (1000 * 60));
+            const timeLabel = minutesLeft >= 60 ? `${hoursLeft} hour(s)` : `${minutesLeft} minute(s)`;
             return res.status(403).json({
-                message: `Account temporarily locked due to too many failed login attempts. Try again in ${minutesLeft} minute(s).`,
+                message: `Too many failed login attempts. The website is locked for 24 hours. Try again in ${timeLabel}.`,
                 locked_until: user.suspended_until
             });
         }
@@ -481,7 +484,7 @@ const loginUser = async (req, res) => {
         if (!isMatch) {
             user.failed_attempts = (user.failed_attempts || 0) + 1;
             if (user.failed_attempts >= 5) {
-                user.suspended_until = new Date(Date.now() + 15 * 60 * 1000); // 15 min lock
+                user.suspended_until = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hour lock
                 user.failed_attempts = 0;
                 await user.save();
                 await UserActivityLog.create({
@@ -491,7 +494,7 @@ const loginUser = async (req, res) => {
                     device_info: userAgent
                 });
                 return res.status(403).json({
-                    message: 'Too many failed login attempts. Your account has been locked for 15 minutes.',
+                    message: 'Too many failed login attempts. The website is locked for 24 hours.',
                     locked_until: user.suspended_until
                 });
             }
@@ -503,7 +506,7 @@ const loginUser = async (req, res) => {
                 device_info: userAgent
             });
             return res.status(401).json({
-                message: 'Invalid email or password.'
+                message: 'The password is incorrect.'
             });
         }
 

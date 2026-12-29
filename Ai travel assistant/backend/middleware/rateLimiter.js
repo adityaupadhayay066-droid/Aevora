@@ -126,16 +126,17 @@ const apiLimiter = rateLimit({
     skip: shouldSkip,
 });
 
-// Login limiter (prevents brute-force, 15m window)
+// Login limiter (prevents brute-force, 24h lockout window)
+const LOGIN_LOCKOUT_WINDOW_MS = Number(process.env.RATELIMIT_LOGIN_WINDOW_MS) || 24 * 60 * 60 * 1000; // 24 hours
 const loginLimiter = rateLimit({
-    windowMs: AUTH_WINDOW_MS,
-    max: Number(process.env.RATELIMIT_LOGIN_MAX) || 10,
+    windowMs: LOGIN_LOCKOUT_WINDOW_MS,
+    max: Number(process.env.RATELIMIT_LOGIN_MAX) || 5,
     keyGenerator: getClientIp,
     store: createRedisStore('ratelimit:login:', { failClosed: true }),
     skipSuccessfulRequests: true,
     message: { 
         success: false, 
-        message: 'Too many failed login attempts. Please wait 15 minutes before trying again.' 
+        message: 'Too many failed login attempts. The website is locked for 24 hours.' 
     },
     standardHeaders: true,
     legacyHeaders: false,

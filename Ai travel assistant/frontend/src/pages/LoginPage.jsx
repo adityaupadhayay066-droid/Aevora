@@ -18,6 +18,7 @@ import { useAuth } from '../context/AuthContext';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REMEMBERED_EMAIL_KEY = 'aveora_remembered_email';
+const LOGIN_LOCKOUT_KEY = 'aveora_login_lockout_until';
 
 function resolveSafeRedirect(locationStateFrom, queryRedirect) {
   const candidate =
@@ -107,6 +108,15 @@ export default function LoginPage({ defaultMode } = {}) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [googleNotice, setGoogleNotice] = useState('');
+  const [lockoutUntil, setLockoutUntil] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem(LOGIN_LOCKOUT_KEY));
+      return saved && saved > Date.now() ? saved : null;
+    } catch {
+      return null;
+    }
+  });
+  const isLoginLocked = !isRegister && Boolean(lockoutUntil && Date.now() < lockoutUntil);
 
   const nameRef = useRef(null);
   const emailRef = useRef(null);
@@ -278,6 +288,10 @@ export default function LoginPage({ defaultMode } = {}) {
           setFormError(res.error || 'Registration could not be completed.');
         }
       } else {
+        if (isLoginLocked) {
+          setFormError('Too many failed login attempts. The website is locked for 24 hours.');
+          return;
+        }
         const res = await login(email.trim(), password);
 
         try {
@@ -299,9 +313,25 @@ export default function LoginPage({ defaultMode } = {}) {
         }
 
         if (res.success) {
+          try {
+            localStorage.removeItem(LOGIN_LOCKOUT_KEY);
+          } catch {
+            // Ignore storage errors
+          }
+          setLockoutUntil(null);
           navigate(redirectTarget, { replace: true });
         } else {
-          setFormError(res.error || 'Invalid email or password.');
+          const errMsg = res.error || 'The password is incorrect.';
+          if (/locked|24 hours/i.test(errMsg)) {
+            const until = Date.now() + 24 * 60 * 60 * 1000;
+            setLockoutUntil(until);
+            try {
+              localStorage.setItem(LOGIN_LOCKOUT_KEY, String(until));
+            } catch {
+              // Ignore storage errors
+            }
+          }
+          setFormError(errMsg);
         }
       }
     } catch (_err) {
@@ -601,6 +631,7 @@ export default function LoginPage({ defaultMode } = {}) {
                     dirty.password && fieldErrors.password ? 'auth-password-error' : undefined
                   }
                   value={password}
+                  disabled={isLoginLocked}
                   onBlur={() => handleFieldBlur('password')}
                   onChange={(e) =>
                     handleFieldChange('password', e.target.value, setPassword)
