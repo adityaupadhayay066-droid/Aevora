@@ -19,7 +19,7 @@ async function seedTransportSystem() {
     { city_name: 'Chandigarh', state: 'Chandigarh', country: 'India', airport_code: 'IXC', railway_station_code: 'CDG', latitude: 30.7333, longitude: 76.7794 },
     { city_name: 'Bilaspur', state: 'Himachal Pradesh', country: 'India', airport_code: null, railway_station_code: null, latitude: 31.3413, longitude: 76.7623 },
     { city_name: 'Mandi', state: 'Himachal Pradesh', country: 'India', airport_code: null, railway_station_code: null, latitude: 31.7087, longitude: 76.9320 },
-    { city_name: 'Kullu', state: 'Himachal Pradesh', country: 'India', airport_code: 'KUU', railway_station_code: null, latitude: 31.9579, longitude: 77.1095 },
+    { city_name: 'Kullu', state: 'Himachal Pradesh', country: 'India', airport_code: null, railway_station_code: null, latitude: 31.9579, longitude: 77.1095 },
     { city_name: 'Bhuntar', state: 'Himachal Pradesh', country: 'India', airport_code: 'KUU', railway_station_code: null, latitude: 31.8812, longitude: 77.1520 },
   ];
 
@@ -569,6 +569,48 @@ async function seedTransportSystem() {
     },
   ];
 
+  function toMinutes(hhmm) {
+    const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return null;
+    return Number(m[1]) * 60 + Number(m[2]);
+  }
+
+  function formatMinutes(total) {
+    const wrapped = ((total % 1440) + 1440) % 1440;
+    const h = String(Math.floor(wrapped / 60)).padStart(2, '0');
+    const m = String(wrapped % 60).padStart(2, '0');
+    return `${h}:${m}`;
+  }
+
+  function buildServiceStops(templateStops, serviceDepTime, serviceArrTime, serviceDurMin) {
+    if (!Array.isArray(templateStops) || templateStops.length === 0) return [];
+    const baseDep = toMinutes(serviceDepTime);
+    const tplStart = toMinutes(templateStops[0].departure_time || templateStops[0].arrival_time);
+    const tplEnd = toMinutes(templateStops[templateStops.length - 1].arrival_time || templateStops[templateStops.length - 1].departure_time);
+    if (baseDep === null || tplStart === null || tplEnd === null) return templateStops;
+
+    const tplSpan = ((tplEnd - tplStart) + 1440) % 1440 || 1;
+    const scale = (Number(serviceDurMin) || tplSpan) / tplSpan;
+
+    return templateStops.map((st, idx) => {
+      if (idx === 0) {
+        return { ...st, arrival_time: null, departure_time: serviceDepTime };
+      }
+      if (idx === templateStops.length - 1) {
+        return { ...st, arrival_time: serviceArrTime, departure_time: null };
+      }
+      const stArr = toMinutes(st.arrival_time);
+      const stDep = toMinutes(st.departure_time);
+      const arrOffset = stArr !== null ? Math.round((((stArr - tplStart) + 1440) % 1440) * scale) : null;
+      const depOffset = stDep !== null ? Math.round((((stDep - tplStart) + 1440) % 1440) * scale) : null;
+      return {
+        ...st,
+        arrival_time: arrOffset !== null ? formatMinutes(baseDep + arrOffset) : st.arrival_time,
+        departure_time: depOffset !== null ? formatMinutes(baseDep + depOffset) : st.departure_time,
+      };
+    });
+  }
+
   for (const s of servicesSpec) {
     const operator = operatorsByKey[s.op];
     let svc = await TransportService.findOne({
@@ -576,7 +618,6 @@ async function seedTransportSystem() {
         operator_id: operator.id,
         route_id: s.route.id,
         service_name: s.service_name,
-        departure_time: s.departure_time,
       },
     });
     const payload = {
@@ -603,7 +644,8 @@ async function seedTransportSystem() {
     else await svc.update(payload);
 
     await TransportStop.destroy({ where: { service_id: svc.id } });
-    for (const st of s.stops || []) {
+    const computedStops = buildServiceStops(s.stops, s.departure_time, s.arrival_time, s.duration_minutes);
+    for (const st of computedStops) {
       await TransportStop.create({ ...st, service_id: svc.id });
     }
 

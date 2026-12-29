@@ -11,6 +11,7 @@ const {
   TransportStop,
   TransportFare,
   TransportBooking,
+  Transaction,
   Wallet,
   WalletTransaction,
 } = require('../models');
@@ -290,62 +291,123 @@ exports.getFilters = async (_req, res) => {
 };
 
 exports.createTransportBooking = async (req, res) => {
+  const t = await sequelize.transaction();
   try {
     if (!req.user?.id) {
+      await t.rollback();
       return res.status(401).json({ success: false, message: 'Authentication required.' });
     }
 
     const { service_id, travel_date, seat_class, passenger_details } = req.body;
     const svcId = Number(service_id);
     if (!Number.isInteger(svcId) || svcId <= 0 || !travel_date || !Array.isArray(passenger_details) || passenger_details.length === 0) {
+      await t.rollback();
       return res.status(400).json({
         success: false,
         message: 'service_id, travel_date, and at least one passenger detail are required.',
       });
     }
 
+    const today = new Date().toISOString().slice(0, 10);
+    if (String(travel_date) < today) {
+      await t.rollback();
+      return res.status(400).json({ success: false, message: 'travel_date cannot be in the past.' });
+    }
+
     const svc = await TransportService.findByPk(svcId, {
-      include: [{ model: TransportFare, as: 'Fares' }],
+      transaction: t,
+      lock: t.LOCK.UPDATE,
     });
     if (!svc || !svc.is_active) {
+      await t.rollback();
       return res.status(404).json({ success: false, message: 'Selected transport service is not available.' });
     }
 
     if (svc.verification_status === 'enquiry_only') {
+      await t.rollback();
       return res.status(400).json({
         success: false,
         message: 'This service is enquiry-only. Please contact the operator directly.',
       });
     }
 
-    const today = new Date().toISOString().slice(0, 10);
-    if (String(travel_date) < today) {
-      return res.status(400).json({ success: false, message: 'travel_date cannot be in the past.' });
+    const svcFares = await TransportFare.findAll({
+      where: { service_id: svc.id },
+      transaction: t,
+    });
+    const paxCount = passenger_details.length;
+    const matchedFare = svcFares.find((f) => f.seat_class === seat_class) || svcFares[0];
+    const resolvedSeatClass = matchedFare?.seat_class || seat_class || 'Standard';
+
+    // Idempotency guard: prevent duplicate Pending bookings for identical requests within 5 minutes
+    const fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000);
+    const existingPending = await TransportBooking.findOne({
+      where: {
+        user_id: req.user.id,
+        service_id: svc.id,
+        travel_date,
+        seat_class: resolvedSeatClass,
+        passenger_count: paxCount,
+        booking_status: 'Pending',
+        payment_status: 'Unpaid',
+        created_at: { [Op.gte]: fiveMinAgo },
+      },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+
+    if (existingPending) {
+      await t.commit();
+      return res.status(200).json({
+        success: true,
+        idempotent_replay: true,
+        booking: existingPending.get({ plain: true }),
+        service_summary: {
+          service_name: svc.service_name,
+          transport_type: svc.transport_type,
+          departure_location: svc.departure_location,
+          arrival_location: svc.arrival_location,
+          departure_time: svc.departure_time,
+          arrival_time: svc.arrival_time,
+          verification_status: svc.verification_status,
+        },
+      });
     }
 
-    const paxCount = passenger_details.length;
     if (svc.available_seats !== null && Number(svc.available_seats) < paxCount) {
+      await t.rollback();
       return res.status(400).json({ success: false, message: 'Insufficient seats available.' });
     }
 
-    const matchedFare = (svc.Fares || []).find((f) => f.seat_class === seat_class) || svc.Fares?.[0];
+    // Atomically decrement available_seats when tracked
+    if (svc.available_seats !== null) {
+      await svc.update(
+        { available_seats: Number(svc.available_seats) - paxCount },
+        { transaction: t }
+      );
+    }
+
     const unitPrice = matchedFare ? Number(matchedFare.total_price) : Number(svc.base_fare);
     const totalAmount = Number((unitPrice * paxCount).toFixed(2));
     const bookingRef = `AVE-TR-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
 
-    const booking = await TransportBooking.create({
-      user_id: req.user.id,
-      service_id: svc.id,
-      booking_reference: bookingRef,
-      travel_date,
-      seat_class: matchedFare?.seat_class || seat_class || 'Standard',
-      passenger_count: paxCount,
-      passenger_details,
-      total_amount: totalAmount,
-      booking_status: 'Pending',
-      payment_status: 'Unpaid',
-    });
+    const booking = await TransportBooking.create(
+      {
+        user_id: req.user.id,
+        service_id: svc.id,
+        booking_reference: bookingRef,
+        travel_date,
+        seat_class: resolvedSeatClass,
+        passenger_count: paxCount,
+        passenger_details,
+        total_amount: totalAmount,
+        booking_status: 'Pending',
+        payment_status: 'Unpaid',
+      },
+      { transaction: t }
+    );
 
+    await t.commit();
     await delPattern('cache:transport:search:*');
 
     return res.status(201).json({
@@ -362,6 +424,7 @@ exports.createTransportBooking = async (req, res) => {
       },
     });
   } catch (err) {
+    await t.rollback();
     console.error('Create transport booking error:', err);
     return res.status(500).json({ success: false, message: 'Failed to create transport booking.' });
   }
@@ -386,9 +449,17 @@ exports.payTransportBookingWithWallet = async (req, res) => {
       await t.rollback();
       return res.status(404).json({ success: false, message: 'Transport booking not found.' });
     }
+    if (booking.booking_status === 'Cancelled') {
+      await t.rollback();
+      return res.status(400).json({ success: false, message: 'Cannot pay for a cancelled booking.' });
+    }
     if (booking.payment_status === 'Paid') {
       await t.rollback();
       return res.status(400).json({ success: false, message: 'Booking is already paid.' });
+    }
+    if (booking.payment_status === 'Refunded' || booking.payment_status === 'Refund Pending') {
+      await t.rollback();
+      return res.status(400).json({ success: false, message: 'Cannot pay for a refunded booking.' });
     }
 
     const amount = Number(booking.total_amount);
@@ -398,7 +469,15 @@ exports.payTransportBookingWithWallet = async (req, res) => {
       lock: t.LOCK.UPDATE,
     });
 
-    if (!wallet || Number(wallet.balance) < amount) {
+    if (!wallet || wallet.status === 'FROZEN') {
+      await t.rollback();
+      return res.status(400).json({
+        success: false,
+        message: wallet?.status === 'FROZEN' ? 'Your Aveora Wallet is currently frozen.' : 'Aveora Wallet not found.',
+      });
+    }
+
+    if (Number(wallet.balance) < amount) {
       await t.rollback();
       return res.status(400).json({
         success: false,
@@ -413,11 +492,12 @@ exports.payTransportBookingWithWallet = async (req, res) => {
       {
         wallet_id: wallet.id,
         user_id: req.user.id,
-        type: 'debit',
+        type: 'DEBIT',
         amount,
+        balance_after: newBalance,
+        reference: `TR-PAY-${booking.booking_reference}`,
         description: `Transport Booking ${booking.booking_reference}`,
-        reference_id: booking.booking_reference,
-        status: 'completed',
+        method: 'AVEORA_WALLET',
       },
       { transaction: t }
     );
@@ -445,67 +525,205 @@ exports.payTransportBookingWithWallet = async (req, res) => {
 };
 
 exports.confirmTransportPayment = async (req, res) => {
+  const t = await sequelize.transaction();
   try {
     if (!req.user?.id) {
+      await t.rollback();
       return res.status(401).json({ success: false, message: 'Authentication required.' });
     }
 
     const bookingId = Number(req.params.id);
-    const { payment_reference } = req.body;
-    if (!payment_reference || String(payment_reference).trim().length < 6) {
-      return res.status(400).json({
-        success: false,
-        message: 'Valid verified payment_reference is required.',
-      });
-    }
+    const { payment_reference, gateway_order_id, gateway_payment_id, gateway_signature } = req.body;
 
     const booking = await TransportBooking.findOne({
       where: { id: bookingId, user_id: req.user.id },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
     });
     if (!booking) {
+      await t.rollback();
       return res.status(404).json({ success: false, message: 'Transport booking not found.' });
     }
+    if (booking.booking_status === 'Cancelled') {
+      await t.rollback();
+      return res.status(400).json({ success: false, message: 'Cannot confirm payment for a cancelled booking.' });
+    }
+    if (booking.payment_status === 'Paid') {
+      await t.rollback();
+      return res.status(400).json({ success: false, message: 'Booking is already paid.' });
+    }
+    if (booking.payment_status === 'Refunded' || booking.payment_status === 'Refund Pending') {
+      await t.rollback();
+      return res.status(400).json({ success: false, message: 'Cannot confirm payment for a refunded booking.' });
+    }
 
-    await booking.update({
-      payment_status: 'Paid',
-      booking_status: 'Confirmed',
-    });
+    // Strict server-side payment verification (never accept arbitrary 6-char strings)
+    let verified = false;
 
+    // Path 1: Cryptographic Razorpay HMAC-SHA256 signature verification
+    if (gateway_order_id && gateway_payment_id && gateway_signature && process.env.RAZORPAY_KEY_SECRET) {
+      const expected = crypto
+        .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+        .update(`${gateway_order_id}|${gateway_payment_id}`)
+        .digest('hex');
+      const sigBuf = Buffer.from(String(gateway_signature), 'utf8');
+      const expBuf = Buffer.from(expected, 'utf8');
+      if (sigBuf.length === expBuf.length && crypto.timingSafeEqual(sigBuf, expBuf)) {
+        verified = true;
+      }
+    }
+
+    // Path 2: Verified server-side Transaction record matching user & amount
+    const refCandidate = String(gateway_payment_id || payment_reference || '').trim();
+    if (!verified && refCandidate) {
+      const txn = await Transaction.findOne({
+        where: {
+          user_id: req.user.id,
+          status: 'Success',
+          [Op.or]: [{ payment_id: refCandidate }, { transaction_id: refCandidate }],
+        },
+        transaction: t,
+      });
+      if (txn && Number(txn.amount) >= Number(booking.total_amount)) {
+        verified = true;
+      }
+    }
+
+    if (!verified) {
+      await t.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'Payment verification requires a valid gateway HMAC signature or a verified server-side transaction.',
+      });
+    }
+
+    await booking.update(
+      {
+        payment_status: 'Paid',
+        booking_status: 'Confirmed',
+      },
+      { transaction: t }
+    );
+
+    await t.commit();
     return res.json({
       success: true,
       message: 'Payment verified and transport booking confirmed.',
       booking: booking.get({ plain: true }),
     });
   } catch (err) {
+    await t.rollback();
     console.error('Confirm transport payment error:', err);
     return res.status(500).json({ success: false, message: 'Failed to confirm payment.' });
   }
 };
 
 exports.cancelTransportBooking = async (req, res) => {
+  const t = await sequelize.transaction();
   try {
     if (!req.user?.id) {
+      await t.rollback();
       return res.status(401).json({ success: false, message: 'Authentication required.' });
     }
     const bookingId = Number(req.params.id);
     const booking = await TransportBooking.findOne({
       where: { id: bookingId, user_id: req.user.id },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
     });
     if (!booking) {
+      await t.rollback();
       return res.status(404).json({ success: false, message: 'Transport booking not found.' });
     }
     if (booking.booking_status === 'Cancelled') {
+      await t.rollback();
       return res.status(400).json({ success: false, message: 'Booking is already cancelled.' });
     }
-    await booking.update({
-      booking_status: 'Cancelled',
-      payment_status: booking.payment_status === 'Paid' ? 'Refund Pending' : 'Unpaid',
+
+    // Atomically restore seats if tracked
+    const svc = await TransportService.findByPk(booking.service_id, {
+      transaction: t,
+      lock: t.LOCK.UPDATE,
     });
+    if (svc && svc.available_seats !== null) {
+      await svc.update(
+        { available_seats: Number(svc.available_seats) + Number(booking.passenger_count) },
+        { transaction: t }
+      );
+    }
+
+    let nextPaymentStatus = 'Unpaid';
+    let refundedAmount = 0;
+
+    if (booking.payment_status === 'Paid') {
+      const debitTxn = await WalletTransaction.findOne({
+        where: {
+          user_id: req.user.id,
+          type: 'DEBIT',
+          reference: `TR-PAY-${booking.booking_reference}`,
+        },
+        transaction: t,
+      });
+
+      const refundRef = `TR-REFUND-${booking.booking_reference}`;
+      const existingRefund = await WalletTransaction.findOne({
+        where: { reference: refundRef },
+        transaction: t,
+      });
+
+      if (debitTxn && !existingRefund) {
+        const wallet = await Wallet.findOne({
+          where: { user_id: req.user.id },
+          transaction: t,
+          lock: t.LOCK.UPDATE,
+        });
+        if (wallet) {
+          refundedAmount = Number(booking.total_amount);
+          const refundedBalance = Number((Number(wallet.balance) + refundedAmount).toFixed(2));
+          await wallet.update({ balance: refundedBalance }, { transaction: t });
+          await WalletTransaction.create(
+            {
+              wallet_id: wallet.id,
+              user_id: req.user.id,
+              type: 'CREDIT',
+              amount: refundedAmount,
+              balance_after: refundedBalance,
+              reference: refundRef,
+              description: `Refund for cancelled Transport Booking ${booking.booking_reference}`,
+              method: 'WALLET_REFUND',
+            },
+            { transaction: t }
+          );
+          nextPaymentStatus = 'Refunded';
+        } else {
+          nextPaymentStatus = 'Refund Pending';
+        }
+      } else if (existingRefund) {
+        nextPaymentStatus = 'Refunded';
+      } else {
+        // Paid via external gateway (refund settled asynchronously by gateway)
+        nextPaymentStatus = 'Refund Pending';
+      }
+    }
+
+    await booking.update(
+      {
+        booking_status: 'Cancelled',
+        payment_status: nextPaymentStatus,
+      },
+      { transaction: t }
+    );
+
+    await t.commit();
+    await delPattern('cache:transport:search:*');
+
     return res.json({
       success: true,
       booking: booking.get({ plain: true }),
+      refunded_amount: refundedAmount,
     });
   } catch (err) {
+    await t.rollback();
     console.error('Cancel transport booking error:', err);
     return res.status(500).json({ success: false, message: 'Failed to cancel transport booking.' });
   }

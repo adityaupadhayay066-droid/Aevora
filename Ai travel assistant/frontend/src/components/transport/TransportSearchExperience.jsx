@@ -72,16 +72,19 @@ export default function TransportSearchExperience({
     };
   }, []);
 
-  // Reset filters when a brand-new search is submitted
+  // Reset filters and stale selections whenever search is cleared or a brand-new search is submitted
   useEffect(() => {
+    setResults([]);
+    setOriginCity(null);
+    setDestinationCity(null);
+    setTotalCount(0);
+    setSelectedServiceId(null);
+    setErrorMsg('');
     if (!submittedSearch) {
-      setResults([]);
-      setOriginCity(null);
-      setDestinationCity(null);
-      setTotalCount(0);
-      setSelectedServiceId(null);
-      setErrorMsg('');
       setStatus('idle');
+    } else {
+      setTransportType('all');
+      setMaxPrice(12000);
     }
   }, [submittedSearch?.searchId, submittedSearch]);
 
@@ -534,7 +537,7 @@ export default function TransportSearchExperience({
                             </button>
                           ) : svc.is_bookable ? (
                             <Link
-                              to={`/transport/${svc.id}?date=${encodeURIComponent(departureDate)}&passengers=${passengers}&book=1`}
+                              to={`/transport/${svc.is_connecting_combo && svc.leg_service_ids?.[0] ? svc.leg_service_ids[0] : svc.id}?date=${encodeURIComponent(departureDate)}&passengers=${passengers}&book=1`}
                               className={`h-8 px-4 rounded text-xs font-medium inline-flex items-center transition-colors ${
                                 isSelected
                                   ? 'bg-[#C7AD85] text-[#05080D] font-semibold'
@@ -545,7 +548,7 @@ export default function TransportSearchExperience({
                             </Link>
                           ) : (
                             <Link
-                              to={`/transport/${svc.id}?date=${encodeURIComponent(departureDate)}&passengers=${passengers}`}
+                              to={`/transport/${svc.is_connecting_combo && svc.leg_service_ids?.[0] ? svc.leg_service_ids[0] : svc.id}?date=${encodeURIComponent(departureDate)}&passengers=${passengers}`}
                               className="h-8 px-3.5 rounded bg-white/[0.06] hover:bg-white/[0.12] text-xs text-white inline-flex items-center"
                             >
                               Details

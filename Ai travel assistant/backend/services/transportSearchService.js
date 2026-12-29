@@ -37,6 +37,8 @@ const CITY_CODE_ALIASES = {
   cdg: 'Chandigarh',
   'chandigarh junction': 'Chandigarh',
   'manali bus stand': 'Manali',
+  'manali halt': 'Manali',
+  mnli: 'Manali',
 };
 
 function normalizeCityQuery(raw) {
@@ -141,19 +143,60 @@ function formatServiceRecord(svc) {
   };
 }
 
-async function resolveCityInPostgres(query) {
-  const clean = normalizeCityQuery(query);
-  if (!clean) return null;
+const TRANSIT_SUFFIX_REGEX =
+  /\s+(halt|jn\.?|junction|terminal|cantt\.?|cantonment|bus\s+stand|isbt|airport|railway\s+station|station|central|town)$/i;
 
+function extractParenCode(raw) {
+  const match = String(raw || '').match(/\(([A-Za-z0-9]{2,6})\)/);
+  return match ? match[1].toLowerCase() : null;
+}
+
+async function findCityByExactNameOrCode(term) {
+  const lower = String(term || '').trim().toLowerCase();
+  if (!lower) return null;
   return City.findOne({
     where: {
       [Op.or]: [
-        sequelize.where(sequelize.fn('LOWER', sequelize.col('city_name')), clean.toLowerCase()),
-        sequelize.where(sequelize.fn('LOWER', sequelize.col('airport_code')), clean.toLowerCase()),
-        sequelize.where(sequelize.fn('LOWER', sequelize.col('railway_station_code')), clean.toLowerCase()),
+        sequelize.where(sequelize.fn('LOWER', sequelize.col('city_name')), lower),
+        sequelize.where(sequelize.fn('LOWER', sequelize.col('airport_code')), lower),
+        sequelize.where(sequelize.fn('LOWER', sequelize.col('railway_station_code')), lower),
       ],
     },
   });
+}
+
+async function resolveCityInPostgres(query) {
+  const raw = String(query || '').trim().replace(/\s+/g, ' ');
+  if (!raw) return null;
+
+  // Preserve "Delhi NCR" distinctly rather than collapsing all NCR cities into Delhi
+  const strippedCheck = raw.replace(/\s*\([^)]*\)\s*/g, ' ').split(',')[0].replace(/\s+/g, ' ').trim();
+  if (strippedCheck.toLowerCase() === 'delhi ncr') {
+    return findCityByExactNameOrCode('Delhi NCR');
+  }
+
+  // 1. Exact match on normalized name / alias / code
+  const clean = normalizeCityQuery(raw);
+  let city = await findCityByExactNameOrCode(clean);
+  if (city) return city;
+
+  // 2. Try parenthesized station/airport code (e.g. "Delhi Anand Vihar (ANVT)", "Bhuntar (KUU)")
+  const parenCode = extractParenCode(raw);
+  if (parenCode) {
+    const codeTarget = CITY_CODE_ALIASES[parenCode] || parenCode;
+    city = await findCityByExactNameOrCode(codeTarget);
+    if (city) return city;
+  }
+
+  // 3. Strip common generic transit suffixes (Halt, Jn, Junction, Cantt, Terminal, Bus Stand, ISBT, Airport...)
+  const baseName = clean.replace(TRANSIT_SUFFIX_REGEX, '').trim();
+  if (baseName && baseName.toLowerCase() !== clean.toLowerCase()) {
+    const aliasBase = CITY_CODE_ALIASES[baseName.toLowerCase()] || baseName;
+    city = await findCityByExactNameOrCode(aliasBase);
+    if (city) return city;
+  }
+
+  return null;
 }
 
 async function fetchFromPostgres({
@@ -239,6 +282,15 @@ async function fetchFromPostgres({
     });
   }
 
+function calcSegmentDurationMinutes(depTime, arrTime, fallbackMinutes) {
+  const d = parseDepartureMinutes(depTime);
+  const a = parseDepartureMinutes(arrTime);
+  if (d >= 9999 || a >= 9999) return fallbackMinutes;
+  let diff = a - d;
+  if (diff <= 0) diff += 1440;
+  return diff;
+}
+
   // 2. Intermediate stop matching (e.g. Delhi -> Mandi, Chandigarh -> Kullu along seeded corridors)
   const allActiveRows = await TransportService.findAll({
     where: baseWhere,
@@ -254,19 +306,65 @@ async function fetchFromPostgres({
     const stops = formatted.stops || [];
     if (stops.length < 2) return;
 
-    const origStop = stops.find((s) => String(s.stop_city || '').trim().toLowerCase() === origLower);
-    const destStop = stops.find((s) => String(s.stop_city || '').trim().toLowerCase() === destLower);
-    if (origStop && destStop && origStop.stop_order < destStop.stop_order) {
-      seenIds.add(formatted.id);
-      normalized.push({
-        ...formatted,
-        departure_location: origStop.stop_name || formatted.departure_location,
-        arrival_location: destStop.stop_name || formatted.arrival_location,
-        departure_time: origStop.departure_time || origStop.arrival_time || formatted.departure_time,
-        arrival_time: destStop.arrival_time || destStop.departure_time || formatted.arrival_time,
-        stops: stops.filter((s) => s.stop_order >= origStop.stop_order && s.stop_order <= destStop.stop_order),
-      });
+    const origIdx = stops.findIndex((s) => String(s.stop_city || '').trim().toLowerCase() === origLower);
+    const destIdx = stops.findIndex((s) => String(s.stop_city || '').trim().toLowerCase() === destLower);
+    if (origIdx === -1 || destIdx === -1 || origIdx >= destIdx) return;
+
+    const origStop = stops[origIdx];
+    const destStop = stops[destIdx];
+
+    // Prevent flight services (e.g. DEL -> KUU + cab) from appearing for purely road-tail segments (e.g. Kullu -> Manali)
+    if (formatted.transport_type === 'flight' && Array.isArray(formatted.legs)) {
+      const flightLeg = formatted.legs.find((l) => String(l.mode || '').toLowerCase() === 'flight');
+      if (flightLeg) {
+        const flightEndIdx = stops.findIndex(
+          (s) =>
+            String(flightLeg.to || '').toLowerCase().includes(String(s.stop_city || '').toLowerCase()) ||
+            String(s.stop_name || '').toLowerCase().includes('airport')
+        );
+        if (flightEndIdx !== -1 && origIdx >= flightEndIdx) {
+          return;
+        }
+      }
     }
+
+    const totalStopsSpan = Math.max(1, stops.length - 1);
+    const segmentRatio = Math.max(0.1, (destIdx - origIdx) / totalStopsSpan);
+    const segDepTime = origStop.departure_time || origStop.arrival_time || formatted.departure_time;
+    const segArrTime = destStop.arrival_time || destStop.departure_time || formatted.arrival_time;
+    const segDuration = calcSegmentDurationMinutes(
+      segDepTime,
+      segArrTime,
+      Math.max(15, Math.round(formatted.duration_minutes * segmentRatio))
+    );
+    const segBaseFare = Math.max(50, Math.round(formatted.base_fare * segmentRatio));
+    const segTaxes = Math.round((formatted.taxes || 0) * segmentRatio);
+    const segTotalPrice = Math.max(50, Math.round(formatted.total_price * segmentRatio));
+    const segDistance = formatted.distance_km
+      ? Math.max(5, Math.round(formatted.distance_km * segmentRatio))
+      : null;
+
+    seenIds.add(formatted.id);
+    normalized.push({
+      ...formatted,
+      departure_location: origStop.stop_name || formatted.departure_location,
+      arrival_location: destStop.stop_name || formatted.arrival_location,
+      departure_time: segDepTime,
+      arrival_time: segArrTime,
+      duration_minutes: segDuration,
+      distance_km: segDistance,
+      base_fare: segBaseFare,
+      taxes: segTaxes,
+      total_price: segTotalPrice,
+      is_partial_segment: true,
+      fares: (formatted.fares || []).map((f) => ({
+        ...f,
+        base_price: Math.max(50, Math.round(f.base_price * segmentRatio)),
+        taxes: Math.round((f.taxes || 0) * segmentRatio),
+        total_price: Math.max(50, Math.round(f.total_price * segmentRatio)),
+      })),
+      stops: stops.slice(origIdx, destIdx + 1),
+    });
   });
 
   // 3. Two-hop connecting synthesis when no direct route exists (A -> Hub -> B)
@@ -333,7 +431,9 @@ async function fetchFromPostgres({
         const totalFare = Math.round(l1.total_price + l2.total_price);
         const combinedMins = Math.round(l1.duration_minutes + l2.duration_minutes + 45);
         normalized.push({
-          id: l1.id,
+          id: `conn-${l1.id}-${l2.id}`,
+          is_connecting_combo: true,
+          leg_service_ids: [l1.id, l2.id],
           service_name: `${l1.service_name} + ${l2.service_name} via ${hubName}`,
           transport_type: cleanType || l1.transport_type,
           operator: l1.operator,
