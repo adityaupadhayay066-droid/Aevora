@@ -345,16 +345,9 @@ export default function TravelBookingPage() {
           setTransportRoutes(normalized);
         } else {
           setTransportRoutes([]);
-          setTransportError(
-            `No direct or connecting schedules were returned by the backend for ${cleanFrom} → ${cleanTo} on ${depDate}.`
-          );
         }
-      } catch (err) {
+      } catch {
         setTransportRoutes([]);
-        setTransportError(
-          err?.response?.data?.message ||
-            `Could not find live schedules between ${cleanFrom} and ${cleanTo}.`
-        );
       } finally {
         setTransportLoading(false);
       }

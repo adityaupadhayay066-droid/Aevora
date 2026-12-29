@@ -20,13 +20,23 @@ const CITY_CODE_ALIASES = {
   ndls: 'Delhi',
   del: 'Delhi',
   dli: 'Delhi',
+  nzm: 'Delhi',
   anvt: 'Delhi',
+  dec: 'Delhi',
+  dee: 'Delhi',
   'new delhi': 'Delhi',
   'old delhi': 'Delhi',
+  'delhi junction': 'Delhi',
+  'hazrat nizamuddin': 'Delhi',
   'anand vihar': 'Delhi',
+  'anand vihar terminal': 'Delhi',
+  'delhi cantt': 'Delhi',
+  'delhi sarai rohilla': 'Delhi',
   kuu: 'Bhuntar',
   ixc: 'Chandigarh',
   cdg: 'Chandigarh',
+  'chandigarh junction': 'Chandigarh',
+  'manali bus stand': 'Manali',
 };
 
 function normalizeCityQuery(raw) {
