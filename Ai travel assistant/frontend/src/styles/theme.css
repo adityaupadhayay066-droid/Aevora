@@ -297,9 +297,12 @@
 
 .atelier-input:-webkit-autofill,
 .atelier-input:-webkit-autofill:hover,
-.atelier-input:-webkit-autofill:focus {
+.atelier-input:-webkit-autofill:focus,
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
   -webkit-text-fill-color: #F5F3EF;
-  -webkit-box-shadow: 0 0 0 1000px #060A10 inset;
+  -webkit-box-shadow: 0 0 0 1000px #0B111A inset;
   caret-color: #C7AD85;
   transition: background-color 5000s ease-in-out 0s;
 }

@@ -173,10 +173,19 @@ router.put('/security-alerts/:id/resolve', requireAdminRole(['admin']), resolveS
 router.get('/security/settings', requireAdminRole(['admin']), getAdminSecuritySettings);
 router.post('/security/settings', requireAdminRole(['admin']), updateAdminSecuritySettings);
 
+const {
+  ingestTravelDataset,
+  getTravelDataIssues,
+  updateOptionVerification
+} = require('../controllers/travelDataController');
+
 // 10. Search & ML & Datasets
 router.get('/searches', requireAdminRole(['admin', 'data_manager']), getSearchAnalytics);
 router.post('/ml/retrain', requireAdminRole(['admin', 'data_manager']), triggerMlRetrain);
 router.post('/upload-dataset', requireAdminRole(['admin', 'data_manager']), csvUpload.single('file'), uploadDataset);
+router.post('/travel-data/ingest', requireAdminRole(['admin', 'data_manager']), csvUpload.single('file'), ingestTravelDataset);
+router.get('/travel-data/issues', requireAdminRole(['admin', 'data_manager']), getTravelDataIssues);
+router.patch('/travel-data/options/:id/verify', requireAdminRole(['admin', 'data_manager']), updateOptionVerification);
 router.get('/routes-management', requireAdminRole(['admin', 'data_manager']), getRouteManagement);
 router.get('/revenue-analytics', requireAdminRole(['admin']), getRevenueAnalytics);
 router.get('/export/:type', requireAdminRole(['admin']), exportReport);

@@ -64,6 +64,19 @@ const TransportService = require('./TransportService');
 const TransportStop = require('./TransportStop');
 const TransportFare = require('./TransportFare');
 const TransportBooking = require('./TransportBooking');
+const TravelDataSource = require('./TravelDataSource');
+const TravelRouteReference = require('./TravelRouteReference');
+const TravelRouteLeg = require('./TravelRouteLeg');
+const TravelTransportOption = require('./TravelTransportOption');
+const DatasetImportLog = require('./DatasetImportLog');
+const DataValidationIssue = require('./DataValidationIssue');
+const State = require('./State');
+const Hotel = require('./Hotel');
+const HotelAmenity = require('./HotelAmenity');
+const HotelRoomType = require('./HotelRoomType');
+const DestinationActivity = require('./DestinationActivity');
+const DestinationSeason = require('./DestinationSeason');
+const DestinationImage = require('./DestinationImage');
 
 
 // Relationships
@@ -268,6 +281,44 @@ TransportBooking.belongsTo(User, { foreignKey: 'user_id' });
 TransportService.hasMany(TransportBooking, { foreignKey: 'service_id', as: 'Bookings', onDelete: 'RESTRICT' });
 TransportBooking.belongsTo(TransportService, { foreignKey: 'service_id', as: 'Service' });
 
+// Grounded Travel Data System Relationships
+TravelRouteReference.hasMany(TravelRouteLeg, { foreignKey: 'travel_route_id', as: 'Legs', onDelete: 'CASCADE' });
+TravelRouteLeg.belongsTo(TravelRouteReference, { foreignKey: 'travel_route_id', as: 'Route' });
+
+TravelRouteLeg.hasMany(TravelTransportOption, { foreignKey: 'route_leg_id', as: 'Options', onDelete: 'CASCADE' });
+TravelTransportOption.belongsTo(TravelRouteLeg, { foreignKey: 'route_leg_id', as: 'Leg' });
+
+TravelRouteReference.hasMany(TravelTransportOption, { foreignKey: 'travel_route_id', as: 'AllOptions', onDelete: 'CASCADE' });
+TravelTransportOption.belongsTo(TravelRouteReference, { foreignKey: 'travel_route_id', as: 'Route' });
+
+TravelDataSource.hasMany(TravelTransportOption, { foreignKey: 'source_id', as: 'Options', onDelete: 'SET NULL' });
+TravelTransportOption.belongsTo(TravelDataSource, { foreignKey: 'source_id', as: 'Source' });
+
+DatasetImportLog.hasMany(DataValidationIssue, { foreignKey: 'import_log_id', as: 'Issues', onDelete: 'CASCADE' });
+DataValidationIssue.belongsTo(DatasetImportLog, { foreignKey: 'import_log_id', as: 'ImportLog' });
+
+// Normalized Travel & Hospitality Relationships
+Hotel.hasMany(HotelAmenity, { foreignKey: 'hotel_id', as: 'Amenities', onDelete: 'CASCADE' });
+HotelAmenity.belongsTo(Hotel, { foreignKey: 'hotel_id', as: 'Hotel' });
+
+Hotel.hasMany(HotelRoomType, { foreignKey: 'hotel_id', as: 'RoomTypes', onDelete: 'CASCADE' });
+HotelRoomType.belongsTo(Hotel, { foreignKey: 'hotel_id', as: 'Hotel' });
+
+City.hasMany(Hotel, { foreignKey: 'city_id', as: 'Hotels', onDelete: 'SET NULL' });
+Hotel.belongsTo(City, { foreignKey: 'city_id', as: 'City' });
+
+Destination.hasMany(Hotel, { foreignKey: 'destination_id', as: 'Hotels', onDelete: 'SET NULL' });
+Hotel.belongsTo(Destination, { foreignKey: 'destination_id', as: 'Destination' });
+
+Destination.hasMany(DestinationActivity, { foreignKey: 'destination_id', as: 'Activities', onDelete: 'CASCADE' });
+DestinationActivity.belongsTo(Destination, { foreignKey: 'destination_id', as: 'Destination' });
+
+Destination.hasMany(DestinationSeason, { foreignKey: 'destination_id', as: 'Seasons', onDelete: 'CASCADE' });
+DestinationSeason.belongsTo(Destination, { foreignKey: 'destination_id', as: 'Destination' });
+
+Destination.hasMany(DestinationImage, { foreignKey: 'destination_id', as: 'Images', onDelete: 'CASCADE' });
+DestinationImage.belongsTo(Destination, { foreignKey: 'destination_id', as: 'Destination' });
+
 module.exports = {
   sequelize,
   User,
@@ -338,6 +389,19 @@ module.exports = {
   TransportService,
   TransportStop,
   TransportFare,
-  TransportBooking
+  TransportBooking,
+  TravelDataSource,
+  TravelRouteReference,
+  TravelRouteLeg,
+  TravelTransportOption,
+  DatasetImportLog,
+  DataValidationIssue,
+  State,
+  Hotel,
+  HotelAmenity,
+  HotelRoomType,
+  DestinationActivity,
+  DestinationSeason,
+  DestinationImage
 };
 

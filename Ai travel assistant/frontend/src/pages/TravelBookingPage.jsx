@@ -28,6 +28,7 @@ import StationAutocompleteInput from '../components/search/StationAutocompleteIn
 import BookingModal from '../components/booking/BookingModal';
 import HotelDiscoveryView from '../components/booking/HotelDiscoveryView';
 import TransportSearchExperience from '../components/transport/TransportSearchExperience';
+import ReferenceRouteGuide from '../components/travel/ReferenceRouteGuide';
 import { useAuth } from '../context/AuthContext';
 import { useBookingLifecycle } from '../hooks/useBookingLifecycle';
 import { api, resolveMediaUrl, travelApi } from '../services/api';
@@ -884,6 +885,11 @@ export default function TravelBookingPage() {
                   onRetrySearch={handleRetrySearch}
                   onBookRailRoute={handleBookRailRoute}
                   onSelectAndContinueToHotels={handleSelectAndContinueToHotels}
+                />
+
+                <ReferenceRouteGuide
+                  origin={submittedSearch.origin}
+                  destination={submittedSearch.destination}
                 />
 
                 {transportLoading && (

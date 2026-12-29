@@ -182,9 +182,110 @@ function generateRoomTypes(hotel) {
 }
 
 /**
- * Load hotel data from the CSV file into memory.
+ * Load hotel data from PostgreSQL (primary) with CSV fallback if DB table is empty.
  */
-function loadHotelData() {
+async function loadHotelDataFromDb() {
+  try {
+    const { Hotel, HotelAmenity, HotelRoomType } = require('../models');
+    const dbHotels = await Hotel.findAll({
+      include: [
+        { model: HotelAmenity, as: 'Amenities', attributes: ['amenity_name'] },
+        { model: HotelRoomType, as: 'RoomTypes' },
+      ],
+    });
+    if (!dbHotels || dbHotels.length === 0) return null;
+
+    return dbHotels.map((h) => {
+      const plain = h.get({ plain: true });
+      const features = (plain.Amenities || []).map((a) => a.amenity_name).filter(Boolean);
+      const roomTypes = (plain.RoomTypes || []).map((r) => ({
+        id: r.room_code,
+        name: r.room_name,
+        bedType: r.bed_type,
+        capacity: r.capacity_label,
+        pricePerNight: r.price_per_night_inr,
+        availableUnits: r.available_units,
+        mealPlan: r.meal_plan,
+      }));
+      const baseHotel = {
+        id: plain.slug_id,
+        dbId: plain.id,
+        name: plain.name,
+        rating: plain.rating !== null ? Number(plain.rating) : null,
+        ratingCount: plain.rating_count || 0,
+        city: plain.city_normalized,
+        price: Number(plain.price_inr),
+        features,
+        type: plain.hotel_type,
+        category: plain.category,
+        isHostel: Boolean(plain.is_hostel),
+        hasRestaurant: Boolean(plain.has_restaurant),
+        checkIn: plain.check_in || '12:00 PM',
+        checkOut: plain.check_out || '11:00 AM',
+        policies: {
+          freeCancellation: true,
+          payAtProperty: true,
+          instantConfirmation: true,
+        },
+        roomTypes: roomTypes.length > 0 ? roomTypes : generateRoomTypes({ price: Number(plain.price_inr), isHostel: Boolean(plain.is_hostel), category: plain.category }),
+      };
+      return baseHotel;
+    });
+  } catch (err) {
+    console.warn('[HotelService] PostgreSQL hotel load fallback to CSV:', err.message);
+    return null;
+  }
+}
+
+async function syncActiveReservations() {
+  try {
+    const HotelReservation = getHotelReservationModel();
+    if (HotelReservation && HotelReservation.findAll) {
+      const Op = require('sequelize').Op;
+      const dbRecords = await HotelReservation.findAll({
+        where: {
+          status: { [Op.notIn]: ['CANCELLED', 'REFUNDED'] }
+        }
+      });
+      if (dbRecords && dbRecords.length > 0) {
+        reservationsCache = dbRecords.map(r => ({
+          id: r.reservation_code || `TIQ-STAY-${r.id}`,
+          bookingReference: r.reservation_code || `TIQ-STAY-${r.id}`,
+          userId: String(r.user_id),
+          createdAt: r.created_at || new Date().toISOString(),
+          status: r.status,
+          hotelName: r.hotel_name,
+          city: r.city,
+          category: r.category,
+          isHostel: !!r.is_hostel,
+          roomType: r.room_type,
+          unitsCount: r.units_count,
+          guestName: r.guest_name,
+          checkInDate: r.check_in_date,
+          checkOutDate: r.check_out_date,
+          guestsCount: r.guests_count,
+          mealPlan: r.meal_plan
+        }));
+        console.log(`✅ Synchronized ${reservationsCache.length} active hotel reservations from database into capacity cache.`);
+      }
+    }
+  } catch (syncErr) {
+    console.warn('[HotelService] Active reservation sync notice:', syncErr.message);
+  }
+}
+
+async function loadHotelData() {
+  const dbHotels = await loadHotelDataFromDb();
+  if (dbHotels && dbHotels.length > 0) {
+    const existingIds = new Set(dbHotels.map((h) => h.id));
+    const coreExtras = VERIFIED_CORE_STAYS.filter((c) => !existingIds.has(c.id));
+    hotelsCache = [...coreExtras, ...dbHotels];
+    isLoaded = true;
+    console.log(`✅ Hotel dataset loaded from PostgreSQL: ${dbHotels.length} stays across ${getAvailableCities().length} cities.`);
+    await syncActiveReservations();
+    return true;
+  }
+
   return new Promise((resolve) => {
     const csvPath = path.join(__dirname, '..', 'data', 'google_hotel_data_clean_v2.csv');
 

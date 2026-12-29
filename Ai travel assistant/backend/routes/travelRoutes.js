@@ -18,9 +18,12 @@ const {
 } = require('../controllers/travelController');
 
 const { searchStations } = require('../controllers/stationController');
+const { getReferenceRoutes, getSourcesMetadata } = require('../controllers/travelDataController');
 
 // Rate limited travel search & compute endpoints
 router.get('/sources/health', getSourcesHealth);
+router.get('/sources/metadata', travelLimiter, getSourcesMetadata);
+router.get('/reference-routes', travelLimiter, getReferenceRoutes);
 router.get('/corridors', travelLimiter, getCorridors);
 router.get('/budget-suggestions', travelLimiter, optionalProtect, getBudgetSuggestions);
 router.get('/stations/search', travelLimiter, searchStations);

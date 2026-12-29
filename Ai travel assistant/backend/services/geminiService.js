@@ -1,4 +1,9 @@
 const axios = require('axios');
+const {
+  STRICT_GROUNDING_POLICY,
+  retrieveGroundedRoutes,
+  buildGroundedPromptContext,
+} = require('./travelGroundingService');
 
 const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash'];
 
@@ -90,7 +95,23 @@ async function generateTravelItinerary({
     ? preferences.map((p) => sanitizeText(p, 50)).filter(Boolean)
     : [];
 
+  let retrievalResult = null;
+  try {
+    retrievalResult = await retrieveGroundedRoutes({
+      origin: origin ? sanitizeText(origin, 80) : null,
+      destination: cleanDest,
+      includeConflicting: false,
+    });
+  } catch {
+    retrievalResult = null;
+  }
+  const groundedContext = buildGroundedPromptContext(retrievalResult);
+
   const prompt = `You are Aveora, a luxury and practical Indian & global travel architect.
+${STRICT_GROUNDING_POLICY}
+
+${groundedContext}
+
 Create a realistic, structured ${daysCount}-day travel itinerary for:
 - Destination: ${cleanDest}
 ${origin ? `- Departure City: ${sanitizeText(origin, 80)}` : ''}
@@ -161,6 +182,11 @@ Rules:
         success: true,
         provider: 'gemini',
         model,
+        grounding: {
+          dataType: 'REFERENCE_ESTIMATE',
+          routesMatched: retrievalResult?.routes?.length || 0,
+          freshness: retrievalResult?.freshness || null,
+        },
         itinerary: validated,
       };
     } catch (err) {

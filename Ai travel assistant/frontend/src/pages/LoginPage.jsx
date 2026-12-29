@@ -108,15 +108,16 @@ export default function LoginPage({ defaultMode } = {}) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [googleNotice, setGoogleNotice] = useState('');
-  const [lockoutUntil, setLockoutUntil] = useState(() => {
+  const [lockoutUntil, setLockoutUntil] = useState(null);
+  const isLoginLocked = false;
+
+  useEffect(() => {
     try {
-      const saved = Number(localStorage.getItem(LOGIN_LOCKOUT_KEY));
-      return saved && saved > Date.now() ? saved : null;
+      localStorage.removeItem(LOGIN_LOCKOUT_KEY);
     } catch {
-      return null;
+      // Ignore storage errors
     }
-  });
-  const isLoginLocked = !isRegister && Boolean(lockoutUntil && Date.now() < lockoutUntil);
+  }, []);
 
   const nameRef = useRef(null);
   const emailRef = useRef(null);
@@ -442,7 +443,7 @@ export default function LoginPage({ defaultMode } = {}) {
       )}
 
       {/* Accessible Form */}
-      <form onSubmit={handleSubmit} method="post" noValidate className="space-y-3.5">
+      <form onSubmit={handleSubmit} method="post" autoComplete="on" noValidate className="space-y-3.5">
         {twoFactorChallenge ? (
           <>
             <div>
@@ -623,7 +624,6 @@ export default function LoginPage({ defaultMode } = {}) {
                   name="password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete={isRegister ? 'new-password' : 'current-password'}
-                  minLength={isRegister ? 6 : 1}
                   enterKeyHint="done"
                   required
                   aria-invalid={Boolean(dirty.password && fieldErrors.password)}
@@ -631,7 +631,6 @@ export default function LoginPage({ defaultMode } = {}) {
                     dirty.password && fieldErrors.password ? 'auth-password-error' : undefined
                   }
                   value={password}
-                  disabled={isLoginLocked}
                   onBlur={() => handleFieldBlur('password')}
                   onChange={(e) =>
                     handleFieldChange('password', e.target.value, setPassword)

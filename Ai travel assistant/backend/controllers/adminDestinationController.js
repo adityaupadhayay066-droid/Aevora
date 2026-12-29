@@ -1,4 +1,4 @@
-const { Destination, FoodRecommendation, Station } = require('../models');
+const { Destination, FoodRecommendation, Station, DestinationActivity, DestinationSeason, DestinationImage } = require('../models');
 const { Op } = require('sequelize');
 const hotelService = require('../services/hotelService');
 const { TTL, buildCacheKey, withCacheAside, delPattern } = require('../services/redisCacheService');
@@ -19,6 +19,13 @@ const serializePublicDestination = (dest) => {
     const plain = typeof dest.toJSON === 'function' ? dest.toJSON() : { ...dest };
     return {
         ...plain,
+        name: plain.name || '',
+        state: plain.state || 'India',
+        country: plain.country || 'India',
+        description: plain.description || '',
+        image_url: plain.image_url || 'https://images.unsplash.com/photo-1524492412937-b28074a5d7da?q=80&w=1200',
+        best_time_to_visit: plain.best_time_to_visit || 'October to March',
+        estimated_budget: plain.estimated_budget !== null && plain.estimated_budget !== undefined ? Number(plain.estimated_budget) : null,
         slug: toSlug(plain.name),
         attractions: Array.isArray(plain.attractions) ? plain.attractions : [],
         food_recommendations: Array.isArray(plain.food_recommendations) ? plain.food_recommendations : [],
@@ -295,10 +302,19 @@ const getPublicDestinationById = async (req, res) => {
                     ? hotelService.searchHotels(serialized.name, { limit: 1 })
                     : { matchedCity: null, hotels: [] };
 
+                const [dbActivities, dbSeasons, dbImages] = await Promise.all([
+                    DestinationActivity.findAll({ where: { destination_id: destination.id } }).catch(() => []),
+                    DestinationSeason.findAll({ where: { destination_id: destination.id } }).catch(() => []),
+                    DestinationImage.findAll({ where: { destination_id: destination.id } }).catch(() => []),
+                ]);
+
                 return {
                     success: true,
                     destination: {
                         ...serialized,
+                        activities: dbActivities.map((a) => a.get({ plain: true })),
+                        seasons: dbSeasons.map((s) => s.get({ plain: true })),
+                        images: dbImages.map((i) => i.get({ plain: true })),
                         gatewayStation: gatewayStation ? gatewayStation.toJSON() : null,
                         dbFoodRecommendations: dbFood.map((f) => (typeof f.toJSON === 'function' ? f.toJSON() : f)),
                         hotelSummary: {
