@@ -141,7 +141,6 @@ export default function LoginPage({ defaultMode } = {}) {
   );
 
   useEffect(() => {
-    if (isSubmitting) return;
     setIsRegister(urlMode === 'register');
     setTwoFactorChallenge(null);
     setOtpCode('');
@@ -149,7 +148,7 @@ export default function LoginPage({ defaultMode } = {}) {
     setGoogleNotice('');
     setFieldErrors({});
     setDirty({});
-  }, [urlMode, isSubmitting]);
+  }, [urlMode]);
 
   const switchMode = (targetRegister) => {
     if (isSubmitting) return;
@@ -443,7 +442,7 @@ export default function LoginPage({ defaultMode } = {}) {
       )}
 
       {/* Accessible Form */}
-      <form onSubmit={handleSubmit} method="post" autoComplete="on" noValidate className="space-y-3.5">
+      <form onSubmit={handleSubmit} autoComplete="on" noValidate className="space-y-3.5">
         {twoFactorChallenge ? (
           <>
             <div>
