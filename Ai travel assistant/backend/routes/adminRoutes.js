@@ -109,6 +109,13 @@ router.get('/users', requireAdminRole(['admin']), getUsers);
 router.get('/users/:id', requireAdminRole(['admin']), getUserById);
 router.put('/users/:id', requireAdminRole(['admin']), updateUser);
 router.delete('/users/:id', requireAdminRole(['admin']), deleteUser);
+const {
+  ingestTravelDataset,
+  getTravelDataIssues,
+  updateOptionVerification,
+  unlockUserAccount
+} = require('../controllers/travelDataController');
+
 router.post('/users/:id/reset-password', requireAdminRole(['admin']), resetUserPassword);
 router.post('/users/:id/unlock', requireAdminRole(['admin']), unlockUserAccount);
 router.post('/users/bulk', requireAdminRole(['admin']), bulkUpdateUsers);
@@ -173,13 +180,6 @@ router.get('/security-alerts', requireAdminRole(['admin']), getSecurityAlerts);
 router.put('/security-alerts/:id/resolve', requireAdminRole(['admin']), resolveSecurityAlert);
 router.get('/security/settings', requireAdminRole(['admin']), getAdminSecuritySettings);
 router.post('/security/settings', requireAdminRole(['admin']), updateAdminSecuritySettings);
-
-const {
-  ingestTravelDataset,
-  getTravelDataIssues,
-  updateOptionVerification,
-  unlockUserAccount
-} = require('../controllers/travelDataController');
 
 // 10. Search & ML & Datasets
 router.get('/searches', requireAdminRole(['admin', 'data_manager']), getSearchAnalytics);

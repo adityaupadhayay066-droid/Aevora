@@ -451,79 +451,94 @@ const loginUser = async (req, res) => {
     }
 
     try {
-        const user = await User.findOne({ where: { email: email.toLowerCase().trim() } });
+        // Atomic row-locked lockout check & failed-attempt tracking to prevent concurrent brute-force races
+        const authOutcome = await sequelize.transaction(async (t) => {
+            const lockedUser = await User.findOne({
+                where: { email: email.toLowerCase().trim() },
+                lock: t.LOCK.UPDATE,
+                transaction: t
+            });
 
-        if (!user) {
-            return res.status(401).json({ message: 'Invalid email or password.' });
-        }
-
-        // ─── Account status checks (do NOT mutate account state prior to password verification) ───
-        if (user.account_status === 'deleted') {
-            return res.status(403).json({ message: 'This account has been permanently deleted. Contact support for assistance.' });
-        }
-        if (user.account_status === 'suspended') {
-            return res.status(403).json({ message: 'This account has been suspended by an administrator.' });
-        }
-        if (user.account_status === 'pending_verification') {
-            return res.status(403).json({ message: 'Account verification required. Please verify your email before logging in.' });
-        }
-
-        // ─── Brute-force lockout check (auto-clear expired lockout) ───
-        if (user.suspended_until) {
-            const suspendedDate = new Date(user.suspended_until);
-            if (new Date() < suspendedDate) {
-                const msLeft = suspendedDate - new Date();
-                const hoursLeft = Math.ceil(msLeft / (1000 * 60 * 60));
-                const minutesLeft = Math.ceil(msLeft / (1000 * 60));
-                const timeLabel = minutesLeft >= 60 ? `${hoursLeft} hour(s)` : `${minutesLeft} minute(s)`;
-                return res.status(423).json({
-                    message: `Too many failed login attempts for this account. Account locked for 24 hours. Try again in ${timeLabel}.`,
-                    locked_until: user.suspended_until
-                });
+            if (!lockedUser) {
+                return { status: 401, body: { message: 'Invalid email or password.' } };
             }
-            user.suspended_until = null;
-            user.failed_attempts = 0;
-            await user.save();
-        }
 
-        // ─── Password validation ───
-        const isMatch = await user.matchPassword(password);
-        if (!isMatch) {
-            user.failed_attempts = (user.failed_attempts || 0) + 1;
-            if (user.failed_attempts >= 5) {
-                user.suspended_until = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hour lock
-                user.failed_attempts = 0;
-                await user.save();
+            if (lockedUser.account_status === 'deleted') {
+                return { status: 403, body: { message: 'This account has been permanently deleted. Contact support for assistance.' } };
+            }
+            if (lockedUser.account_status === 'suspended') {
+                return { status: 403, body: { message: 'This account has been suspended by an administrator.' } };
+            }
+            if (lockedUser.account_status === 'pending_verification') {
+                return { status: 403, body: { message: 'Account verification required. Please verify your email before logging in.' } };
+            }
+
+            if (lockedUser.suspended_until) {
+                const suspendedDate = new Date(lockedUser.suspended_until);
+                if (new Date() < suspendedDate) {
+                    const msLeft = suspendedDate - new Date();
+                    const hoursLeft = Math.ceil(msLeft / (1000 * 60 * 60));
+                    const minutesLeft = Math.ceil(msLeft / (1000 * 60));
+                    const timeLabel = minutesLeft >= 60 ? `${hoursLeft} hour(s)` : `${minutesLeft} minute(s)`;
+                    return {
+                        status: 423,
+                        body: {
+                            message: `Too many failed login attempts for this account. Account locked for 24 hours. Try again in ${timeLabel}.`,
+                            locked_until: lockedUser.suspended_until
+                        }
+                    };
+                }
+                lockedUser.suspended_until = null;
+                lockedUser.failed_attempts = 0;
+                await lockedUser.save({ transaction: t });
+            }
+
+            const isMatch = await lockedUser.matchPassword(password);
+            if (!isMatch) {
+                lockedUser.failed_attempts = (lockedUser.failed_attempts || 0) + 1;
+                if (lockedUser.failed_attempts >= 5) {
+                    lockedUser.suspended_until = new Date(Date.now() + 24 * 60 * 60 * 1000);
+                    lockedUser.failed_attempts = 0;
+                    await lockedUser.save({ transaction: t });
+                    await UserActivityLog.create({
+                        user_id: lockedUser.id,
+                        event_type: 'FAILED_LOGIN_LOCKED',
+                        ip_address: ipAddress,
+                        device_info: userAgent
+                    }, { transaction: t });
+                    return {
+                        status: 423,
+                        body: {
+                            message: 'Too many failed login attempts for this account. Account locked for 24 hours.',
+                            locked_until: lockedUser.suspended_until
+                        }
+                    };
+                }
+                await lockedUser.save({ transaction: t });
                 await UserActivityLog.create({
-                    user_id: user.id,
-                    event_type: 'FAILED_LOGIN_LOCKED',
+                    user_id: lockedUser.id,
+                    event_type: 'FAILED_LOGIN',
                     ip_address: ipAddress,
                     device_info: userAgent
-                });
-                return res.status(423).json({
-                    message: 'Too many failed login attempts for this account. Account locked for 24 hours.',
-                    locked_until: user.suspended_until
-                });
+                }, { transaction: t });
+                return { status: 401, body: { message: 'The password is incorrect.' } };
             }
-            await user.save();
-            await UserActivityLog.create({
-                user_id: user.id,
-                event_type: 'FAILED_LOGIN',
-                ip_address: ipAddress,
-                device_info: userAgent
-            });
-            return res.status(401).json({
-                message: 'The password is incorrect.'
-            });
+
+            if (lockedUser.account_status === 'deactivated') {
+                lockedUser.account_status = 'active';
+            }
+            lockedUser.failed_attempts = 0;
+            if (lockedUser.suspended_until) lockedUser.suspended_until = null;
+            await lockedUser.save({ transaction: t });
+
+            return { status: 200, user: lockedUser };
+        });
+
+        if (authOutcome.status !== 200) {
+            return res.status(authOutcome.status).json(authOutcome.body);
         }
 
-        // ─── Successful password → reactivate deactivated account and reset lockout counters ───
-        if (user.account_status === 'deactivated') {
-            user.account_status = 'active';
-        }
-        user.failed_attempts = 0;
-        if (user.suspended_until) user.suspended_until = null;
-        await user.save();
+        const user = authOutcome.user;
         await resetLoginRateLimit(req, user.email);
 
         // ─── Device detection ───
