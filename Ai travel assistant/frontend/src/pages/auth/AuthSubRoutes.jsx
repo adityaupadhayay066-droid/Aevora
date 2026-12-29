@@ -532,6 +532,7 @@ export function PasskeySignInPage() {
 export function SessionExpiredPage() {
   const { login, sessionExpiredRedirect, clearSessionExpiredRedirect } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const [email, setEmail] = useState(() => {
     try {
@@ -544,7 +545,7 @@ export function SessionExpiredPage() {
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const targetPath = sessionExpiredRedirect || '/dashboard';
+  const targetPath = searchParams.get('redirect') || sessionExpiredRedirect || '/dashboard';
 
   const handleResume = async (e) => {
     e.preventDefault();
@@ -625,9 +626,24 @@ export function SessionExpiredPage() {
           className="w-full h-11 rounded-[2px] bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.2em] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
-          <span>{busy ? 'Restoring Session...' : 'Resume Session'}</span>
+          <span>{busy ? 'Restoring Session...' : 'Login Again'}</span>
         </button>
       </form>
+
+      <div className="pt-3 border-t border-white/[0.1] flex items-center justify-between text-xs text-[#B8BEC7]">
+        <Link
+          to={`/login?redirect=${encodeURIComponent(targetPath)}`}
+          className="hover:text-[#C7AD85] transition-colors"
+        >
+          Go to Login Page
+        </Link>
+        <Link
+          to={`/signup?redirect=${encodeURIComponent(targetPath)}`}
+          className="text-[#C7AD85] hover:underline"
+        >
+          New user? Sign Up
+        </Link>
+      </div>
     </div>
   );
 }

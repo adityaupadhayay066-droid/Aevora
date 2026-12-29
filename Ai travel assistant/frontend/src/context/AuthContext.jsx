@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useRef, useCallb
 import { authApi, registerSessionHandlers } from '../services/api';
 
 const AuthContext = createContext(null);
+const IDLE_TIMEOUT_MS = 2 * 60 * 1000; // 2 minutes inactivity auto-logout
 
 export function extractAuthError(err, fallback) {
   if (!err?.response) {
@@ -25,6 +26,54 @@ export function AuthProvider({ children }) {
 
   const userRef = useRef(user);
   userRef.current = user;
+
+  // Auto-logout after 2 minutes of inactivity when authenticated
+  useEffect(() => {
+    if (!user) return undefined;
+
+    let idleTimerId = null;
+
+    const handleIdleLogout = () => {
+      const currentPath =
+        typeof window !== 'undefined'
+          ? `${window.location.pathname}${window.location.search}`
+          : '/dashboard';
+
+      authApi.logout().catch(() => {});
+      try {
+        localStorage.removeItem('traveliq_token');
+      } catch {}
+      setPendingChallenge(null);
+      setUser(null);
+
+      if (
+        !currentPath.startsWith('/login') &&
+        !currentPath.startsWith('/register') &&
+        !currentPath.startsWith('/signup') &&
+        !currentPath.startsWith('/session-expired')
+      ) {
+        setSessionExpiredRedirect(currentPath);
+      }
+    };
+
+    const resetIdleTimer = () => {
+      if (idleTimerId) {
+        window.clearTimeout(idleTimerId);
+      }
+      idleTimerId = window.setTimeout(handleIdleLogout, IDLE_TIMEOUT_MS);
+    };
+
+    const activityEvents = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'];
+    activityEvents.forEach((evt) => window.addEventListener(evt, resetIdleTimer, { passive: true }));
+    resetIdleTimer();
+
+    return () => {
+      if (idleTimerId) {
+        window.clearTimeout(idleTimerId);
+      }
+      activityEvents.forEach((evt) => window.removeEventListener(evt, resetIdleTimer));
+    };
+  }, [user]);
 
   // Register Axios 401 session-expiry handler for authenticated sessions
   useEffect(() => {
