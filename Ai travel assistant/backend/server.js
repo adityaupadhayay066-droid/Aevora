@@ -21,6 +21,7 @@ const { seedStories } = require('./seeders/storySeeder');
 const { expirePendingBookings } = require('./services/bookingLifecycleService');
 const { apiLimiter } = require('./middleware/rateLimiter');
 const { antiScrapingShield, honeypotTrapHandler } = require('./middleware/antiScrapingMiddleware');
+const { metricsMiddleware, metricsEndpoint, setHealthGauge } = require('./middleware/metricsMiddleware');
 
 const authRoutes = require('./routes/authRoutes');
 const travelRoutes = require('./routes/travelRoutes');
@@ -78,6 +79,9 @@ if (process.env.NODE_ENV === 'production') {
 
 const app = express();
 const INSTANCE_ID = process.env.INSTANCE_ID || `instance-${process.pid}`;
+let isShuttingDown = false;
+let httpServer = null;
+let pendingExpiryInterval = null;
 
 // ─── Trust proxy for accurate IP detection (disabled by default to prevent header spoofing) ───
 const trustProxyConfig = process.env.TRUST_PROXY === 'true' 
@@ -160,6 +164,10 @@ app.use((req, res, next) => {
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   next();
 });
+
+// Prometheus metrics collection & scrape endpoint (protected from public access at NGINX edge)
+app.use(metricsMiddleware);
+app.get('/metrics', metricsEndpoint);
 
 const allowedOrigins = [
   'http://localhost:5173',
@@ -339,13 +347,52 @@ app.use('/api/developer', apiKeyRoutes);
 app.use('/api/v1/public', v1PublicRoutes);
 
 app.get('/api/health', async (req, res) => {
+    if (isShuttingDown) {
+        setHealthGauge(false);
+        return res.status(503).json({
+            status: 'draining',
+            instance: INSTANCE_ID,
+            service: 'Aveora Backend (PostgreSQL)',
+            uptime: process.uptime(),
+        });
+    }
+    let dbHealthy = false;
+    try {
+        await sequelize.authenticate();
+        dbHealthy = true;
+    } catch {
+        dbHealthy = false;
+    }
     const redis = await getRedisHealth().catch(() => ({ status: 'degraded', connected: false }));
-    res.json({
-        status: 'ok',
+    const healthy = dbHealthy;
+    setHealthGauge(healthy);
+    res.status(healthy ? 200 : 503).json({
+        status: healthy ? 'ok' : 'unhealthy',
+        instance: INSTANCE_ID,
         service: 'Aveora Backend (PostgreSQL)',
         uptime: process.uptime(),
+        database: dbHealthy ? 'ok' : 'unavailable',
         redis
     });
+});
+
+app.get('/api/health/live', (req, res) => {
+    res.status(200).json({ status: 'alive', instance: INSTANCE_ID, uptime: process.uptime() });
+});
+
+app.get('/api/health/ready', async (req, res) => {
+    if (isShuttingDown) {
+        setHealthGauge(false);
+        return res.status(503).json({ status: 'draining', instance: INSTANCE_ID });
+    }
+    try {
+        await sequelize.authenticate();
+        setHealthGauge(true);
+        return res.status(200).json({ status: 'ready', instance: INSTANCE_ID });
+    } catch {
+        setHealthGauge(false);
+        return res.status(503).json({ status: 'not_ready', instance: INSTANCE_ID });
+    }
 });
 
 
@@ -447,7 +494,7 @@ sequelize.authenticate()
     }
     
     // ─── Scheduled Background Worker: Pending Booking Expiration (P1 requirement) ───
-    const pendingExpiryInterval = setInterval(async () => {
+    pendingExpiryInterval = setInterval(async () => {
       try {
         const expResult = await expirePendingBookings({ maxAgeMinutes: 15 });
         if (expResult?.expiredCount > 0) {
@@ -458,12 +505,12 @@ sequelize.authenticate()
       }
     }, 60000); // Recurring check every 60 seconds
 
-    const server = app.listen(PORT, () => {
-      console.log(`🚀 Backend server running on http://localhost:${PORT}`);
+    httpServer = app.listen(PORT, () => {
+      console.log(`🚀 Backend server [${INSTANCE_ID}] running on http://localhost:${PORT}`);
       console.log(`📋 Health check: http://localhost:${PORT}/api/health`);
     });
 
-    server.on('error', (err) => {
+    httpServer.on('error', (err) => {
       if (err.code === 'EADDRINUSE') {
         console.error(`\n❌ Error: Port ${PORT} is already occupied!`);
         console.error(`👉 Another process is running on this port. To fix this, you can:`);
@@ -489,14 +536,39 @@ sequelize.authenticate()
 
 // ─── Graceful shutdown ───
 const shutdown = (signal) => {
-  console.log(`\n${signal} received. Shutting down gracefully...`);
-  Promise.allSettled([
-    sequelize.close(),
-    closeRedis()
-  ]).then(() => {
-    console.log('Database and Redis connections closed.');
-    process.exit(0);
-  });
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  setHealthGauge(false);
+  console.log(`\n${signal} received on [${INSTANCE_ID}]. Draining connections and shutting down gracefully...`);
+
+  if (pendingExpiryInterval) {
+    clearInterval(pendingExpiryInterval);
+    pendingExpiryInterval = null;
+  }
+
+  const closeResources = () => {
+    Promise.allSettled([
+      sequelize.close(),
+      closeRedis()
+    ]).then(() => {
+      console.log('Database and Redis connections closed.');
+      process.exit(0);
+    });
+  };
+
+  if (httpServer) {
+    const forceTimer = setTimeout(() => {
+      console.warn('Graceful drain timeout reached; forcing resource close.');
+      closeResources();
+    }, 10000);
+    forceTimer.unref();
+    httpServer.close(() => {
+      clearTimeout(forceTimer);
+      closeResources();
+    });
+  } else {
+    closeResources();
+  }
 };
 
 process.on('SIGINT', () => shutdown('SIGINT'));

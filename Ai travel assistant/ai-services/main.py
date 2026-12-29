@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, BackgroundTasks, Header, Depends, status
+from fastapi import FastAPI, HTTPException, BackgroundTasks, Header, Depends, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+import time
+from prometheus_client import Counter, Histogram, Gauge, generate_latest, CONTENT_TYPE_LATEST
 from pydantic import BaseModel
 from typing import List, Optional
 import numpy as np
@@ -50,12 +52,49 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 
+AI_INSTANCE_ID = os.getenv("INSTANCE_ID", f"ai-node-{os.getpid()}")
+_is_shutting_down = False
+
+AI_HTTP_REQUESTS_TOTAL = Counter(
+    "aveora_ai_http_requests_total",
+    "Total HTTP requests processed by FastAPI AI service",
+    ["method", "route", "status_code", "instance_id"],
+)
+AI_HTTP_DURATION_SECONDS = Histogram(
+    "aveora_ai_http_request_duration_seconds",
+    "HTTP request latency in seconds for FastAPI AI service",
+    ["method", "route", "status_code", "instance_id"],
+    buckets=[0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0],
+)
+AI_HTTP_ACTIVE_REQUESTS = Gauge(
+    "aveora_ai_http_active_requests",
+    "Active in-flight HTTP requests in FastAPI AI service",
+    ["instance_id"],
+)
+AI_HTTP_ERRORS_TOTAL = Counter(
+    "aveora_ai_http_errors_total",
+    "Total HTTP 4xx and 5xx responses in FastAPI AI service",
+    ["method", "route", "status_class", "instance_id"],
+)
+AI_HEALTH_STATUS = Gauge(
+    "aveora_ai_health_status",
+    "FastAPI AI instance health status (1 = healthy, 0 = unhealthy/draining)",
+    ["instance_id"],
+)
+AI_HEALTH_STATUS.labels(instance_id=AI_INSTANCE_ID).set(1)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    global _is_shutting_down
+    _is_shutting_down = False
+    AI_HEALTH_STATUS.labels(instance_id=AI_INSTANCE_ID).set(1)
     await init_redis()
     try:
         yield
     finally:
+        _is_shutting_down = True
+        AI_HEALTH_STATUS.labels(instance_id=AI_INSTANCE_ID).set(0)
         await close_redis()
 
 
@@ -65,6 +104,44 @@ app = FastAPI(
     version="2.4.0",
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def prometheus_metrics_middleware(request: Request, call_next):
+    if request.url.path == "/metrics":
+        return await call_next(request)
+    start = time.perf_counter()
+    AI_HTTP_ACTIVE_REQUESTS.labels(instance_id=AI_INSTANCE_ID).inc()
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        response.headers["X-Served-By"] = AI_INSTANCE_ID
+        return response
+    finally:
+        AI_HTTP_ACTIVE_REQUESTS.labels(instance_id=AI_INSTANCE_ID).dec()
+        elapsed = time.perf_counter() - start
+        route = request.url.path
+        AI_HTTP_REQUESTS_TOTAL.labels(
+            method=request.method,
+            route=route,
+            status_code=str(status_code),
+            instance_id=AI_INSTANCE_ID,
+        ).inc()
+        AI_HTTP_DURATION_SECONDS.labels(
+            method=request.method,
+            route=route,
+            status_code=str(status_code),
+            instance_id=AI_INSTANCE_ID,
+        ).observe(elapsed)
+        if status_code >= 400:
+            status_class = "5xx" if status_code >= 500 else "4xx"
+            AI_HTTP_ERRORS_TOTAL.labels(
+                method=request.method,
+                route=route,
+                status_class=status_class,
+                instance_id=AI_INSTANCE_ID,
+            ).inc()
 
 # ─── Service-to-Service Authentication ───
 INTERNAL_SERVICE_KEY = os.getenv("INTERNAL_SERVICE_KEY")
@@ -415,14 +492,40 @@ def read_root():
     return {"message": "Welcome to AEVORA AI API", "status": "online"}
 
 @app.get("/health")
-async def health_check():
+async def health_check(response: Response):
+    if _is_shutting_down:
+        AI_HEALTH_STATUS.labels(instance_id=AI_INSTANCE_ID).set(0)
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"status": "draining", "instance": AI_INSTANCE_ID, "service": "AEVORA AI Service"}
     redis_health = await check_redis_health()
+    AI_HEALTH_STATUS.labels(instance_id=AI_INSTANCE_ID).set(1)
     return {
         "status": "ok",
+        "instance": AI_INSTANCE_ID,
         "service": "AEVORA AI Service",
         "models_loaded": model_delay is not None,
         "redis": redis_health,
     }
+
+
+@app.get("/health/live")
+async def health_live():
+    return {"status": "alive", "instance": AI_INSTANCE_ID}
+
+
+@app.get("/health/ready")
+async def health_ready(response: Response):
+    if _is_shutting_down:
+        AI_HEALTH_STATUS.labels(instance_id=AI_INSTANCE_ID).set(0)
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"status": "draining", "instance": AI_INSTANCE_ID}
+    AI_HEALTH_STATUS.labels(instance_id=AI_INSTANCE_ID).set(1)
+    return {"status": "ready", "instance": AI_INSTANCE_ID, "models_loaded": model_delay is not None}
+
+
+@app.get("/metrics")
+async def metrics_endpoint():
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.get("/cache/metrics", dependencies=[Depends(verify_service_key)])
