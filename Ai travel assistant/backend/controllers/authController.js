@@ -9,6 +9,7 @@ const geoip = require('geoip-lite');
 const { sendEmail, sendPasswordResetEmail } = require('../services/emailService');
 const redisOtpService = require('../services/redisOtpService');
 const { getRedisClient } = require('../config/redis');
+const { resetLoginRateLimit } = require('../middleware/rateLimiter');
 const fs = require('fs');
 const path = require('path');
 
@@ -467,16 +468,22 @@ const loginUser = async (req, res) => {
             return res.status(403).json({ message: 'Account verification required. Please verify your email before logging in.' });
         }
 
-        // ─── Brute-force lockout check ───
-        if (user.suspended_until && new Date() < new Date(user.suspended_until)) {
-            const msLeft = new Date(user.suspended_until) - new Date();
-            const hoursLeft = Math.ceil(msLeft / (1000 * 60 * 60));
-            const minutesLeft = Math.ceil(msLeft / (1000 * 60));
-            const timeLabel = minutesLeft >= 60 ? `${hoursLeft} hour(s)` : `${minutesLeft} minute(s)`;
-            return res.status(403).json({
-                message: `Too many failed login attempts. The website is locked for 24 hours. Try again in ${timeLabel}.`,
-                locked_until: user.suspended_until
-            });
+        // ─── Brute-force lockout check (auto-clear expired lockout) ───
+        if (user.suspended_until) {
+            const suspendedDate = new Date(user.suspended_until);
+            if (new Date() < suspendedDate) {
+                const msLeft = suspendedDate - new Date();
+                const hoursLeft = Math.ceil(msLeft / (1000 * 60 * 60));
+                const minutesLeft = Math.ceil(msLeft / (1000 * 60));
+                const timeLabel = minutesLeft >= 60 ? `${hoursLeft} hour(s)` : `${minutesLeft} minute(s)`;
+                return res.status(423).json({
+                    message: `Too many failed login attempts for this account. Account locked for 24 hours. Try again in ${timeLabel}.`,
+                    locked_until: user.suspended_until
+                });
+            }
+            user.suspended_until = null;
+            user.failed_attempts = 0;
+            await user.save();
         }
 
         // ─── Password validation ───
@@ -493,8 +500,8 @@ const loginUser = async (req, res) => {
                     ip_address: ipAddress,
                     device_info: userAgent
                 });
-                return res.status(403).json({
-                    message: 'Too many failed login attempts. The website is locked for 24 hours.',
+                return res.status(423).json({
+                    message: 'Too many failed login attempts for this account. Account locked for 24 hours.',
                     locked_until: user.suspended_until
                 });
             }
@@ -516,6 +523,8 @@ const loginUser = async (req, res) => {
         }
         user.failed_attempts = 0;
         if (user.suspended_until) user.suspended_until = null;
+        await user.save();
+        await resetLoginRateLimit(req, user.email);
 
         // ─── Device detection ───
         const { device_type, device_name, os, browser } = parseUserAgent(userAgent);
@@ -677,12 +686,18 @@ const adminLogin = async (req, res) => {
             return res.status(403).json({ message: 'This administrator account has been disabled.' });
         }
 
-        // ─── Brute-force lockout ───
-        if (user.suspended_until && new Date() < new Date(user.suspended_until)) {
-            const minutesLeft = Math.ceil((new Date(user.suspended_until) - new Date()) / 1000 / 60);
-            return res.status(403).json({
-                message: `Administrator account temporarily locked. Try again in ${minutesLeft} minute(s).`
-            });
+        // ─── Brute-force lockout (auto-clear expired lockout) ───
+        if (user.suspended_until) {
+            if (new Date() < new Date(user.suspended_until)) {
+                const minutesLeft = Math.ceil((new Date(user.suspended_until) - new Date()) / 1000 / 60);
+                return res.status(423).json({
+                    message: `Administrator account temporarily locked. Try again in ${minutesLeft} minute(s).`,
+                    locked_until: user.suspended_until
+                });
+            }
+            user.suspended_until = null;
+            user.failed_attempts = 0;
+            await user.save();
         }
 
         // ─── Password validation ───
@@ -693,8 +708,9 @@ const adminLogin = async (req, res) => {
                 user.suspended_until = new Date(Date.now() + 30 * 60 * 1000); // 30 min lock
                 user.failed_attempts = 0;
                 await user.save();
-                return res.status(403).json({
-                    message: 'Too many failed attempts. Administrator account locked for 30 minutes.'
+                return res.status(423).json({
+                    message: 'Too many failed attempts. Administrator account locked for 30 minutes.',
+                    locked_until: user.suspended_until
                 });
             }
             await user.save();
@@ -705,6 +721,7 @@ const adminLogin = async (req, res) => {
         user.failed_attempts = 0;
         if (user.suspended_until) user.suspended_until = null;
         await user.save();
+        await resetLoginRateLimit(req, user.email);
 
         // Check if 2FA (Email OTP) is enabled for admin in user_security or user record
         let isTwoFactorEnabled = Boolean(user.two_factor_enabled);

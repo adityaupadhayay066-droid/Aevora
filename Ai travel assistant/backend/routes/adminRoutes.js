@@ -110,6 +110,7 @@ router.get('/users/:id', requireAdminRole(['admin']), getUserById);
 router.put('/users/:id', requireAdminRole(['admin']), updateUser);
 router.delete('/users/:id', requireAdminRole(['admin']), deleteUser);
 router.post('/users/:id/reset-password', requireAdminRole(['admin']), resetUserPassword);
+router.post('/users/:id/unlock', requireAdminRole(['admin']), unlockUserAccount);
 router.post('/users/bulk', requireAdminRole(['admin']), bulkUpdateUsers);
 router.get('/users/:id/activity', requireAdminRole(['admin']), getUserActivity);
 
@@ -176,7 +177,8 @@ router.post('/security/settings', requireAdminRole(['admin']), updateAdminSecuri
 const {
   ingestTravelDataset,
   getTravelDataIssues,
-  updateOptionVerification
+  updateOptionVerification,
+  unlockUserAccount
 } = require('../controllers/travelDataController');
 
 // 10. Search & ML & Datasets

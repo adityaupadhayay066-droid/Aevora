@@ -5,7 +5,10 @@ const {
   TravelTransportOption,
   DatasetImportLog,
   DataValidationIssue,
+  User,
+  AdminLog,
 } = require('../models');
+const { clearAccountLoginRateLimits } = require('../middleware/rateLimiter');
 const { ingestTravelCsv } = require('../services/travelDataIngestionService');
 const { retrieveGroundedRoutes } = require('../services/travelGroundingService');
 
@@ -142,10 +145,59 @@ const updateOptionVerification = async (req, res) => {
   }
 };
 
+/**
+ * POST /api/admin/users/:id/unlock
+ * Admin-only endpoint to clear stale/erroneous brute-force lockout for a single verified user account.
+ */
+const unlockUserAccount = async (req, res) => {
+  try {
+    const userId = parseInt(req.params.id, 10);
+    if (Number.isNaN(userId)) {
+      return res.status(400).json({ success: false, message: 'Valid user ID is required.' });
+    }
+
+    const targetUser = await User.findByPk(userId);
+    if (!targetUser) {
+      return res.status(404).json({ success: false, message: 'User account not found.' });
+    }
+
+    await targetUser.update({
+      failed_attempts: 0,
+      suspended_until: null,
+    });
+
+    await clearAccountLoginRateLimits(targetUser.email);
+
+    if (req.user?.id) {
+      await AdminLog.create({
+        admin_id: req.user.id,
+        action: 'UNLOCK_USER_ACCOUNT',
+        target_user_id: targetUser.id,
+        details: `Cleared login lockout for ${targetUser.email}`,
+      }).catch(() => {});
+    }
+
+    return res.json({
+      success: true,
+      message: `Lockout cleared for ${targetUser.email}.`,
+      user: {
+        id: targetUser.id,
+        email: targetUser.email,
+        failed_attempts: 0,
+        suspended_until: null,
+      },
+    });
+  } catch (err) {
+    console.error('[Admin UnlockUser Error]:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to unlock user account.' });
+  }
+};
+
 module.exports = {
   getReferenceRoutes,
   getSourcesMetadata,
   ingestTravelDataset,
   getTravelDataIssues,
   updateOptionVerification,
+  unlockUserAccount,
 };
