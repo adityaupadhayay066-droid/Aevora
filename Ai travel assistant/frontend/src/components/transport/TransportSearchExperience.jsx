@@ -5,6 +5,7 @@ import {
   Bus,
   Car,
   Plane,
+  RefreshCw,
   Train,
 } from 'lucide-react';
 import { transportApi } from '../../services/api';
@@ -35,21 +36,12 @@ function formatDuration(mins) {
 }
 
 export default function TransportSearchExperience({
-  defaultOrigin = 'Delhi',
-  defaultDestination = 'Manali',
-  defaultDate = '',
-  defaultPassengers = 2,
+  submittedSearch = null,
   extraRoutes = [],
+  onRetrySearch,
   onBookRailRoute,
   onSelectAndContinueToHotels,
 }) {
-  const todayISO = new Date().toISOString().slice(0, 10);
-
-  const origin = (defaultOrigin || 'Delhi').trim();
-  const destination = (defaultDestination || 'Manali').trim();
-  const departureDate = defaultDate || todayISO;
-  const passengers = Math.max(1, Number(defaultPassengers) || 1);
-
   const [transportType, setTransportType] = useState('all');
   const [maxPrice, setMaxPrice] = useState(12000);
   const [sortBy, setSortBy] = useState('price_low');
@@ -61,9 +53,9 @@ export default function TransportSearchExperience({
   const [results, setResults] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
   const [selectedServiceId, setSelectedServiceId] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [status, setStatus] = useState('idle'); // 'idle' | 'loading' | 'success' | 'empty' | 'error'
   const [errorMsg, setErrorMsg] = useState('');
-  const [hasSearched, setHasSearched] = useState(false);
+  const [retryToken, setRetryToken] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -80,19 +72,35 @@ export default function TransportSearchExperience({
     };
   }, []);
 
+  // Reset filters when a brand-new search is submitted
+  useEffect(() => {
+    if (!submittedSearch) {
+      setResults([]);
+      setOriginCity(null);
+      setDestinationCity(null);
+      setTotalCount(0);
+      setSelectedServiceId(null);
+      setErrorMsg('');
+      setStatus('idle');
+    }
+  }, [submittedSearch?.searchId, submittedSearch]);
+
   const executeSearch = useCallback(async () => {
-    if (!origin || !destination) return;
-    setIsLoading(true);
+    if (!submittedSearch?.origin || !submittedSearch?.destination) {
+      setStatus('idle');
+      return;
+    }
+
+    setStatus('loading');
     setErrorMsg('');
-    setHasSearched(true);
 
     try {
       const res = await transportApi.search({
-        origin,
-        destination,
-        departure_date: departureDate,
+        origin: submittedSearch.origin,
+        destination: submittedSearch.destination,
+        departure_date: submittedSearch.departureDate,
         transport_type: transportType,
-        passengers,
+        passengers: submittedSearch.passengers,
         max_price: maxPrice < 12000 ? maxPrice : undefined,
         sort_by: sortBy,
       });
@@ -101,6 +109,7 @@ export default function TransportSearchExperience({
       setOriginCity(res?.originCity || null);
       setDestinationCity(res?.destinationCity || null);
       setTotalCount(Number(res?.totalCount ?? list.length ?? 0));
+      setStatus(list.length > 0 ? 'success' : 'empty');
     } catch (err) {
       setResults([]);
       setOriginCity(null);
@@ -109,17 +118,61 @@ export default function TransportSearchExperience({
       setErrorMsg(
         err?.response?.data?.message || 'Unable to fetch transport services from the backend.'
       );
-    } finally {
-      setIsLoading(false);
+      setStatus('error');
     }
-  }, [origin, destination, departureDate, transportType, passengers, maxPrice, sortBy]);
+  }, [submittedSearch, transportType, maxPrice, sortBy, retryToken]);
 
   useEffect(() => {
-    executeSearch();
-  }, [executeSearch]);
+    if (!submittedSearch) return;
+    let cancelled = false;
 
-  // Merge any extra routes from /api/travel/routes without duplicating
+    const run = async () => {
+      setStatus('loading');
+      setErrorMsg('');
+      try {
+        const res = await transportApi.search({
+          origin: submittedSearch.origin,
+          destination: submittedSearch.destination,
+          departure_date: submittedSearch.departureDate,
+          transport_type: transportType,
+          passengers: submittedSearch.passengers,
+          max_price: maxPrice < 12000 ? maxPrice : undefined,
+          sort_by: sortBy,
+        });
+        if (cancelled) return;
+        const list = Array.isArray(res?.results) ? res.results : [];
+        setResults(list);
+        setOriginCity(res?.originCity || null);
+        setDestinationCity(res?.destinationCity || null);
+        setTotalCount(Number(res?.totalCount ?? list.length ?? 0));
+        setStatus(list.length > 0 ? 'success' : 'empty');
+      } catch (err) {
+        if (cancelled) return;
+        setResults([]);
+        setOriginCity(null);
+        setDestinationCity(null);
+        setTotalCount(0);
+        setErrorMsg(
+          err?.response?.data?.message || 'Unable to fetch transport services from the backend.'
+        );
+        setStatus('error');
+      }
+    };
+
+    run();
+    return () => {
+      cancelled = true;
+    };
+  }, [submittedSearch, transportType, maxPrice, sortBy, retryToken]);
+
+  const origin = submittedSearch?.origin || '';
+  const destination = submittedSearch?.destination || '';
+  const departureDate = submittedSearch?.departureDate || '';
+  const passengers = submittedSearch?.passengers || 1;
+
+  // Merge any extra routes from /api/travel/routes for the current submitted search without duplicating
   const unifiedResults = useMemo(() => {
+    if (!submittedSearch) return [];
     const base = Array.isArray(results) ? [...results] : [];
     if (Array.isArray(extraRoutes) && extraRoutes.length > 0 && transportType === 'all') {
       const existingNames = new Set(base.map((b) => String(b.service_name || '').toLowerCase()));
@@ -155,7 +208,10 @@ export default function TransportSearchExperience({
       });
     }
     return base;
-  }, [results, extraRoutes, transportType, maxPrice, origin, destination]);
+  }, [submittedSearch, results, extraRoutes, transportType, maxPrice, origin, destination]);
+
+  const effectiveStatus =
+    status === 'empty' && unifiedResults.length > 0 ? 'success' : status;
 
   // Compute backend-grounded tags only when supported by actual data
   const badgeStats = useMemo(() => {
@@ -208,6 +264,11 @@ export default function TransportSearchExperience({
     [unifiedResults, selectedServiceId]
   );
 
+  // Idle state: do not render transport results before a valid search submission
+  if (!submittedSearch || effectiveStatus === 'idle') {
+    return null;
+  }
+
   return (
     <div className="space-y-5">
       {/* Clean Underline Filter & Sort Bar */}
@@ -219,8 +280,9 @@ export default function TransportSearchExperience({
               <button
                 key={tab.id}
                 type="button"
+                disabled={effectiveStatus === 'loading'}
                 onClick={() => setTransportType(tab.id)}
-                className={`relative pb-2 -mb-[13px] text-xs font-medium transition-colors cursor-pointer ${
+                className={`relative pb-2 -mb-[13px] text-xs font-medium transition-colors cursor-pointer disabled:opacity-60 ${
                   active
                     ? 'text-white border-b-2 border-[#C7AD85]'
                     : 'text-[#8E96A3] hover:text-white'
@@ -261,15 +323,8 @@ export default function TransportSearchExperience({
         </div>
       </div>
 
-      {errorMsg && (
-        <div role="alert" className="p-3.5 rounded-lg bg-[#1D0B0E] border border-red-500/35 text-xs text-red-200 flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
-          <span>{errorMsg}</span>
-        </div>
-      )}
-
-      {/* Main Two-Column Discovery Split */}
-      {isLoading ? (
+      {/* State: Loading */}
+      {effectiveStatus === 'loading' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-7 space-y-2">
             {[0, 1, 2, 3].map((i) => (
@@ -286,18 +341,63 @@ export default function TransportSearchExperience({
             </div>
           </div>
         </div>
-      ) : hasSearched && unifiedResults.length === 0 ? (
-        <div className="p-10 rounded-lg bg-[#0B1017] border border-white/[0.08] text-center space-y-2">
-          <p className="text-sm text-white">
+      )}
+
+      {/* State: Error */}
+      {effectiveStatus === 'error' && (
+        <div
+          role="alert"
+          className="p-6 rounded-lg bg-[#160B0E] border border-red-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-white">Unable to load transport options</p>
+              <p className="text-xs text-red-200/80">{errorMsg}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setRetryToken((n) => n + 1);
+              onRetrySearch?.();
+            }}
+            className="h-9 px-4 rounded bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-xs font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Retry Search</span>
+          </button>
+        </div>
+      )}
+
+      {/* State: Empty */}
+      {effectiveStatus === 'empty' && (
+        <div className="p-10 rounded-lg bg-[#0B1017] border border-white/[0.08] text-center space-y-3">
+          <p className="text-sm font-medium text-white">
             No transport services matched {origin} &rarr; {destination} on {departureDate}.
           </p>
-          <p className="text-xs text-[#8E96A3]">
-            Try adjusting your mode tab, price filter, or searching corridors like Delhi &rarr; Manali.
+          <p className="text-xs text-[#8E96A3] max-w-md mx-auto">
+            Try switching to All Modes, increasing your maximum fare filter, or searching a verified corridor such as Delhi &rarr; Manali.
           </p>
+          {(transportType !== 'all' || maxPrice < 12000) && (
+            <button
+              type="button"
+              onClick={() => {
+                setTransportType('all');
+                setMaxPrice(12000);
+              }}
+              className="h-8 px-4 rounded bg-white/[0.06] hover:bg-white/[0.12] text-xs text-white cursor-pointer"
+            >
+              Reset Filters
+            </button>
+          )}
         </div>
-      ) : (
+      )}
+
+      {/* State: Success */}
+      {effectiveStatus === 'success' && (
         <div className="space-y-4">
-          {hasSearched && !badgeStats.hasDirectTrain && (
+          {!badgeStats.hasDirectTrain && (
             <div className="px-4 py-2.5 rounded-lg bg-[#0B1017] border-l-2 border-[#C7AD85] text-xs text-[#D1D5DB] flex flex-wrap items-center justify-between gap-2">
               <span>
                 No direct train operates between <strong className="text-white">{origin}</strong> and{' '}

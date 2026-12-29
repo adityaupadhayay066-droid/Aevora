@@ -161,10 +161,45 @@ export default function TravelBookingPage() {
   const [transportRoutes, setTransportRoutes] = useState([]);
   const [transportLoading, setTransportLoading] = useState(false);
   const [transportError, setTransportError] = useState('');
+  const [searchFormError, setSearchFormError] = useState('');
   const [hasSearched, setHasSearched] = useState(false);
+  const [submittedSearch, setSubmittedSearch] = useState(null);
   const [selectedRoute, setSelectedRoute] = useState(null);
   const [bookedJourney, setBookedJourney] = useState(null);
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
+
+  const resetActiveSearchResults = useCallback(() => {
+    setSubmittedSearch(null);
+    setHasSearched(false);
+    setTransportRoutes([]);
+    setTransportError('');
+    setSearchFormError('');
+    setSelectedRoute(null);
+  }, []);
+
+  const handleOriginChange = useCallback(
+    (nextOrigin) => {
+      setOrigin(nextOrigin);
+      resetActiveSearchResults();
+    },
+    [resetActiveSearchResults]
+  );
+
+  const handleDestinationChange = useCallback(
+    (nextDest) => {
+      setDestination(nextDest);
+      resetActiveSearchResults();
+    },
+    [resetActiveSearchResults]
+  );
+
+  const handleDepartureDateChange = useCallback(
+    (nextDate) => {
+      setDepartureDate(nextDate);
+      resetActiveSearchResults();
+    },
+    [resetActiveSearchResults]
+  );
 
   // Booking lifecycle
   const { isSubmitting, error: bookingError, createBooking } = useBookingLifecycle();
@@ -327,13 +362,27 @@ export default function TravelBookingPage() {
     []
   );
 
-  // Auto-run search if URL has destination on initial load
+  // Auto-run search ONLY if URL explicitly has ?to= (and ?from= if provided) on initial load
   useEffect(() => {
-    const initialTo = searchParams.get('to') || searchParams.get('destination');
-    const initialFrom = searchParams.get('from') || '';
-    if (initialTo) {
+    const initialTo = (searchParams.get('to') || searchParams.get('destination') || '').trim();
+    const initialFrom = (searchParams.get('from') || '').trim();
+    if (initialTo && initialFrom) {
+      setSubmittedSearch({
+        origin: initialFrom,
+        destination: initialTo,
+        departureDate,
+        passengers: guests,
+        searchId: Date.now(),
+      });
       fetchDestinationAndRoutes({
         fromCity: initialFrom,
+        toCity: initialTo,
+        depDate: departureDate,
+        paxCount: guests,
+      });
+    } else if (initialTo) {
+      fetchDestinationAndRoutes({
+        fromCity: '',
         toCity: initialTo,
         depDate: departureDate,
         paxCount: guests,
@@ -343,37 +392,76 @@ export default function TravelBookingPage() {
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
+    if (transportLoading) return;
+
     const cleanTo = destination.trim();
     const cleanFrom = origin.trim();
-    if (!cleanTo) {
-      setTransportError('Please enter a destination city name.');
+
+    if (!cleanFrom) {
+      setSearchFormError('Please enter a departure city.');
       return;
     }
-    if (cleanFrom && cleanFrom.toLowerCase() === cleanTo.toLowerCase()) {
-      setTransportError('Departure city and destination cannot be identical.');
+    if (!cleanTo) {
+      setSearchFormError('Please enter a destination city.');
+      return;
+    }
+    if (cleanFrom.toLowerCase() === cleanTo.toLowerCase()) {
+      setSearchFormError('Departure city and destination cannot be identical.');
+      return;
+    }
+    if (!departureDate || departureDate < todayISO) {
+      setSearchFormError('Departure date must be today or a future date.');
       return;
     }
     if (returnDate && returnDate < departureDate) {
-      setTransportError('Return date must be on or after the departure date.');
+      setSearchFormError('Return date must be on or after the departure date.');
       return;
     }
+    if (!Number.isInteger(Number(guests)) || Number(guests) < 1 || Number(guests) > 12) {
+      setSearchFormError('Number of guests must be between 1 and 12.');
+      return;
+    }
+
+    setSearchFormError('');
     setStep(1);
     setSelectedRoute(null);
+
     const nextParamsObj = {
-      ...(cleanFrom ? { from: cleanFrom } : {}),
+      from: cleanFrom,
       to: cleanTo,
       date: departureDate,
       ...(returnDate ? { returnDate } : {}),
       guests: String(guests),
     };
     setSearchParams(nextParamsObj);
+
+    setSubmittedSearch({
+      origin: cleanFrom,
+      destination: cleanTo,
+      departureDate,
+      passengers: Number(guests),
+      searchId: Date.now(),
+    });
+
     fetchDestinationAndRoutes({
       fromCity: cleanFrom,
       toCity: cleanTo,
       depDate: departureDate,
-      paxCount: guests,
-      openDestinationRoute: true,
+      paxCount: Number(guests),
+      openDestinationRoute: false,
       queryParamsString: new URLSearchParams(nextParamsObj).toString(),
+    });
+  };
+
+  const handleRetrySearch = () => {
+    if (!submittedSearch || transportLoading) return;
+    setSubmittedSearch((prev) => (prev ? { ...prev, searchId: Date.now() } : prev));
+    fetchDestinationAndRoutes({
+      fromCity: submittedSearch.origin,
+      toCity: submittedSearch.destination,
+      depDate: submittedSearch.departureDate,
+      paxCount: submittedSearch.passengers,
+      openDestinationRoute: false,
     });
   };
 
@@ -496,7 +584,7 @@ export default function TravelBookingPage() {
             <StationAutocompleteInput
               label="Departure City"
               value={origin}
-              onChange={setOrigin}
+              onChange={handleOriginChange}
               surface="command"
               includeDestinations
               placeholder="e.g. New Delhi, Mumbai..."
@@ -508,8 +596,11 @@ export default function TravelBookingPage() {
             <button
               type="button"
               onClick={() => {
-                setOrigin(destination);
-                setDestination(origin);
+                const prevOrigin = origin;
+                const prevDest = destination;
+                setOrigin(prevDest);
+                setDestination(prevOrigin);
+                resetActiveSearchResults();
               }}
               aria-label="Swap departure and destination"
               className="w-10 h-11 rounded-md bg-[#060A10] border border-white/[0.14] hover:border-[#C7AD85] flex items-center justify-center text-[#B8BEC7] hover:text-white cursor-pointer"
@@ -522,7 +613,7 @@ export default function TravelBookingPage() {
             <StationAutocompleteInput
               label="Destination City"
               value={destination}
-              onChange={setDestination}
+              onChange={handleDestinationChange}
               surface="command"
               includeDestinations
               placeholder="e.g. Jaipur, Varanasi, Goa..."
@@ -538,7 +629,7 @@ export default function TravelBookingPage() {
               type="date"
               min={todayISO}
               value={departureDate}
-              onChange={(e) => setDepartureDate(e.target.value)}
+              onChange={(e) => handleDepartureDateChange(e.target.value)}
               className="aveora-date-input w-full h-11 px-3 rounded-md bg-[#060A10] border border-white/[0.14] focus:border-[#C7AD85] focus:outline-none text-xs font-mono text-white"
             />
           </div>
@@ -718,13 +809,22 @@ export default function TravelBookingPage() {
                 </div>
               </div>
             )}
+            {searchFormError && (
+              <div
+                role="alert"
+                className="p-3 rounded-md bg-[#160B0E] border border-red-500/35 text-xs text-red-200 flex items-center gap-2"
+              >
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <span>{searchFormError}</span>
+              </div>
+            )}
           </div>
         </form>
 
         {/* STEP 1: DESTINATION & TRANSPORTATION */}
         {step === 1 && (
           <div className="space-y-8">
-            {destInfo && (
+            {destInfo && submittedSearch && (
               <section className="rounded-xl bg-[#0B111A] border border-white/[0.12] overflow-hidden grid grid-cols-1 lg:grid-cols-12">
                 <div className="lg:col-span-4 relative min-h-[220px] bg-[#060A10]">
                   <img
@@ -765,17 +865,17 @@ export default function TravelBookingPage() {
               </section>
             )}
 
-            <section className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-atelier text-2xl text-white">
-                    {origin ? `${origin} to ${cleanDestLabel}` : `Routes to ${cleanDestLabel}`}
-                  </h2>
-                  <p className="text-xs text-[#8E96A3]">
-                    Select a journey to inspect its route map, stops, and chronological timeline.
-                  </p>
-                </div>
-                {destination.trim() && (
+            {submittedSearch && (
+              <section className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-atelier text-2xl text-white">
+                      {submittedSearch.origin} to {cleanDestLabel}
+                    </h2>
+                    <p className="text-xs text-[#8E96A3]">
+                      Select a journey to inspect its route map, stops, and chronological timeline.
+                    </p>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setStep(2)}
@@ -783,61 +883,59 @@ export default function TravelBookingPage() {
                   >
                     Skip Transport to Hotels &rarr;
                   </button>
-                )}
-              </div>
-
-              <TransportSearchExperience
-                defaultOrigin={origin || 'Delhi'}
-                defaultDestination={destination || 'Manali'}
-                defaultDate={departureDate}
-                defaultPassengers={guests}
-                extraRoutes={transportRoutes}
-                onBookRailRoute={handleBookRailRoute}
-                onSelectAndContinueToHotels={handleSelectAndContinueToHotels}
-              />
-
-              {transportLoading && (
-                <div className="p-4 rounded-xl bg-[#0B111A] border border-white/[0.08] flex items-center gap-2.5 text-xs text-[#B8BEC7]">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#C7AD85]" />
-                  <span>Checking additional live rail &amp; airline feeds...</span>
                 </div>
-              )}
 
-              {!transportLoading && transportError && destination.trim() && (
-                <div className="p-4 rounded-xl bg-[#0B111A] border border-white/[0.1] text-xs text-[#9BA3B2] flex flex-wrap items-center justify-between gap-3">
-                  <span>{transportError}</span>
-                  <div className="flex flex-wrap gap-2">
-                    <a
-                      href="https://www.irctc.co.in/nget/train-search"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#060A10] border border-white/15 text-[#F5F2EA] hover:border-[#C7AD85]"
-                    >
-                      <span>IRCTC Rail</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                    <a
-                      href={`https://www.skyscanner.co.in/transport/flights-to/?q=${encodeURIComponent(destination.trim())}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#060A10] border border-white/15 text-[#F5F2EA] hover:border-[#C7AD85]"
-                    >
-                      <span>Skyscanner Flights</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                    <a
-                      href="https://www.redbus.in/"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#060A10] border border-white/15 text-[#F5F2EA] hover:border-[#C7AD85]"
-                    >
-                      <span>RedBus</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
+                <TransportSearchExperience
+                  submittedSearch={submittedSearch}
+                  extraRoutes={transportRoutes}
+                  onRetrySearch={handleRetrySearch}
+                  onBookRailRoute={handleBookRailRoute}
+                  onSelectAndContinueToHotels={handleSelectAndContinueToHotels}
+                />
+
+                {transportLoading && (
+                  <div className="p-4 rounded-xl bg-[#0B111A] border border-white/[0.08] flex items-center gap-2.5 text-xs text-[#B8BEC7]">
+                    <Loader2 className="w-4 h-4 animate-spin text-[#C7AD85]" />
+                    <span>Checking additional live rail &amp; airline feeds...</span>
                   </div>
-                </div>
-              )}
-            </section>
+                )}
+
+                {!transportLoading && transportError && destination.trim() && (
+                  <div className="p-4 rounded-xl bg-[#0B111A] border border-white/[0.1] text-xs text-[#9BA3B2] flex flex-wrap items-center justify-between gap-3">
+                    <span>{transportError}</span>
+                    <div className="flex flex-wrap gap-2">
+                      <a
+                        href="https://www.irctc.co.in/nget/train-search"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#060A10] border border-white/15 text-[#F5F2EA] hover:border-[#C7AD85]"
+                      >
+                        <span>IRCTC Rail</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                      <a
+                        href={`https://www.skyscanner.co.in/transport/flights-to/?q=${encodeURIComponent(destination.trim())}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#060A10] border border-white/15 text-[#F5F2EA] hover:border-[#C7AD85]"
+                      >
+                        <span>Skyscanner Flights</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                      <a
+                        href="https://www.redbus.in/"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#060A10] border border-white/15 text-[#F5F2EA] hover:border-[#C7AD85]"
+                      >
+                        <span>RedBus</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
           </div>
         )}
 
