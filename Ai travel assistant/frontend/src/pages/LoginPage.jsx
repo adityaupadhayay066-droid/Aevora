@@ -322,15 +322,6 @@ export default function LoginPage({ defaultMode } = {}) {
           navigate(redirectTarget, { replace: true });
         } else {
           const errMsg = res.error || 'The password is incorrect.';
-          if (/locked|24 hours/i.test(errMsg)) {
-            const until = Date.now() + 24 * 60 * 60 * 1000;
-            setLockoutUntil(until);
-            try {
-              localStorage.setItem(LOGIN_LOCKOUT_KEY, String(until));
-            } catch {
-              // Ignore storage errors
-            }
-          }
           setFormError(errMsg);
         }
       }

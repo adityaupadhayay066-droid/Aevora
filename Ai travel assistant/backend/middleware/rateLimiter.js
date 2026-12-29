@@ -126,22 +126,58 @@ const apiLimiter = rateLimit({
     skip: shouldSkip,
 });
 
-// Login limiter (prevents brute-force, 24h lockout window)
-const LOGIN_LOCKOUT_WINDOW_MS = Number(process.env.RATELIMIT_LOGIN_WINDOW_MS) || 24 * 60 * 60 * 1000; // 24 hours
+// Login limiter (scoped per IP + email so one user never locks out others on the same IP/NAT)
+const LOGIN_LOCKOUT_WINDOW_MS = Number(process.env.RATELIMIT_LOGIN_WINDOW_MS) || 15 * 60 * 1000; // 15 minutes
+const getLoginRateLimitKey = (req) => {
+    const ip = getClientIp(req);
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    return email ? `${ip}:${email}` : ip;
+};
+
 const loginLimiter = rateLimit({
     windowMs: LOGIN_LOCKOUT_WINDOW_MS,
-    max: Number(process.env.RATELIMIT_LOGIN_MAX) || 5,
-    keyGenerator: getClientIp,
+    max: Number(process.env.RATELIMIT_LOGIN_MAX) || 10,
+    keyGenerator: getLoginRateLimitKey,
     store: createRedisStore('ratelimit:login:', { failClosed: true }),
     skipSuccessfulRequests: true,
     message: { 
         success: false, 
-        message: 'Too many failed login attempts. The website is locked for 24 hours.' 
+        message: 'Too many failed login attempts. Please wait 15 minutes before trying again.' 
     },
     standardHeaders: true,
     legacyHeaders: false,
     skip: shouldSkip,
 });
+
+const resetLoginRateLimit = async (req, email) => {
+    const client = getRedisClient();
+    if (!client) return;
+    const ip = getClientIp(req);
+    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const keys = [
+        ...(cleanEmail ? [`ratelimit:login:${ip}:${cleanEmail}`] : []),
+        `ratelimit:login:${ip}`,
+    ];
+    try {
+        await Promise.all(keys.map((k) => client.del(k)));
+    } catch {
+        // Non-fatal if Redis cleanup fails
+    }
+};
+
+const clearAccountLoginRateLimits = async (email) => {
+    const client = getRedisClient();
+    if (!client || !email) return;
+    const cleanEmail = String(email).trim().toLowerCase();
+    try {
+        const keys = await client.keys(`ratelimit:login:*:${cleanEmail}`);
+        if (keys && keys.length > 0) {
+            await client.del(keys);
+        }
+    } catch {
+        // Non-fatal
+    }
+};
 
 // Registration limiter (15m window)
 const registerLimiter = rateLimit({
@@ -276,6 +312,8 @@ module.exports = {
     travelLimiter,
     paymentLimiter,
     sosLimiter,
-    createRedisStore
+    createRedisStore,
+    resetLoginRateLimit,
+    clearAccountLoginRateLimits
 };
 
