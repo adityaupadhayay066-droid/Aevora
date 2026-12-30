@@ -23,7 +23,7 @@ function createRedisInstance() {
   const c = createClient({
     url,
     socket: {
-      connectTimeout: Number(process.env.REDIS_CONNECT_TIMEOUT_MS) || 3000,
+      connectTimeout: Number(process.env.REDIS_CONNECT_TIMEOUT_MS) || 10000,
       reconnectStrategy: (retries) => {
         if (retries > 10) return false;
         return Math.min(retries * 200, 3000);
@@ -71,6 +71,12 @@ async function initRedis() {
     } catch (err) {
       metrics.errors += 1;
       isReady = false;
+      if (client) {
+        try {
+          client.disconnect();
+        } catch {}
+        client = null;
+      }
       if (process.env.NODE_ENV !== 'test') {
         console.warn('⚠️ [Redis Init] Unavailable (cache fallback active):', err?.message || err);
       }

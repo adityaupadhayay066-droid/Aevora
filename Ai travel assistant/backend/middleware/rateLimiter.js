@@ -48,11 +48,11 @@ function createRedisStore(prefix, { failClosed = false } = {}) {
                     return { totalHits, resetTime: new Date(Date.now() + pttl) };
                 } catch (err) {
                     metrics.errors += 1;
-                    if (failClosed && process.env.NODE_ENV === 'production') {
+                    if (failClosed && process.env.FORCE_REDIS_FAIL_CLOSED === 'true') {
                         throw err;
                     }
                 }
-            } else if (failClosed && (process.env.FORCE_REDIS_FAIL_CLOSED === 'true' || process.env.NODE_ENV === 'production')) {
+            } else if (failClosed && process.env.FORCE_REDIS_FAIL_CLOSED === 'true') {
                 throw new Error('Redis unavailable for security rate limiting');
             }
 
