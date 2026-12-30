@@ -224,7 +224,7 @@ async function createSessionAndLog(user, deviceId, userAgent, ipAddress, isTrust
 }
 
 // ─── Helper: Build user response object ───
-function buildUserResponse(user, sessionId, deviceId) {
+function buildUserResponse(user, sessionId, deviceId, token = null, refreshToken = null) {
     const isSuperAdminUser = user.role === 'admin' && user.admin_role === 'super_admin';
     return {
         id: user.id,
@@ -239,7 +239,9 @@ function buildUserResponse(user, sessionId, deviceId) {
         phone_verified: user.phone_verified,
         two_factor_enabled: user.two_factor_enabled,
         account_status: user.account_status,
-        deviceId
+        deviceId,
+        ...(token ? { token } : {}),
+        ...(refreshToken ? { refreshToken } : {})
     };
 }
 
@@ -424,7 +426,7 @@ const registerUser = async (req, res) => {
         const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role);
         setTokenCookies(res, accessToken, sessionInfo.refreshToken);
 
-        return res.status(201).json(buildUserResponse(user, sessionInfo.sessionId, deviceId));
+        return res.status(201).json(buildUserResponse(user, sessionInfo.sessionId, deviceId, accessToken, sessionInfo.refreshToken));
     } catch (error) {
         console.error('[Register Error]:', error);
         res.status(500).json({ message: 'Registration failed. Please try again later.' });
@@ -655,7 +657,7 @@ const loginUser = async (req, res) => {
         const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role);
         setTokenCookies(res, accessToken, sessionInfo.refreshToken);
 
-        return res.json(buildUserResponse(user, sessionInfo.sessionId, deviceId));
+        return res.json(buildUserResponse(user, sessionInfo.sessionId, deviceId, accessToken, sessionInfo.refreshToken));
 
     } catch (error) {
         console.error('[Login Error]:', error);
@@ -797,7 +799,7 @@ const adminLogin = async (req, res) => {
         const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role);
         setTokenCookies(res, accessToken, sessionInfo.refreshToken);
 
-        return res.json(buildUserResponse(user, sessionInfo.sessionId, deviceId));
+        return res.json(buildUserResponse(user, sessionInfo.sessionId, deviceId, accessToken, sessionInfo.refreshToken));
 
     } catch (error) {
         console.error('[Admin Login Error]:', error);
@@ -851,7 +853,7 @@ const adminVerifyOtp = async (req, res) => {
         const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role);
         setTokenCookies(res, accessToken, sessionInfo.refreshToken);
 
-        return res.json(buildUserResponse(user, sessionInfo.sessionId, deviceId));
+        return res.json(buildUserResponse(user, sessionInfo.sessionId, deviceId, accessToken, sessionInfo.refreshToken));
 
     } catch (error) {
         console.error('[Admin Verify OTP Error]:', error);
@@ -948,7 +950,7 @@ const registerAdmin = async (req, res) => {
         const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role);
         setTokenCookies(res, accessToken, sessionInfo.refreshToken);
 
-        return res.status(201).json(buildUserResponse(user, sessionInfo.sessionId, deviceId));
+        return res.status(201).json(buildUserResponse(user, sessionInfo.sessionId, deviceId, accessToken, sessionInfo.refreshToken));
     } catch (error) {
         console.error('[Admin Register Error]:', error);
         res.status(500).json({ message: 'Admin registration failed. Please try again later.' });
@@ -1052,7 +1054,7 @@ const verify2FA = async (req, res) => {
         const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role);
         setTokenCookies(res, accessToken, sessionInfo.refreshToken);
 
-        return res.json(buildUserResponse(user, sessionInfo.sessionId, activeDeviceId));
+        return res.json(buildUserResponse(user, sessionInfo.sessionId, activeDeviceId, accessToken, sessionInfo.refreshToken));
 
     } catch (error) {
         console.error('[Verify 2FA Error]:', error);
@@ -1236,7 +1238,7 @@ const passkeyLoginVerify = async (req, res) => {
         const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role);
         setTokenCookies(res, accessToken, sessionInfo.refreshToken);
 
-        return res.json(buildUserResponse(user, sessionInfo.sessionId, activeDeviceId));
+        return res.json(buildUserResponse(user, sessionInfo.sessionId, activeDeviceId, accessToken, sessionInfo.refreshToken));
 
     } catch (error) {
         console.error('[Passkey Verify Login Error]:', error);
@@ -1278,8 +1280,10 @@ const logoutUser = async (req, res) => {
         }
         
         // Clear cookies
-        res.clearCookie('accessToken');
-        res.clearCookie('refreshToken', { path: '/api/auth' });
+        const isProdEnv = process.env.NODE_ENV === 'production';
+        const clearOpts = { httpOnly: true, secure: isProdEnv, sameSite: isProdEnv ? 'none' : 'lax' };
+        res.clearCookie('accessToken', clearOpts);
+        res.clearCookie('refreshToken', { ...clearOpts, path: '/api/auth' });
         
         await UserActivityLog.create({
             user_id: req.user.id,

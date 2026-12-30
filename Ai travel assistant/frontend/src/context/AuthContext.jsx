@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
-import { authApi, registerSessionHandlers } from '../services/api';
+import { authApi, clearAuthTokens, persistAuthTokens, registerSessionHandlers } from '../services/api';
 
 const AuthContext = createContext(null);
 const IDLE_TIMEOUT_MS = 2 * 60 * 1000; // 2 minutes inactivity auto-logout
@@ -40,9 +40,7 @@ export function AuthProvider({ children }) {
           : '/dashboard';
 
       authApi.logout().catch(() => {});
-      try {
-        localStorage.removeItem('traveliq_token');
-      } catch {}
+      clearAuthTokens();
       setPendingChallenge(null);
       setUser(null);
 
@@ -86,7 +84,7 @@ export function AuthProvider({ children }) {
             : '/dashboard';
         setUser(null);
         setPendingChallenge(null);
-        try { localStorage.removeItem('traveliq_token'); } catch {}
+        clearAuthTokens();
         if (!currentPath.startsWith('/login') && !currentPath.startsWith('/session-expired')) {
           setSessionExpiredRedirect(currentPath);
         }
@@ -163,11 +161,7 @@ export function AuthProvider({ children }) {
         return { success: false, error: msg };
       }
 
-      if (userData?.token) {
-        localStorage.setItem('traveliq_token', userData.token);
-      } else {
-        try { localStorage.removeItem('traveliq_token'); } catch {}
-      }
+      persistAuthTokens(userData);
       setPendingChallenge(null);
       setUser(userData);
       return { success: true, user: userData };
@@ -187,11 +181,7 @@ export function AuthProvider({ children }) {
     try {
       const response = await authApi.verify2FA({ userId, otpCode, challengeToken, deviceId, trustDevice });
       const userData = response.data;
-      if (userData?.token) {
-        localStorage.setItem('traveliq_token', userData.token);
-      } else {
-        try { localStorage.removeItem('traveliq_token'); } catch {}
-      }
+      persistAuthTokens(userData);
       setPendingChallenge(null);
       setUser(userData);
       return { success: true, user: userData };
@@ -216,11 +206,7 @@ export function AuthProvider({ children }) {
         phone: phone?.trim() ? phone.trim() : undefined,
       });
       const userData = response.data;
-      if (userData?.token) {
-        localStorage.setItem('traveliq_token', userData.token);
-      } else {
-        try { localStorage.removeItem('traveliq_token'); } catch {}
-      }
+      persistAuthTokens(userData);
       setPendingChallenge(null);
       setUser(userData);
       return { success: true, user: userData };
@@ -252,11 +238,7 @@ export function AuthProvider({ children }) {
     try {
       const res = await authApi.passkeyLoginVerify({ challengeToken, response, credentialId, deviceId });
       const userData = res.data;
-      if (userData?.token) {
-        localStorage.setItem('traveliq_token', userData.token);
-      } else {
-        try { localStorage.removeItem('traveliq_token'); } catch {}
-      }
+      persistAuthTokens(userData);
       setPendingChallenge(null);
       setUser(userData);
       return { success: true, user: userData };
@@ -275,7 +257,7 @@ export function AuthProvider({ children }) {
     } catch (_err) {
       // Ignore logout errors and clear local state
     } finally {
-      localStorage.removeItem('traveliq_token');
+      clearAuthTokens();
       setPendingChallenge(null);
       setUser(null);
     }

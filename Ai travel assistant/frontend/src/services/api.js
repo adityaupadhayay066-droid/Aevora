@@ -29,9 +29,39 @@ export const api = axios.create({
   },
 });
 
+const ACCESS_TOKEN_KEY = 'traveliq_token';
+const REFRESH_TOKEN_KEY = 'traveliq_refresh_token';
+
+/** Persist access and refresh tokens for cross-origin Bearer fallback when third-party cookies are blocked. */
+export function persistAuthTokens({ token, accessToken, refreshToken } = {}) {
+  try {
+    const activeToken = token || accessToken;
+    if (activeToken) {
+      localStorage.setItem(ACCESS_TOKEN_KEY, activeToken);
+    } else {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+    }
+    if (refreshToken) {
+      localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+    }
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
+/** Remove stored access and refresh tokens. */
+export function clearAuthTokens() {
+  try {
+    localStorage.removeItem(ACCESS_TOKEN_KEY);
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
 // Attach bearer token if stored
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('traveliq_token');
+  const token = localStorage.getItem(ACCESS_TOKEN_KEY);
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -83,19 +113,23 @@ api.interceptors.response.use(
       originalRequest._retry = true;
       try {
         if (!refreshPromise) {
-          refreshPromise = api.post('/auth/refresh').finally(() => {
-            refreshPromise = null;
-          });
+          const storedRefreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
+          refreshPromise = api
+            .post('/auth/refresh', storedRefreshToken ? { refreshToken: storedRefreshToken } : undefined)
+            .finally(() => {
+              refreshPromise = null;
+            });
         }
         const refreshRes = await refreshPromise;
         const newAccessToken = refreshRes?.data?.accessToken;
+        const newRefreshToken = refreshRes?.data?.refreshToken;
         if (newAccessToken) {
-          localStorage.setItem('traveliq_token', newAccessToken);
+          persistAuthTokens({ accessToken: newAccessToken, refreshToken: newRefreshToken });
           originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
         }
         return api(originalRequest);
       } catch (_refreshErr) {
-        localStorage.removeItem('traveliq_token');
+        clearAuthTokens();
         sessionExpiredHandler?.();
       }
     }
