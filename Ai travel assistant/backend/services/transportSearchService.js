@@ -548,6 +548,11 @@ function calcSegmentDurationMinutes(depTime, arrTime, fallbackMinutes) {
   };
 }
 
+const {
+  RoutePlanningService,
+  CityDataService,
+} = require('./travelDatasetService');
+
 /**
  * Integration point for future authorized external provider APIs
  * (IRCTC-approved partners, HRTC, authorized bus/flight/cab APIs).
@@ -557,9 +562,182 @@ async function fetchFromExternalProviders() {
   return [];
 }
 
+function formatCsvRouteAsService(rt, requestedType) {
+  const firstMode =
+    requestedType && requestedType !== 'all'
+      ? requestedType
+      : (rt.available_modes && rt.available_modes[0] ? rt.available_modes[0].toLowerCase() : 'bus');
+
+  const durationMins =
+    rt.indicative_duration_min_hours !== null && rt.indicative_duration_min_hours !== undefined
+      ? Math.round(rt.indicative_duration_min_hours * 60)
+      : 0;
+
+  const minPrice = rt.indicative_price_min_inr !== null ? Math.round(rt.indicative_price_min_inr) : 0;
+  const maxPrice = rt.indicative_price_max_inr !== null ? Math.round(rt.indicative_price_max_inr) : minPrice;
+
+  return {
+    id: `csv-ref-${rt.route_id}`,
+    route_id: rt.route_id,
+    service_name: rt.route_name,
+    transport_type: firstMode,
+    available_modes: rt.available_modes || [],
+    operator: {
+      operator_name: 'CSV Reference Corridor (Not Live Inventory)',
+      transport_type: firstMode,
+    },
+    route: {
+      id: rt.route_id,
+      distance_km: null,
+      estimated_duration_minutes: durationMins,
+      route_type: rt.legs_count > 1 ? 'connecting' : 'direct',
+      origin_city: { city_name: rt.origin_city, state: rt.state },
+      destination_city: { city_name: rt.destination_city, state: rt.state },
+    },
+    departure_location: rt.origin_city,
+    arrival_location: rt.destination_city,
+    departure_time: 'Reference Schedule',
+    arrival_time: 'Reference Schedule',
+    duration_minutes: durationMins,
+    indicative_duration_min_hours: rt.indicative_duration_min_hours,
+    indicative_duration_max_hours: rt.indicative_duration_max_hours,
+    distance_km: null,
+    base_fare: minPrice,
+    taxes: 0,
+    total_price: minPrice,
+    price_min_inr: rt.indicative_price_min_inr,
+    price_max_inr: rt.indicative_price_max_inr,
+    price_display:
+      rt.indicative_price_min_inr !== null
+        ? rt.indicative_price_max_inr && rt.indicative_price_max_inr !== rt.indicative_price_min_inr
+          ? `INR ${rt.indicative_price_min_inr.toLocaleString('en-IN')} - ${rt.indicative_price_max_inr.toLocaleString('en-IN')} (Indicative)`
+          : `INR ${rt.indicative_price_min_inr.toLocaleString('en-IN')} (Indicative)`
+        : 'Not Available in Dataset',
+    currency: 'INR',
+    available_seats: null,
+    travel_date: null,
+    data_source: 'csv_reference',
+    data_status: rt.data_status,
+    verification_status: rt.verification_status,
+    is_sample: false,
+    is_reference_only: true,
+    is_bookable: false,
+    is_connecting_combo: rt.legs_count > 1,
+    transfer_locations: rt.transfer_locations || [],
+    stopover_city: rt.stopover_city || null,
+    continuity_valid: rt.continuity_valid,
+    availability_status: rt.data_status,
+    notes: rt.notes,
+    legs: (rt.legs || []).map((l) => ({
+      leg_no: l.leg_no,
+      mode: (l.options && l.options[0]?.mode ? l.options[0].mode.toLowerCase() : firstMode),
+      service_name: `${l.from} → ${l.to}`,
+      from: l.from,
+      to: l.to,
+      duration_hours: l.duration_hours || 'Not Available',
+      options: l.options || [],
+    })),
+    stops: [],
+    fares: [],
+    last_verified_at: null,
+  };
+}
+
+async function searchUnifiedTransport(params) {
+  const dbData = await fetchFromPostgres(params);
+  const externalResults = await fetchFromExternalProviders(params);
+
+  let csvRoutes = [];
+  try {
+    const csvSearch = await RoutePlanningService.searchRoutes({
+      origin: params.origin,
+      destination: params.destination,
+      mode: params.transportType,
+    });
+    csvRoutes = (csvSearch.routes || []).map((rt) => formatCsvRouteAsService(rt, params.transportType));
+  } catch (err) {
+    console.warn('[TransportSearch] CSV route lookup failed:', err.message);
+  }
+
+  // Filter CSV routes by price if requested and price is known
+  if (params.minPrice !== undefined && params.minPrice !== null && params.minPrice !== '') {
+    const minP = Number(params.minPrice);
+    if (Number.isFinite(minP)) {
+      csvRoutes = csvRoutes.filter((r) => r.price_min_inr === null || r.price_min_inr >= minP);
+    }
+  }
+  if (params.maxPrice !== undefined && params.maxPrice !== null && params.maxPrice !== '') {
+    const maxP = Number(params.maxPrice);
+    if (Number.isFinite(maxP)) {
+      csvRoutes = csvRoutes.filter((r) => r.price_min_inr === null || r.price_min_inr <= maxP);
+    }
+  }
+
+  // Resolve city metadata from CSV if PostgreSQL did not have the city
+  let originCity = dbData.originCity;
+  let destinationCity = dbData.destinationCity;
+  if (!originCity) {
+    const resolvedOrig = await CityDataService.resolve(params.origin);
+    if (resolvedOrig.length > 0) {
+      originCity = {
+        city_name: resolvedOrig[0].name,
+        state: resolvedOrig[0].state,
+        airport_code: resolvedOrig[0].airport_code,
+        railway_station_code: resolvedOrig[0].railway_station_code,
+        latitude: resolvedOrig[0].latitude,
+        longitude: resolvedOrig[0].longitude,
+      };
+    }
+  }
+  if (!destinationCity) {
+    const resolvedDest = await CityDataService.resolve(params.destination);
+    if (resolvedDest.length > 0) {
+      destinationCity = {
+        city_name: resolvedDest[0].name,
+        state: resolvedDest[0].state,
+        airport_code: resolvedDest[0].airport_code,
+        railway_station_code: resolvedDest[0].railway_station_code,
+        latitude: resolvedDest[0].latitude,
+        longitude: resolvedDest[0].longitude,
+      };
+    }
+  }
+
+  const dbList = dbData.results || [];
+  const shouldIncludeCsv = dbList.length === 0 || params.includeReference === true;
+  const combinedResults = shouldIncludeCsv
+    ? [...externalResults, ...dbList, ...csvRoutes]
+    : [...externalResults, ...dbList];
+  const totalCount = combinedResults.length;
+
+  let noDataInfo = null;
+  if (totalCount === 0) {
+    noDataInfo = {
+      reason: 'NO_VERIFIED_ROUTE',
+      message: `No verified direct or connecting route information is currently available for ${params.origin} to ${params.destination}.`,
+      origin_resolved: Boolean(originCity),
+      destination_resolved: Boolean(destinationCity),
+    };
+  }
+
+  return {
+    originCity,
+    destinationCity,
+    results: combinedResults,
+    liveCount: externalResults.length + (dbData.results || []).length,
+    referenceCount: csvRoutes.length,
+    externalCount: externalResults.length,
+    totalCount,
+    page: dbData.page || 1,
+    totalPages: Math.max(1, dbData.totalPages || 1),
+    no_data_info: noDataInfo,
+  };
+}
+
 module.exports = {
   fetchFromPostgres,
   fetchFromExternalProviders,
+  searchUnifiedTransport,
   formatServiceRecord,
   resolveCityInPostgres,
 };

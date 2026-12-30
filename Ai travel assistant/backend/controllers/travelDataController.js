@@ -11,6 +11,16 @@ const {
 const { clearAccountLoginRateLimits } = require('../middleware/rateLimiter');
 const { ingestTravelCsv } = require('../services/travelDataIngestionService');
 const { retrieveGroundedRoutes } = require('../services/travelGroundingService');
+const {
+  CityDataService,
+  DestinationDataService,
+  RoutePlanningService,
+  StopoverDataService,
+  HotelDataService,
+  ActivityDataService,
+  DataValidationService,
+} = require('../services/travelDatasetService');
+const { searchUnifiedTransport } = require('../services/transportSearchService');
 
 /**
  * GET /api/travel/reference-routes?origin=...&destination=...&mode=...
@@ -193,6 +203,137 @@ const unlockUserAccount = async (req, res) => {
   }
 };
 
+const getTravelCities = async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    const cities = await CityDataService.list({ q });
+    return res.json({ success: true, count: cities.length, cities });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to load travel cities.' });
+  }
+};
+
+const getTravelDestinations = async (req, res) => {
+  try {
+    const { q = '', state = '', verification_status = '', page = 1, limit = 50 } = req.query;
+    const all = await DestinationDataService.list({ q, state, verification_status });
+    const p = Math.max(1, parseInt(page, 10) || 1);
+    const l = Math.min(100, Math.max(1, parseInt(limit, 10) || 50));
+    return res.json({
+      success: true,
+      total: all.length,
+      page: p,
+      pages: Math.max(1, Math.ceil(all.length / l)),
+      destinations: all.slice((p - 1) * l, p * l),
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to load travel destinations.' });
+  }
+};
+
+const getTravelDestinationDetail = async (req, res) => {
+  try {
+    const detail = await DestinationDataService.getByNameOrId(req.params.id);
+    if (!detail) {
+      return res.status(404).json({ success: false, message: 'Destination not found in travel dataset.' });
+    }
+    return res.json({ success: true, destination: detail });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to load destination details.' });
+  }
+};
+
+const getTravelRoutes = async (req, res) => {
+  try {
+    const { origin = '', destination = '', mode = '' } = req.query;
+    if (!origin && !destination) {
+      const health = await DataValidationService.getHealth();
+      const all = await RoutePlanningService.searchRoutes({ origin: '', destination: '' });
+      return res.json({ success: true, data_classification: 'REFERENCE_ESTIMATE', routes: all.routes, total_routes: health.counts.routes });
+    }
+    const result = await RoutePlanningService.searchRoutes({ origin, destination, mode });
+    return res.json({
+      success: true,
+      data_classification: 'REFERENCE_ESTIMATE',
+      is_live_inventory: false,
+      directMatch: result.directMatch,
+      connectingMatch: result.connectingMatch,
+      routes: result.routes,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to search travel routes.' });
+  }
+};
+
+const searchTravelTransport = async (req, res) => {
+  try {
+    const { origin, destination, transport_type = 'all', departure_date, passengers = 1, min_price, max_price, sort_by = 'price_low', page = 1, limit = 20 } = req.query;
+    if (!origin || !String(origin).trim() || !destination || !String(destination).trim()) {
+      return res.status(400).json({ success: false, message: 'Both origin and destination query parameters are required.' });
+    }
+    const data = await searchUnifiedTransport({
+      origin: String(origin).trim(),
+      destination: String(destination).trim(),
+      departureDate: departure_date || null,
+      transportType: String(transport_type || 'all').trim().toLowerCase(),
+      passengers: Math.max(1, parseInt(passengers, 10) || 1),
+      minPrice: min_price,
+      maxPrice: max_price,
+      sortBy: sort_by,
+      page: Number(page) || 1,
+      limit: Number(limit) || 20,
+    });
+    return res.json({ success: true, ...data });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to search transport.' });
+  }
+};
+
+const getTravelStopovers = async (req, res) => {
+  try {
+    const { route_id = '', city = '' } = req.query;
+    const stopovers = await StopoverDataService.list({ route_id, city });
+    return res.json({ success: true, count: stopovers.length, stopovers });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to load stopovers.' });
+  }
+};
+
+const getTravelHotels = async (req, res) => {
+  try {
+    const { destination = '', city = '', hotelType = '', minPrice, maxPrice } = req.query;
+    const hotels = await HotelDataService.search({ destination, city, hotelType, minPrice, maxPrice });
+    return res.json({
+      success: true,
+      data_classification: 'REFERENCE_ESTIMATE',
+      is_live_inventory: false,
+      count: hotels.length,
+      hotels,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to load reference hotels.' });
+  }
+};
+
+const getTravelActivities = async (req, res) => {
+  try {
+    const { destination = '', city = '', category = '' } = req.query;
+    const activities = await ActivityDataService.search({ destination, city, category });
+    return res.json({ success: true, count: activities.length, activities });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to load activities.' });
+  }
+};
+
+const getTravelDataHealth = async (_req, res) => {
+  try {
+    const health = await DataValidationService.getHealth();
+    return res.json({ success: true, health });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to retrieve dataset health.' });
+  }
+};
+
 module.exports = {
   getReferenceRoutes,
   getSourcesMetadata,
@@ -200,4 +341,13 @@ module.exports = {
   getTravelDataIssues,
   updateOptionVerification,
   unlockUserAccount,
+  getTravelCities,
+  getTravelDestinations,
+  getTravelDestinationDetail,
+  getTravelRoutes,
+  searchTravelTransport,
+  getTravelStopovers,
+  getTravelHotels,
+  getTravelActivities,
+  getTravelDataHealth,
 };

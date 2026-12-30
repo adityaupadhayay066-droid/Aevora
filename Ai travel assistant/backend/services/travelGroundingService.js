@@ -9,6 +9,14 @@ const {
   DatasetImportLog,
 } = require('../models');
 const { normalizeCityName, normalizeMode } = require('./travelDataIngestionService');
+const {
+  ensureLoaded,
+  RoutePlanningService,
+  DestinationDataService,
+  HotelDataService,
+  ActivityDataService,
+  StopoverDataService,
+} = require('./travelDatasetService');
 
 const STRICT_GROUNDING_POLICY = `MANDATORY FACTUAL GROUNDING POLICY (NON-OVERRIDABLE):
 1. Use retrieved travel records in <verified_travel_database> as the sole factual basis for routes, fares, durations, and transport modes.
@@ -35,8 +43,8 @@ function extractCorridorQuery(text) {
   else if (/\b(cab|taxi|car|innova)\b/i.test(raw)) mode = 'Cab';
 
   // Match explicit "from <Origin> to <Destination>" first, then fallback to "<Origin> to <Destination>"
-  const explicitFromTo = raw.match(/\bfrom\s+([A-Za-z][A-Za-z\s()]{1,30}?)\s+(?:to|->|→)\s+([A-Za-z][A-Za-z\s()]{1,30}?)(?:\s+(?:by|via|on|in|for|cost|price|fare|bus|train|flight|cab)|\?|$|\.|,)/i);
-  const fromToMatch = explicitFromTo || raw.match(/\b([A-Za-z][A-Za-z\s()]{1,30}?)\s+(?:to|->|→)\s+([A-Za-z][A-Za-z\s()]{1,30}?)(?:\s+(?:by|via|on|in|for|cost|price|fare|bus|train|flight|cab)|\?|$|\.|,)/i);
+  const explicitFromTo = raw.match(/\bfrom\s+([A-Za-z][A-Za-z\s()]{1,30}?)\s+(?:to|->|→)\s+([A-Za-z][A-Za-z\s()]{1,30}?)(?:\s+(?:by|via|on|in|for|and|with|cost|price|fare|bus|train|flight|cab)|\?|$|\.|,)/i);
+  const fromToMatch = explicitFromTo || raw.match(/\b([A-Za-z][A-Za-z\s()]{1,30}?)\s+(?:to|->|→)\s+([A-Za-z][A-Za-z\s()]{1,30}?)(?:\s+(?:by|via|on|in|for|and|with|cost|price|fare|bus|train|flight|cab)|\?|$|\.|,)/i);
   if (fromToMatch) {
     return {
       origin: fromToMatch[1].trim(),
@@ -158,11 +166,156 @@ async function retrieveGroundedRoutes({ origin, destination, mode = null, includ
   };
 }
 
+async function retrieveComprehensiveTravelContext({ queryText = '', origin = null, destination = null, mode = null } = {}) {
+  const dataset = await ensureLoaded();
+  const parsed = queryText ? extractCorridorQuery(queryText) : { origin: null, destination: null, mode: null };
+  const resolvedOrigin = origin || parsed.origin;
+  const resolvedDest = destination || parsed.destination;
+  const resolvedMode = mode || parsed.mode;
+
+  // 1. Find routes from CSV dataset + PostgreSQL TravelRouteReference
+  let routes = [];
+  let pgFreshness = null;
+  const conflicts = [];
+
+  if (resolvedOrigin && resolvedDest) {
+    const csvRouteResult = await RoutePlanningService.searchRoutes({
+      origin: resolvedOrigin,
+      destination: resolvedDest,
+      mode: resolvedMode,
+    });
+    routes = (csvRouteResult.routes || []).map((r) => ({
+      route_id: r.route_id,
+      route_name: r.route_name,
+      origin_city: r.origin_city,
+      destination: r.destination_city,
+      verification_status: r.verification_status,
+      data_status: r.data_status,
+      stopover_city: r.stopover_city,
+      notes: r.notes,
+      legs: (r.legs || []).map((l) => ({
+        leg_no: l.leg_no,
+        from: l.from,
+        to: l.to,
+        duration_hours: l.duration_hours || 'Not Available',
+        continuity_status: r.continuity_valid ? 'valid' : 'unknown',
+        options: (l.options || []).map((o) => ({
+          mode: o.mode,
+          class_or_type: o.class_or_type,
+          price_min_inr: o.price_min_inr,
+          price_max_inr: o.price_max_inr,
+          price_unit: o.price_unit,
+          duration_hours: o.duration_hours,
+          verification_status: o.verification_status,
+          source: { url: o.source_url },
+        })),
+      })),
+    }));
+
+    try {
+      const pgRes = await retrieveGroundedRoutes({
+        origin: resolvedOrigin,
+        destination: resolvedDest,
+        mode: resolvedMode,
+        includeConflicting: true,
+      });
+      pgFreshness = pgRes.freshness;
+      if (pgRes.conflicts?.length) conflicts.push(...pgRes.conflicts);
+      const seenRouteIds = new Set(routes.map((r) => r.route_id));
+      for (const pr of pgRes.routes || []) {
+        if (!seenRouteIds.has(pr.route_id)) {
+          routes.push(pr);
+        }
+      }
+    } catch {
+      // PostgreSQL reference table optional
+    }
+  }
+
+  // 2. Match any destinations / cities mentioned in queryText, origin, or destination
+  const lowerQuery = String(queryText || '').toLowerCase();
+  const matchedCityNames = new Set();
+  if (resolvedDest) matchedCityNames.add(resolvedDest);
+  if (resolvedOrigin) matchedCityNames.add(resolvedOrigin);
+
+  for (const d of dataset.destinations) {
+    if (lowerQuery && lowerQuery.includes(d.name.toLowerCase())) {
+      matchedCityNames.add(d.name);
+    }
+  }
+  for (const c of dataset.cities) {
+    if (lowerQuery && lowerQuery.includes(c.name.toLowerCase())) {
+      matchedCityNames.add(c.name);
+    }
+  }
+
+  const destinations = [];
+  const hotels = [];
+  const activities = [];
+  const stopovers = [];
+  const seenHotels = new Set();
+  const seenActivities = new Set();
+
+  for (const target of matchedCityNames) {
+    const destInfo = await DestinationDataService.getByNameOrId(target);
+    if (destInfo) {
+      destinations.push(destInfo);
+    }
+    const hList = await HotelDataService.search({ destination: target });
+    for (const h of hList) {
+      const key = `${h.name}::${h.city_name}`;
+      if (!seenHotels.has(key)) {
+        seenHotels.add(key);
+        hotels.push(h);
+      }
+    }
+    const aList = await ActivityDataService.search({ destination: target });
+    for (const a of aList) {
+      if (!seenActivities.has(a.record_id)) {
+        seenActivities.add(a.record_id);
+        activities.push(a);
+      }
+    }
+    const sList = await StopoverDataService.list({ city: target });
+    stopovers.push(...sList);
+  }
+
+  // Also include stopovers attached to any matched routes
+  for (const rt of routes) {
+    if (rt.stopover_city) {
+      const sList = await StopoverDataService.list({ route_id: rt.route_id });
+      for (const s of sList) {
+        if (!stopovers.some((ex) => ex.parent_route_id === s.parent_route_id && ex.stopover_city === s.stopover_city)) {
+          stopovers.push(s);
+        }
+      }
+    }
+  }
+
+  return {
+    query: { origin: resolvedOrigin, destination: resolvedDest, mode: resolvedMode },
+    dataType: 'REFERENCE_ESTIMATE',
+    freshness: pgFreshness || { dataset_name: 'aveora_unified_travel_dataset.csv', last_updated: dataset.health.loaded_at },
+    routes,
+    destinations,
+    hotels,
+    activities,
+    stopovers,
+    conflicts,
+  };
+}
+
 function buildGroundedPromptContext(retrievalResult) {
-  if (!retrievalResult || !retrievalResult.routes || retrievalResult.routes.length === 0) {
+  const hasRoutes = Boolean(retrievalResult?.routes?.length);
+  const hasDestinations = Boolean(retrievalResult?.destinations?.length);
+  const hasHotels = Boolean(retrievalResult?.hotels?.length);
+  const hasActivities = Boolean(retrievalResult?.activities?.length);
+  const hasStopovers = Boolean(retrievalResult?.stopovers?.length);
+
+  if (!retrievalResult || (!hasRoutes && !hasDestinations && !hasHotels && !hasActivities && !hasStopovers)) {
     return `<verified_travel_database>
 STATUS: NO_MATCHING_RECORDS
-MESSAGE: No verified or reference route records were found in the Aveora database for this corridor.
+MESSAGE: No verified or reference records were found in the Aveora CSV dataset for this query.
 </verified_travel_database>`;
   }
 
@@ -176,18 +329,50 @@ MESSAGE: No verified or reference route records were found in the Aveora databas
     lines.push(`DATA_CONFLICTS_DETECTED: ${retrievalResult.conflicts.join(' | ')}`);
   }
 
-  for (const rt of retrievalResult.routes) {
+  for (const d of retrievalResult.destinations || []) {
     lines.push(
-      `\nROUTE ${rt.route_id}: "${rt.route_name}" | ${rt.origin_city} -> ${rt.destination} | Status: ${rt.verification_status}${rt.is_duplicate_of ? ` (Duplicate of ${rt.is_duplicate_of})` : ''}`
+      `\nDESTINATION ${d.record_id}: ${d.name} (${d.state}, ${d.country}) | Price: ${d.price_display} | Best months: ${d.best_months || 'Not Available'} | Status: ${d.verification_status} (${d.data_reliability_tier || d.data_status})`
     );
-    for (const leg of rt.legs) {
-      lines.push(`  Leg ${leg.leg_no}: ${leg.from} -> ${leg.to} (Continuity: ${leg.continuity_status})`);
-      for (const opt of leg.options) {
-        lines.push(
-          `    - ${opt.mode} | ${opt.class_or_type} | INR ${opt.price_min_inr}-${opt.price_max_inr} ${opt.price_unit} | Duration: ${opt.duration_hours}h | Status: ${opt.verification_status} | Source: ${opt.source?.url || 'N/A'}`
-        );
+    if (d.ai_grounding_instruction) lines.push(`  Grounding Rule: ${d.ai_grounding_instruction}`);
+  }
+
+  for (const rt of retrievalResult.routes || []) {
+    lines.push(
+      `\nROUTE ${rt.route_id}: "${rt.route_name}" | ${rt.origin_city} -> ${rt.destination} | Status: ${rt.verification_status}${rt.stopover_city ? ` | Stopover: ${rt.stopover_city}` : ''}`
+    );
+    for (const leg of rt.legs || []) {
+      lines.push(`  Leg ${leg.leg_no}: ${leg.from} -> ${leg.to} (Duration: ${leg.duration_hours || 'Not Available'}, Continuity: ${leg.continuity_status || 'valid'})`);
+      if (!leg.options || leg.options.length === 0) {
+        lines.push('    - Fare/schedule/operator details: Not Available in dataset');
+      } else {
+        for (const opt of leg.options) {
+          lines.push(
+            `    - ${opt.mode} | ${opt.class_or_type} | INR ${opt.price_min_inr}-${opt.price_max_inr} ${opt.price_unit} | Duration: ${opt.duration_hours}h | Status: ${opt.verification_status} | Source: ${opt.source?.url || 'N/A'}`
+          );
+        }
       }
     }
+  }
+
+  for (const h of (retrievalResult.hotels || []).slice(0, 10)) {
+    lines.push(
+      `\nHOTEL: ${h.name} (${h.category_or_type}) in ${h.city_name}, ${h.state} | Status: ${h.verification_status} (${h.data_reliability_tier || h.data_status}) | Research Date: ${h.research_date || 'N/A'} | Source: ${h.source_id || 'N/A'} | Live Availability: Not Available (Reference Tariff Only)`
+    );
+    for (const r of h.rooms || []) {
+      lines.push(`  - Room: ${r.room_type} | ${r.price_display} | Basis: ${r.price_basis || 'reference'}`);
+    }
+  }
+
+  for (const a of (retrievalResult.activities || []).slice(0, 12)) {
+    lines.push(
+      `\nACTIVITY ${a.record_id}: ${a.name} (${a.category_or_type}) in ${a.city_name}, ${a.state} | Fee: ${a.price_display} | Hours: ${a.duration_or_hours || 'Not Available'} | Status: ${a.verification_status} (${a.data_reliability_tier || a.data_status})${a.notes ? ` | Note: ${a.notes}` : ''}`
+    );
+  }
+
+  for (const s of retrievalResult.stopovers || []) {
+    lines.push(
+      `\nSTOPOVER: ${s.stopover_city} on Route ${s.parent_route_id} (${s.parent_route_name})`
+    );
   }
 
   lines.push('</verified_travel_database>');
@@ -198,8 +383,13 @@ function validateGeminiTravelResponse(responseText, retrievalResult) {
   const text = String(responseText || '').trim();
   if (!text) return { valid: false, sanitizedText: null, reason: 'EMPTY_RESPONSE' };
 
-  const hasRoutes = Boolean(retrievalResult?.routes && retrievalResult.routes.length > 0);
-  if (!hasRoutes) {
+  const hasAnyData = Boolean(
+    (retrievalResult?.routes && retrievalResult.routes.length > 0) ||
+    (retrievalResult?.destinations && retrievalResult.destinations.length > 0) ||
+    (retrievalResult?.hotels && retrievalResult.hotels.length > 0) ||
+    (retrievalResult?.activities && retrievalResult.activities.length > 0)
+  );
+  if (!hasAnyData) {
     // Check if Gemini fabricated specific INR prices, train numbers, or flight numbers when DB had 0 records
     const fabricatedPrice = /(?:₹|INR|Rs\.?)\s*\d{3,6}/i.test(text);
     const fabricatedTrain = /\b(?:train\s*#?\s*)?(?:1\d{4}|2\d{4})\b/i.test(text);
@@ -222,6 +412,7 @@ module.exports = {
   STRICT_GROUNDING_POLICY,
   extractCorridorQuery,
   retrieveGroundedRoutes,
+  retrieveComprehensiveTravelContext,
   buildGroundedPromptContext,
   validateGeminiTravelResponse,
 };

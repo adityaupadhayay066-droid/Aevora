@@ -1,7 +1,7 @@
 const axios = require('axios');
 const {
   STRICT_GROUNDING_POLICY,
-  retrieveGroundedRoutes,
+  retrieveComprehensiveTravelContext,
   buildGroundedPromptContext,
 } = require('./travelGroundingService');
 
@@ -97,10 +97,9 @@ async function generateTravelItinerary({
 
   let retrievalResult = null;
   try {
-    retrievalResult = await retrieveGroundedRoutes({
+    retrievalResult = await retrieveComprehensiveTravelContext({
       origin: origin ? sanitizeText(origin, 80) : null,
       destination: cleanDest,
-      includeConflicting: false,
     });
   } catch {
     retrievalResult = null;

@@ -10,6 +10,7 @@ const path = require('path');
 const csv = require('csv-parser');
 const crypto = require('crypto');
 const { getStayImages } = require('./stayImageService');
+const { HotelDataService } = require('./travelDatasetService');
 
 // ─── Verified Iconic & Benchmark Properties (Always available) ───
 const VERIFIED_CORE_STAYS = [
@@ -274,12 +275,72 @@ async function syncActiveReservations() {
   }
 }
 
+async function appendCsvReferenceHotels() {
+  try {
+    const csvHotels = await HotelDataService.search({});
+    const existingKeys = new Set(
+      hotelsCache.map((h) => `${String(h.name || '').toLowerCase()}::${String(h.city || '').toLowerCase()}`)
+    );
+    for (const h of csvHotels) {
+      const cityLower = String(h.city_normalized || h.city_name || '').toLowerCase();
+      const key = `${String(h.name || '').toLowerCase()}::${cityLower}`;
+      if (existingKeys.has(key)) continue;
+      existingKeys.add(key);
+
+      const minP = h.indicative_price_min_inr || 1000;
+      const roomTypes = (h.rooms || []).map((r, idx) => ({
+        id: r.record_id || `csv-room-${idx}`,
+        name: r.room_type || 'Standard Room',
+        bedType: r.room_type || 'Standard Room',
+        capacity: r.room_type && r.room_type.toLowerCase().includes('four') ? '4 Guests' : '2 Guests',
+        pricePerNight: r.price_min_inr || minP,
+        priceDisplay: r.price_display,
+        priceBasis: r.price_basis,
+        availableUnits: 0,
+        badge: h.data_status,
+        amenities: ['Government Tourist Lodge', 'Reference Tariff Only'],
+        cancellation: 'Confirm directly with property',
+        mealPlan: 'Tariff Reference Only',
+      }));
+
+      hotelsCache.push({
+        id: `csv-${h.hotel_id.toLowerCase()}`,
+        name: h.name,
+        city: cityLower,
+        displayCity: h.city_name,
+        state: h.state,
+        rating: null,
+        ratingCount: 0,
+        price: minP,
+        priceDisplay: roomTypes[0]?.priceDisplay || `INR ${minP}/night`,
+        priceBasis: roomTypes[0]?.priceBasis || 'reference tariff',
+        features: ['Government Tourist Lodge'],
+        type: h.category_or_type || 'Government Tourist Lodge',
+        category: 'Reference Tariff',
+        isHostel: false,
+        hasRestaurant: false,
+        isCsvReferenceTariff: true,
+        isLiveAvailable: false,
+        verificationStatus: h.verification_status,
+        dataStatus: h.data_status,
+        dataReliabilityTier: h.data_reliability_tier,
+        researchDate: h.research_date,
+        sourceId: h.source_id,
+        roomTypes,
+      });
+    }
+  } catch (err) {
+    console.warn('[HotelService] CSV reference hotel append warning:', err.message);
+  }
+}
+
 async function loadHotelData() {
   const dbHotels = await loadHotelDataFromDb();
   if (dbHotels && dbHotels.length > 0) {
     const existingIds = new Set(dbHotels.map((h) => h.id));
     const coreExtras = VERIFIED_CORE_STAYS.filter((c) => !existingIds.has(c.id));
     hotelsCache = [...coreExtras, ...dbHotels];
+    await appendCsvReferenceHotels();
     isLoaded = true;
     console.log(`✅ Hotel dataset loaded from PostgreSQL: ${dbHotels.length} stays across ${getAvailableCities().length} cities.`);
     await syncActiveReservations();

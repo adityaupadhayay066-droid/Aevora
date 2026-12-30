@@ -1,6 +1,7 @@
 const { Destination, FoodRecommendation, Station, DestinationActivity, DestinationSeason, DestinationImage } = require('../models');
 const { Op } = require('sequelize');
 const hotelService = require('../services/hotelService');
+const { DestinationDataService } = require('../services/travelDatasetService');
 const { TTL, buildCacheKey, withCacheAside, delPattern } = require('../services/redisCacheService');
 
 const toSlug = (name = '') =>
@@ -261,9 +262,58 @@ const getPublicDestinationById = async (req, res) => {
                     }) || null;
                 }
 
-                if (!destination) return null;
+                const csvDetail = await DestinationDataService.getByNameOrId(rawParam);
+
+                if (!destination && !csvDetail) return null;
+
+                if (!destination && csvDetail) {
+                    const hotelStats = hotelService.isDataLoaded()
+                        ? hotelService.searchHotels(csvDetail.name, { limit: 1 })
+                        : { matchedCity: null, hotels: [] };
+                    return {
+                        success: true,
+                        destination: {
+                            id: csvDetail.record_id,
+                            name: csvDetail.name,
+                            state: csvDetail.state,
+                            country: csvDetail.country,
+                            description: csvDetail.grounded_summary || `${csvDetail.name} (${csvDetail.state}, ${csvDetail.country}) — ${csvDetail.data_status}.`,
+                            image_url: 'https://images.unsplash.com/photo-1524492412937-b28074a5d7da?q=80&w=1200',
+                            best_time_to_visit: csvDetail.best_months || 'Not Available',
+                            estimated_budget: csvDetail.price_min_inr,
+                            slug: toSlug(csvDetail.name),
+                            coordinates: csvDetail.coordinates,
+                            nearest_gateways: csvDetail.nearest_gateways,
+                            csv_price_display: csvDetail.price_display,
+                            csv_verification_status: csvDetail.verification_status,
+                            csv_data_status: csvDetail.data_status,
+                            csv_activities: csvDetail.activities,
+                            csv_hotels: csvDetail.hotels,
+                            csv_routes: csvDetail.routes,
+                            csv_stopovers: csvDetail.stopovers,
+                            activities: csvDetail.activities.map((a) => ({
+                                id: a.record_id,
+                                name: a.name,
+                                category: a.category_or_type,
+                                price_display: a.price_display,
+                                duration_or_hours: a.duration_or_hours,
+                                verification_status: a.verification_status,
+                                notes: a.notes,
+                            })),
+                            seasons: [],
+                            images: [],
+                            gatewayStation: null,
+                            dbFoodRecommendations: [],
+                            hotelSummary: {
+                                matchedCity: hotelStats.matchedCity || csvDetail.city_name,
+                                hasVerifiedStays: Boolean((hotelStats.hotels && hotelStats.hotels.length > 0) || csvDetail.hotels.length > 0),
+                            },
+                        },
+                    };
+                }
 
                 const serialized = serializePublicDestination(destination);
+                const csvEnrich = csvDetail || (await DestinationDataService.getByNameOrId(serialized.name));
                 const searchTerms = [serialized.name, serialized.state].filter(Boolean);
 
                 let dbFood = [];
@@ -312,6 +362,15 @@ const getPublicDestinationById = async (req, res) => {
                     success: true,
                     destination: {
                         ...serialized,
+                        coordinates: csvEnrich?.coordinates || null,
+                        nearest_gateways: csvEnrich?.nearest_gateways || null,
+                        csv_price_display: csvEnrich?.price_display || null,
+                        csv_verification_status: csvEnrich?.verification_status || null,
+                        csv_data_status: csvEnrich?.data_status || null,
+                        csv_activities: csvEnrich?.activities || [],
+                        csv_hotels: csvEnrich?.hotels || [],
+                        csv_routes: csvEnrich?.routes || [],
+                        csv_stopovers: csvEnrich?.stopovers || [],
                         activities: dbActivities.map((a) => a.get({ plain: true })),
                         seasons: dbSeasons.map((s) => s.get({ plain: true })),
                         images: dbImages.map((i) => i.get({ plain: true })),

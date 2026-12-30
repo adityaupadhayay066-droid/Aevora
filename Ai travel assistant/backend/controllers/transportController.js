@@ -18,8 +18,10 @@ const {
 const {
   fetchFromPostgres,
   fetchFromExternalProviders,
+  searchUnifiedTransport,
   formatServiceRecord,
 } = require('../services/transportSearchService');
+const { CityDataService } = require('../services/travelDatasetService');
 const {
   TTL,
   buildCacheKey,
@@ -102,7 +104,7 @@ exports.searchTransport = async (req, res) => {
       key: cacheKey,
       ttlSeconds: TTL.ROUTES / 6, // 300s (5 min)
       fetcher: async () => {
-        const dbData = await fetchFromPostgres({
+        return searchUnifiedTransport({
           origin,
           destination,
           departureDate: departure_date || null,
@@ -114,16 +116,6 @@ exports.searchTransport = async (req, res) => {
           page: Number(page) || 1,
           limit: Number(limit) || 20,
         });
-        const externalResults = await fetchFromExternalProviders({
-          origin,
-          destination,
-          departureDate: departure_date,
-          transportType: typeNorm,
-        });
-        return {
-          ...dbData,
-          externalCount: externalResults.length,
-        };
       },
     });
 
@@ -166,7 +158,26 @@ exports.getCities = async (req, res) => {
           order: [['city_name', 'ASC']],
           limit: 30,
         });
-        return rows.map((c) => c.get({ plain: true }));
+        const pgCities = rows.map((c) => c.get({ plain: true }));
+        const csvCities = await CityDataService.list({ q });
+        const seen = new Set(pgCities.map((c) => String(c.city_name || '').toLowerCase()));
+        for (const cc of csvCities) {
+          if (!seen.has(cc.normalized_name)) {
+            seen.add(cc.normalized_name);
+            pgCities.push({
+              id: cc.city_id,
+              city_name: cc.name,
+              state: cc.state,
+              country: cc.country,
+              airport_code: cc.airport_code,
+              railway_station_code: cc.railway_station_code,
+              latitude: cc.latitude,
+              longitude: cc.longitude,
+              source: 'csv_dataset',
+            });
+          }
+        }
+        return pgCities.sort((a, b) => String(a.city_name).localeCompare(String(b.city_name)));
       },
     });
 

@@ -7,6 +7,7 @@ const {
     STRICT_GROUNDING_POLICY,
     extractCorridorQuery,
     retrieveGroundedRoutes,
+    retrieveComprehensiveTravelContext,
     buildGroundedPromptContext,
     validateGeminiTravelResponse,
 } = require('../services/travelGroundingService');
@@ -234,21 +235,21 @@ ${safeUserInput}
             }
         }
 
-        // 1b. Verified Travel Reference Database Retrieval-First Grounding
+        // 1b. Verified Travel Reference Database Retrieval-First Grounding (Routes, Destinations, Hotels, Activities, Stopovers)
         if (!botReply) {
-            const corridor = extractCorridorQuery(message);
-            if (corridor.origin && corridor.destination) {
-                const retrieval = await retrieveGroundedRoutes({
-                    origin: corridor.origin,
-                    destination: corridor.destination,
-                    mode: corridor.mode,
-                    includeConflicting: true,
-                });
+            const retrieval = await retrieveComprehensiveTravelContext({ queryText: message });
+            const hasRecords = Boolean(
+                (retrieval.routes && retrieval.routes.length > 0) ||
+                (retrieval.destinations && retrieval.destinations.length > 0) ||
+                (retrieval.hotels && retrieval.hotels.length > 0) ||
+                (retrieval.activities && retrieval.activities.length > 0) ||
+                (retrieval.stopovers && retrieval.stopovers.length > 0)
+            );
 
-                if (retrieval.routes && retrieval.routes.length > 0) {
-                    const groundedContext = buildGroundedPromptContext(retrieval);
-                    const safeUserInput = sanitizePromptInput(message);
-                    const groundedPrompt = `You are AEVORA AI, India's Smart Travel Concierge.
+            if (hasRecords) {
+                const groundedContext = buildGroundedPromptContext(retrieval);
+                const safeUserInput = sanitizePromptInput(message);
+                const groundedPrompt = `You are AEVORA AI, India's Smart Travel Concierge.
 ${STRICT_GROUNDING_POLICY}
 
 ${groundedContext}
@@ -256,26 +257,63 @@ ${groundedContext}
 <user_query>
 ${safeUserInput}
 </user_query>`;
-                    const rawReply = await callGemini(groundedPrompt, '', false);
-                    if (rawReply) {
-                        const checked = validateGeminiTravelResponse(rawReply, retrieval);
-                        botReply = checked.sanitizedText || rawReply;
-                    } else {
-                        // Deterministic grounded summary when Gemini API key is offline
+                const rawReply = await callGemini(groundedPrompt, '', false);
+                if (rawReply) {
+                    const checked = validateGeminiTravelResponse(rawReply, retrieval);
+                    botReply = checked.sanitizedText || rawReply;
+                } else {
+                    // Deterministic grounded summary when Gemini API key is offline
+                    const sections = [];
+                    if (retrieval.destinations?.length > 0) {
+                        const d = retrieval.destinations[0];
+                        sections.push(
+                            `📍 **${d.name} (${d.state}, ${d.country})**\n` +
+                            `• Indicative Package: ${d.price_display || 'Not Available'}\n` +
+                            `• Best Months: ${d.best_months || 'Not Available'}\n` +
+                            `• Verification: ${d.verification_status} (${d.data_reliability_tier || d.data_status})`
+                        );
+                    }
+                    if (retrieval.routes?.length > 0) {
                         const primary = retrieval.routes.find((r) => !r.is_duplicate_of) || retrieval.routes[0];
                         const legSummary = primary.legs
                             .map((l) => {
-                                const opts = l.options
-                                    .slice(0, 3)
-                                    .map((o) => `${o.mode} (${o.class_or_type}): ₹${o.price_min_inr}–₹${o.price_max_inr} ${o.price_unit}, ${o.duration_hours}h [${o.verification_status}]`)
-                                    .join('; ');
+                                const opts = (l.options || []).length > 0
+                                    ? l.options
+                                        .slice(0, 3)
+                                        .map((o) => `${o.mode} (${o.class_or_type}): ₹${o.price_min_inr}–₹${o.price_max_inr} ${o.price_unit}, ${o.duration_hours}h [${o.verification_status}]`)
+                                        .join('; ')
+                                    : 'Fare/schedule details Not Available in dataset';
                                 return `• Leg ${l.leg_no} (${l.from} → ${l.to}): ${opts}`;
                             })
                             .join('\n');
-                        botReply = `📍 **Reference Route Guide: ${primary.origin_city} → ${primary.destination}** (${primary.route_name})\n` +
-                            `⚠️ *Note: These are Reference Estimates (not live booking inventory).*\n\n${legSummary}` +
-                            (retrieval.conflicts.length > 0 ? `\n\n🔍 *Data Quality Note:* ${retrieval.conflicts[0]}` : '');
+                        sections.push(
+                            `🗺️ **Reference Route: ${primary.origin_city} → ${primary.destination}** (${primary.route_name})\n` +
+                            `⚠️ *Reference Estimate only — not live booking inventory.*\n${legSummary}`
+                        );
                     }
+                    if (retrieval.hotels?.length > 0) {
+                        const hotelLines = retrieval.hotels.slice(0, 4).map((h) => {
+                            const r0 = h.rooms?.[0];
+                            return `• ${h.name} (${h.city_name}): ${r0 ? r0.price_display : 'Tariff Not Available'} [${h.verification_status}]`;
+                        });
+                        sections.push(`🏨 **Reference Stays (Not Live Availability):**\n${hotelLines.join('\n')}`);
+                    }
+                    if (retrieval.activities?.length > 0) {
+                        const actLines = retrieval.activities.slice(0, 5).map(
+                            (a) => `• ${a.name} (${a.category_or_type}): ${a.price_display}${a.duration_or_hours ? `, Hours: ${a.duration_or_hours}` : ''} [${a.verification_status}]`
+                        );
+                        sections.push(`🎟️ **Activities & Attractions:**\n${actLines.join('\n')}`);
+                    }
+                    if (retrieval.stopovers?.length > 0) {
+                        const stopLines = retrieval.stopovers.map(
+                            (s) => `• ${s.stopover_city} (along ${s.parent_route_name})`
+                        );
+                        sections.push(`🛑 **Stopovers:**\n${stopLines.join('\n')}`);
+                    }
+                    if (retrieval.conflicts?.length > 0) {
+                        sections.push(`🔍 *Data Quality Note:* ${retrieval.conflicts[0]}`);
+                    }
+                    botReply = sections.join('\n\n');
                 }
             }
         }

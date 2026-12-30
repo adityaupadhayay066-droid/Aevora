@@ -377,10 +377,10 @@ export default function TransportSearchExperience({
       {effectiveStatus === 'empty' && (
         <div className="p-10 rounded-lg bg-[#0B1017] border border-white/[0.08] text-center space-y-3">
           <p className="text-sm font-medium text-white">
-            No transport services matched {origin} &rarr; {destination} on {departureDate}.
+            No verified route information is currently available for {origin} &rarr; {destination}.
           </p>
           <p className="text-xs text-[#8E96A3] max-w-md mx-auto">
-            Try switching to All Modes, increasing your maximum fare filter, or searching a verified corridor such as Delhi &rarr; Manali.
+            Neither our verified reference dataset nor live providers returned a supported direct or connecting journey for this corridor{departureDate ? ` on ${departureDate}` : ''}. Try switching to All Modes or searching a supported corridor such as Delhi &rarr; Manali, Ranchi &rarr; Manali, or Kolkata &rarr; Darjeeling.
           </p>
           {(transportType !== 'all' || maxPrice < 12000) && (
             <button
@@ -507,19 +507,33 @@ export default function TransportSearchExperience({
                       >
                         <div className="sm:text-right">
                           <div className="text-lg font-semibold text-white tabular-nums">
-                            {svc.total_price > 0
+                            {svc.is_reference_only
+                              ? svc.price_display || (svc.total_price > 0 ? `₹${Math.round(svc.total_price).toLocaleString('en-IN')}+` : 'Fare Not Available')
+                              : svc.total_price > 0
                               ? `₹${Math.round(svc.total_price).toLocaleString('en-IN')}`
                               : 'Provider Fare'}
                           </div>
                           <div className="text-[11px] text-[#8E96A3]">
                             {svc.available_seats !== null && svc.available_seats !== undefined
                               ? `${svc.available_seats} seats left`
-                              : svc.availability_status}
+                              : svc.data_status || svc.availability_status}
                           </div>
                         </div>
 
                         <div className="flex items-center gap-2">
-                          {svc.isTravelRoute ? (
+                          {svc.is_reference_only ? (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedServiceId(svc.id)}
+                              className={`h-8 px-4 rounded text-xs font-medium cursor-pointer transition-colors ${
+                                isSelected
+                                  ? 'bg-[#C7AD85] text-[#05080D] font-semibold'
+                                  : 'bg-white/[0.06] hover:bg-white/[0.12] text-white'
+                              }`}
+                            >
+                              View Route
+                            </button>
+                          ) : svc.isTravelRoute ? (
                             <button
                               type="button"
                               onClick={() =>

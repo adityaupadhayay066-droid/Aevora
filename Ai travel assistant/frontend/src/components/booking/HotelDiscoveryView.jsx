@@ -760,10 +760,18 @@ export default function HotelDiscoveryView({
                             </h3>
                             <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#A4ADA4]">
                               {hotel.ratingCount > 0 && <span>{hotel.ratingCount} verified reviews</span>}
-                              {totalUnits > 0 && (
-                                <span className="text-emerald-400 font-mono">
-                                  • {totalUnits} rooms available
+                              {hotel.isCsvReferenceTariff ? (
+                                <span className="text-[#C8AD80] font-mono">
+                                  • {hotel.dataStatus || 'Reference Tariff'} (Not Live Availability)
+                                  {hotel.researchDate ? ` · Researched ${hotel.researchDate}` : ''}
+                                  {hotel.sourceId ? ` · Source ${hotel.sourceId}` : ''}
                                 </span>
+                              ) : (
+                                totalUnits > 0 && (
+                                  <span className="text-emerald-400 font-mono">
+                                    • {totalUnits} rooms available
+                                  </span>
+                                )
                               )}
                               {freeCancel && (
                                 <span className="inline-flex items-center gap-1 text-emerald-300">
@@ -778,7 +786,7 @@ export default function HotelDiscoveryView({
                             {displayPrice ? (
                               <>
                                 <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#809587] block">
-                                  Per Night
+                                  {hotel.isCsvReferenceTariff ? (hotel.priceBasis || 'Indicative Tariff') : 'Per Night'}
                                 </span>
                                 <span className="text-xl font-mono font-semibold text-[#F3F1E9]">
                                   ₹{Math.round(displayPrice).toLocaleString('en-IN')}
