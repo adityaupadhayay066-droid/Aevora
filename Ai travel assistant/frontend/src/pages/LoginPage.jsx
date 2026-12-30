@@ -409,13 +409,13 @@ export default function LoginPage({ defaultMode } = {}) {
         </p>
       </header>
 
-      <div className="h-px w-full bg-white/[0.12] my-4" />
+      <div className="h-px w-full bg-white/[0.12] my-3" />
 
       {/* Authentication Error / Google Capability Notice */}
       {formError && (
         <div
           role="alert"
-          className="mb-5 px-3.5 py-3 rounded-[2px] bg-[#1B0D10]/90 border border-[#C81E32]/50 text-[#FCA5A5] text-xs flex items-start gap-2.5"
+          className="mb-3.5 px-3 py-2.5 rounded-[2px] bg-[#1B0D10]/90 border border-[#C81E32]/50 text-[#FCA5A5] text-xs flex items-start gap-2.5"
         >
           <AlertCircle className="w-4 h-4 text-[#EF4444] shrink-0 mt-0.5" />
           <span className="leading-relaxed">{formError}</span>
@@ -425,7 +425,7 @@ export default function LoginPage({ defaultMode } = {}) {
       {googleNotice && (
         <div
           role="status"
-          className="mb-5 px-3.5 py-3 rounded-[2px] bg-[#0B111A] border border-[#C7AD85]/45 text-[#B8BEC7] text-xs flex items-start gap-2.5"
+          className="mb-3.5 px-3 py-2.5 rounded-[2px] bg-[#0B111A] border border-[#C7AD85]/45 text-[#B8BEC7] text-xs flex items-start gap-2.5"
         >
           <AlertCircle className="w-4 h-4 text-[#C7AD85] shrink-0 mt-0.5" />
           <span className="leading-relaxed">{googleNotice}</span>
@@ -433,7 +433,7 @@ export default function LoginPage({ defaultMode } = {}) {
       )}
 
       {/* Accessible Form */}
-      <form onSubmit={handleSubmit} autoComplete="on" noValidate className="space-y-3.5">
+      <form onSubmit={handleSubmit} autoComplete="on" noValidate className="space-y-3">
         {twoFactorChallenge ? (
           <>
             <div>
@@ -715,7 +715,7 @@ export default function LoginPage({ defaultMode } = {}) {
       {/* Social Authentication & Passkey */}
       {!twoFactorChallenge && (
         <>
-          <div className="flex items-center gap-3 my-4">
+          <div className="flex items-center gap-3 my-3">
             <span className="h-px flex-1 bg-white/[0.14]" />
             <span className="text-[9.5px] font-sans uppercase tracking-[0.24em] text-[#858D99]">
               Or Continue With
@@ -748,7 +748,7 @@ export default function LoginPage({ defaultMode } = {}) {
       )}
 
       {/* Registration / Switch Footer */}
-      <div className="mt-5 pt-4 border-t border-white/[0.12] flex items-center justify-center gap-1.5 text-xs">
+      <div className="mt-3.5 pt-3 border-t border-white/[0.12] flex items-center justify-center gap-1.5 text-xs">
         {twoFactorChallenge ? (
           <button
             type="button"

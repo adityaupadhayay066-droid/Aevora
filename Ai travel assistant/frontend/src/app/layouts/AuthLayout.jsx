@@ -140,15 +140,15 @@ export default function AuthLayout() {
         </header>
 
         {/* Centered Responsive Form Container */}
-        <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 pt-16 pb-6 sm:pt-20 sm:pb-8 min-h-[100svh]">
-          <div className="w-full max-w-[448px] mx-auto">
+        <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 pt-14 pb-4 sm:pt-16 sm:pb-5 min-h-[100svh]">
+          <div className="w-full max-w-[448px] mx-auto my-auto">
             <div
               ref={cardRef}
-              className="relative overflow-hidden rounded-[4px] bg-[#05080D]/42 backdrop-blur-md border border-white/[0.16] shadow-[0_28px_72px_rgba(0,0,0,0.65)]"
+              className="relative flex flex-col max-h-[calc(100svh-5.25rem)] overflow-hidden rounded-[4px] bg-[#05080D]/42 backdrop-blur-md border border-white/[0.16] shadow-[0_28px_72px_rgba(0,0,0,0.65)]"
             >
               <div
                 aria-hidden="true"
-                className="h-[1px] w-full bg-gradient-to-r from-transparent via-[#C7AD85]/65 to-transparent"
+                className="h-[1px] w-full shrink-0 bg-gradient-to-r from-transparent via-[#C7AD85]/65 to-transparent"
               />
 
               {/* Preserved GSAP Buffering Ring -> Checkmark Overlay */}
@@ -160,7 +160,7 @@ export default function AuthLayout() {
               />
 
               <div
-                className="p-5 sm:px-8 sm:py-6"
+                className="p-4 sm:px-7 sm:py-5 overflow-y-auto"
                 inert={authPhase !== 'idle' ? true : undefined}
                 aria-hidden={authPhase !== 'idle' || undefined}
               >
