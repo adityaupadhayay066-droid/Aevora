@@ -13,6 +13,9 @@ const { resetLoginRateLimit } = require('../middleware/rateLimiter');
 const fs = require('fs');
 const path = require('path');
 
+const SPECIAL_CHAR_REGEX = /[@$!%*?&#^()_\-+=.,:;~]/;
+const SPECIAL_CHAR_MESSAGE = 'Your password must contain at least one special character.';
+
 async function validatePasswordAgainstPolicy(password) {
     if (!password || typeof password !== 'string') {
         return { valid: false, message: 'Password is required.' };
@@ -21,26 +24,11 @@ async function validatePasswordAgainstPolicy(password) {
     if (isPwned) {
         return { valid: false, message: 'This password was found in a data breach. Please choose a different one.' };
     }
-    let settings = { enforce_strong_password: false, min_password_length: 6 };
-    try {
-        const settingsPath = path.join(__dirname, '../config/security_settings.json');
-        if (fs.existsSync(settingsPath)) {
-            settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsPath, 'utf8')) };
-        }
-    } catch (err) {
-        console.error('Failed to read security settings:', err);
-    }
-
-    const minLen = Number(settings.min_password_length) || 6;
-    if (settings.enforce_strong_password) {
-        if (password.length < minLen || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[@$!%*?&#^()_\-+=.,:;~]/.test(password)) {
-            return {
-                valid: false,
-                message: `Strong password required: minimum ${minLen} characters, at least one uppercase letter, one lowercase letter, one number, and one special character.`
-            };
-        }
-    } else if (password.length < 6) {
-        return { valid: false, message: 'Password must be at least 6 characters long.' };
+    if (!SPECIAL_CHAR_REGEX.test(password)) {
+        return {
+            valid: false,
+            message: SPECIAL_CHAR_MESSAGE
+        };
     }
     return { valid: true };
 }
@@ -891,11 +879,10 @@ const registerAdmin = async (req, res) => {
         });
     }
 
-    // 2. Strong Password Policy for Administrators
-    const strongPasswordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{6,}$/;
-    if (!strongPasswordRegex.test(password)) {
+    // 2. Password Policy for Administrators (at least one special character)
+    if (!SPECIAL_CHAR_REGEX.test(password)) {
         return res.status(400).json({ 
-            message: 'Administrator password must be at least 6 characters long, containing uppercase, lowercase, a digit, and a special character.' 
+            message: SPECIAL_CHAR_MESSAGE 
         });
     }
 

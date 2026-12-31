@@ -156,17 +156,17 @@ async function runRoleHierarchyTests() {
     });
 
     // ─── Test 6: Weak password in admin reset is rejected ───
-    await test('Weak password (<6 chars or missing required complexity) is rejected with 400', async () => {
+    await test('Password without special character is rejected with 400', async () => {
       const req = {
         user: mockUsers[1],
         params: { id: 4 }, // User David
-        body: { newPassword: 'simple' } // Weak password
+        body: { newPassword: 'simple' } // Missing special character
       };
       const res = createMockRes();
       await resetUserPassword(req, res);
 
       assert.strictEqual(res.statusCode, 400);
-      assert.ok(res.data.message.includes('at least 6 characters long'));
+      assert.strictEqual(res.data.message, 'Your password must contain at least one special character.');
     });
 
     // ─── Test 7: Ordinary Admin cannot promote themselves to Super Admin ───

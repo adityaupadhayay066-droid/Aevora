@@ -154,23 +154,11 @@ const changePassword = async (req, res) => {
         return res.status(400).json({ message: 'This password was found in a data breach. Please choose a different one.' });
     }
 
-    // Enforce consistent, strong password policy (min 6 chars, uppercase, lowercase, number, symbol)
-    let minLength = 6;
-    try {
-      const settingsPath = path.join(__dirname, '../config/security_settings.json');
-      if (fs.existsSync(settingsPath)) {
-        const raw = fs.readFileSync(settingsPath);
-        const settings = JSON.parse(raw);
-        if (settings.min_password_length) minLength = settings.min_password_length;
-      }
-    } catch (err) {
-      console.error("Failed to read security settings:", err);
-    }
-
-    const strongRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#^()_+={}\[\]:;<>,.?\/~`|\\-]).{6,}$/;
-    if (!strongRegex.test(newPassword) || newPassword.length < minLength) {
+    // Enforce consistent password policy (must contain at least one special character)
+    const specialCharRegex = /[@$!%*?&#^()_\-+=.,:;~]/;
+    if (!newPassword || !specialCharRegex.test(newPassword)) {
       return res.status(400).json({
-        message: `Strong password required: minimum ${minLength} characters, with at least one uppercase letter, one lowercase letter, one number, and one special character.`
+        message: 'Your password must contain at least one special character.'
       });
     }
 

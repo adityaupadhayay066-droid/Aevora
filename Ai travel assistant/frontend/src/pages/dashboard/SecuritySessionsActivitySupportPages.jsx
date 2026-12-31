@@ -394,7 +394,7 @@ export function DashboardSecurityPage() {
                 required
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="New strong password (min 6 chars)"
+                placeholder="New password (must include a special character)"
                 className="atelier-input w-full h-10 px-3"
               />
               <button type="submit" disabled={busy} className="atelier-btn-brass px-4 py-2 cursor-pointer">

@@ -17,6 +17,8 @@ import {
 import { useAuth } from '../context/AuthContext';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PASSWORD_SPECIAL_CHAR_PATTERN = /[@$!%*?&#^()_\-+=.,:;~]/;
+const PASSWORD_SPECIAL_CHAR_MESSAGE = 'Your password must contain at least one special character.';
 const REMEMBERED_EMAIL_KEY = 'aveora_remembered_email';
 const LOGIN_LOCKOUT_KEY = 'aveora_login_lockout_until';
 
@@ -186,8 +188,8 @@ export default function LoginPage({ defaultMode } = {}) {
     }
     if (field === 'password') {
       if (!values.password) return 'Password is required.';
-      if (isRegister && values.password.length < 6) {
-        return 'Password must be at least 6 characters.';
+      if (isRegister && !PASSWORD_SPECIAL_CHAR_PATTERN.test(values.password)) {
+        return PASSWORD_SPECIAL_CHAR_MESSAGE;
       }
       return '';
     }

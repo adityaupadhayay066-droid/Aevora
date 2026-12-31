@@ -2,10 +2,13 @@ const { z } = require('zod');
 
 // ─── Zod Schemas (.passthrough() ensures extra fields like turnstileToken or device_id aren't stripped) ───
 
+const SPECIAL_CHAR_REGEX = /[@$!%*?&#^()_\-+=.,:;~]/;
+const SPECIAL_CHAR_MESSAGE = "Your password must contain at least one special character.";
+
 const registerSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(100, "Name too long").trim(),
   email: z.string().email("Invalid email format").trim().toLowerCase(),
-  password: z.string().min(6, "Password must be at least 6 characters").max(128, "Password too long"),
+  password: z.string().min(1, "Password is required").max(128, "Password too long").regex(SPECIAL_CHAR_REGEX, SPECIAL_CHAR_MESSAGE),
   phone: z.string().optional()
 }).passthrough();
 
@@ -23,13 +26,13 @@ const adminLoginSchema = z.object({
 const adminRegisterSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(100, "Name too long").trim(),
   email: z.string().email("Invalid email format").trim().toLowerCase(),
-  password: z.string().min(6, "Administrator password must be at least 6 characters").max(128, "Password too long"),
+  password: z.string().min(1, "Password is required").max(128, "Password too long").regex(SPECIAL_CHAR_REGEX, SPECIAL_CHAR_MESSAGE),
   adminSecret: z.string().optional()
 }).passthrough();
 
 const passwordUpdateSchema = z.object({
   currentPassword: z.string().min(1, "Current password required"),
-  newPassword: z.string().min(6, "New password must be at least 6 characters").max(128)
+  newPassword: z.string().min(1, "Password is required").max(128).regex(SPECIAL_CHAR_REGEX, SPECIAL_CHAR_MESSAGE)
 }).passthrough();
 
 // ─── Middleware Factory ───
