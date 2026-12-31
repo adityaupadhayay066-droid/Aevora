@@ -11,10 +11,13 @@ const logLevel = process.env.LOG_LEVEL || (isProduction ? 'info' : 'debug');
 const REDACT_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',
+  'req.headers["set-cookie"]',
+  'res.headers["set-cookie"]',
   'req.headers["x-traveliq-secret"]',
   'req.headers["x-aevora-secret"]',
   'req.headers["x-internal-service-key"]',
   'req.headers["x-api-key"]',
+  'req.headers["x-api-token"]',
   'req.body.password',
   'req.body.oldPassword',
   'req.body.newPassword',
@@ -80,6 +83,8 @@ const httpLogger = pinoHttp({
     }
   },
   customLogLevel: function (req, res, err) {
+    const pathOnly = (req.url || '').split('?')[0];
+    if (pathOnly === '/healthz' && res.statusCode < 400 && !err) return 'silent';
     if (res.statusCode >= 500 || err) return 'error';
     if (res.statusCode >= 400) return 'warn';
     return 'info';

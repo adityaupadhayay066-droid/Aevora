@@ -135,10 +135,14 @@ app.use(helmet({
       ],
       connectSrc: [
         "'self'",
-        "http://localhost:5000",
-        "http://localhost:5173",
-        "ws://localhost:5173",
-        "http://localhost:8000",
+        ...(process.env.NODE_ENV !== 'production'
+          ? [
+              "http://localhost:5000",
+              "http://localhost:5173",
+              "ws://localhost:5173",
+              "http://localhost:8000"
+            ]
+          : []),
         "https://api.razorpay.com",
         "https://lumberjack.razorpay.com",
         "https://challenges.cloudflare.com"
@@ -282,6 +286,17 @@ app.all('/api/scrapers/crawler-trap', honeypotTrapHandler);
 app.all('/api/v1/deals-export', honeypotTrapHandler);
 app.all('/api/travel/export-all', honeypotTrapHandler);
 
+// ─── Root & lightweight liveness probes (before /api rate-limit, auth, and 404 handlers) ───
+const liveHealthHandler = (req, res) => {
+  res.status(200).json({ status: 'alive', instance: INSTANCE_ID, uptime: process.uptime() });
+};
+
+app.get('/', (req, res) => {
+  res.status(200).json({ status: 'ok', service: 'aevora-backend' });
+});
+
+app.get('/healthz', liveHealthHandler);
+
 // ─── Global API rate limiter & Anti-Scraping Bot Shield ───
 app.use('/api', apiLimiter);
 app.use('/api', antiScrapingShield);
@@ -399,9 +414,7 @@ app.get('/api/health', async (req, res) => {
     });
 });
 
-app.get('/api/health/live', (req, res) => {
-    res.status(200).json({ status: 'alive', instance: INSTANCE_ID, uptime: process.uptime() });
-});
+app.get('/api/health/live', liveHealthHandler);
 
 app.get('/api/health/ready', async (req, res) => {
     if (isShuttingDown) {

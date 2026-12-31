@@ -10,7 +10,15 @@ import DestinationGrid from '../components/destination/DestinationGrid';
 import DestinationCTA from '../components/destination/DestinationCTA';
 import { dashboardApi } from '../services/api/dashboardApi';
 import { mapDbDestination } from '../data/mapDbDestination';
+import { findDestinationGuide } from '../data/destinationGuidesCatalog';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
+
+const stripStationSuffix = (text) =>
+  String(text || '')
+    .replace(/\([^)]*\)/g, '')
+    .replace(/\b(?:halt|jn|junction|term|terminal|cantt|central)\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 const QUICK_SUGGESTIONS = [
   'Srinagar',
@@ -88,9 +96,41 @@ export default function DestinationsPage() {
         const res = await dashboardApi.getDestinations(params);
         if (cancelled) return;
 
-        const mapped = (Array.isArray(res?.destinations) ? res.destinations : [])
+        let mapped = (Array.isArray(res?.destinations) ? res.destinations : [])
           .map(mapDbDestination)
           .filter(Boolean);
+
+        // If user searched a railway station name like "Manali Halt", retry with stripped city name ("Manali")
+        const strippedQuery = stripStationSuffix(debouncedQuery);
+        if (mapped.length === 0 && strippedQuery && strippedQuery.toLowerCase() !== debouncedQuery.toLowerCase()) {
+          const retryRes = await dashboardApi.getDestinations({ ...params, search: strippedQuery });
+          if (cancelled) return;
+          mapped = (Array.isArray(retryRes?.destinations) ? retryRes.destinations : [])
+            .map(mapDbDestination)
+            .filter(Boolean);
+        }
+
+        // Fallback to curated destination guide catalog (e.g. Manali) when DB search returns empty
+        if (mapped.length === 0 && debouncedQuery) {
+          const guide = findDestinationGuide(debouncedQuery, strippedQuery);
+          if (guide) {
+            mapped = [
+              {
+                id: guide.id,
+                slug: `/destinations/${guide.id}`,
+                name: guide.name,
+                region: guide.region || 'Himalayas',
+                tagline: guide.overview?.tagline || '',
+                summary: guide.overview?.description || '',
+                image: guide.heroImage || '/images/hero-starry-lake.jpg',
+                tags: guide.tags || ['Mountain'],
+                escapeCategories: guide.tags || ['Mountain'],
+                bestTime: guide.overview?.bestTime || 'Mar – Jun, Oct – Feb',
+                idealDuration: guide.overview?.idealDuration || '4–5 Days',
+              },
+            ];
+          }
+        }
 
         if (
           routeToClean &&
