@@ -187,13 +187,32 @@ export default function SmartRouteComparison({
                 </div>
               </div>
 
-              {/* Departure -> Arrival */}
+              {/* Departure -> Arrival + Verified Carrier */}
               <div className="mb-1.5">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[#C7AD85] mb-0.5">
+                  <span>{route.provider || route.legs?.[0]?.carrier || 'Verified Carrier'}</span>
+                  {route.serviceNumber && route.serviceNumber !== 'SVC' && (
+                    <span className="px-1.5 py-0.5 rounded bg-[#060A10] border border-white/[0.1] text-[10px]">
+                      #{route.serviceNumber}
+                    </span>
+                  )}
+                  {route.departureTime && route.departureTime !== '—' && (
+                    <span className="text-[#B8BEC7]">
+                      {route.departureTime} &rarr; {route.arrivalTime || '—'}
+                    </span>
+                  )}
+                </div>
                 <h3 className="font-atelier text-lg font-normal text-white">
                   {route.origin.city} ({route.origin.code}){' '}
                   <span className="text-[#C7AD85] mx-1">&rarr;</span>{' '}
                   {route.destination.city} ({route.destination.code})
                 </h3>
+                {(route.availability || route.fareSource) && (
+                  <p className="text-[10.5px] font-mono text-[#858D99] mt-0.5">
+                    {route.availability || 'Schedule Verified'}
+                    {route.fareSource ? ` · ${route.fareSource}` : ''}
+                  </p>
+                )}
               </div>
 
               {/* Metrics Row */}

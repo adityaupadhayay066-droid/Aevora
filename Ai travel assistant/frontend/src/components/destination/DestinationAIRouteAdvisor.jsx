@@ -61,25 +61,25 @@ export default function DestinationAIRouteAdvisor({
 
     const routeLines = [
       top
-        ? `• Recommended: ${top.name} (${formatDuration(top.totalDurationMin)}, ₹${Number(
+        ? `• Recommended: ${top.provider || top.name}${top.serviceNumber && top.serviceNumber !== 'SVC' ? ` (#${top.serviceNumber})` : ''} — ${top.name} (${top.departureTime || '—'} → ${top.arrivalTime || '—'}, ${formatDuration(top.totalDurationMin)}, ₹${Number(
             top.estimatedCostInr || 0
-          ).toLocaleString('en-IN')})`
+          ).toLocaleString('en-IN')}, ${top.availability || 'Schedule Verified'})`
         : null,
       fast && fast.id !== top?.id
-        ? `• Fastest: ${fast.name} (${formatDuration(fast.totalDurationMin)}, ₹${Number(
+        ? `• Fastest: ${fast.provider || fast.name}${fast.serviceNumber && fast.serviceNumber !== 'SVC' ? ` (#${fast.serviceNumber})` : ''} (${formatDuration(fast.totalDurationMin)}, ₹${Number(
             fast.estimatedCostInr || 0
-          ).toLocaleString('en-IN')})`
+          ).toLocaleString('en-IN')}, ${fast.availability || 'Schedule Verified'})`
         : null,
       cheap && cheap.id !== top?.id
-        ? `• Lowest Fare: ${cheap.name} (₹${Number(cheap.estimatedCostInr || 0).toLocaleString(
+        ? `• Lowest Fare: ${cheap.provider || cheap.name}${cheap.serviceNumber && cheap.serviceNumber !== 'SVC' ? ` (#${cheap.serviceNumber})` : ''} (₹${Number(cheap.estimatedCostInr || 0).toLocaleString(
             'en-IN'
-          )}, ${formatDuration(cheap.totalDurationMin)})`
+          )}, ${formatDuration(cheap.totalDurationMin)}, ${cheap.availability || 'Schedule Verified'})`
         : null,
     ].filter(Boolean);
 
     if (q.includes('hostel') || q.includes('last-mile') || q.includes('transfer')) {
       const localNote = destination.local_transport || meta.lastMileNote;
-      return `${meta.recommendedLabel} is advised for reaching ${destination.name}.\n\nLocal Transit (DB): ${localNote}\n\nAfter reserving your journey seat above, use Step 03 (Hotels & Hostels) right below to compare verified stays.`;
+      return `Local Transit (DB): ${localNote}\n\nAfter reserving your journey seat above, use Step 03 (Accommodation) to compare verified hotels and hostels.`;
     }
 
     if (!routeLines.length) {
@@ -87,10 +87,10 @@ export default function DestinationAIRouteAdvisor({
         destination.gatewayStation
           ? `${destination.gatewayStation.station_name} (${destination.gatewayStation.station_code})`
           : destination.transitGateway || 'Check regional railhead'
-      }\n• Local Transport: ${destination.local_transport || meta.lastMileNote}\n\nNote: Live airline GDS/bus inventory requires external carrier APIs when not present in MySQL schedules.`;
+      }\n• Local Transport: ${destination.local_transport || meta.lastMileNote}\n\nNote: Live airline GDS/bus inventory requires external carrier APIs when not present in verified schedules.`;
     }
 
-    return `${meta.summary}\n\nVerified corridor analysis from ${originLabel}:\n${routeLines.join('\n')}\n\nEco Insight: ${meta.ecoNote}`;
+    return `Verified corridor analysis from ${originLabel} (ranked strictly from live search results):\n${routeLines.join('\n')}\n\nEco Insight: ${meta.ecoNote}`;
   };
 
   const handleAsk = async (rawText) => {
@@ -103,7 +103,10 @@ export default function DestinationAIRouteAdvisor({
     setIsAsking(true);
 
     try {
-      const contextualPrompt = `User on destination "${destination.name}" (${destination.region}), traveling from ${originLabel} via ${meta.stationQuery}. Question: ${clean}`;
+      const verifiedContext = advisor.bestOverall
+        ? `Verified top route: ${advisor.bestOverall.provider || advisor.bestOverall.name} (#${advisor.bestOverall.serviceNumber || 'SVC'}), ₹${Number(advisor.bestOverall.estimatedCostInr || 0).toLocaleString('en-IN')}, ${formatDuration(advisor.bestOverall.totalDurationMin)}.`
+        : 'No verified schedules returned for this corridor yet.';
+      const contextualPrompt = `User on destination "${destination.name}" (${destination.region}), traveling from ${originLabel} via ${meta.stationQuery}. ${verifiedContext} Do NOT invent train numbers or prices not in verified records. Question: ${clean}`;
       const res = await aiStudioApi.sendChatMessage(contextualPrompt);
       const replyText = res?.response?.trim();
 
@@ -111,10 +114,10 @@ export default function DestinationAIRouteAdvisor({
         replyText && replyText.length > 20
           ? `${replyText}\n\nVerified Corridor Summary: ${
               advisor.bestOverall
-                ? `${advisor.bestOverall.name} (~${formatDuration(
+                ? `${advisor.bestOverall.provider || advisor.bestOverall.name}${advisor.bestOverall.serviceNumber && advisor.bestOverall.serviceNumber !== 'SVC' ? ` (#${advisor.bestOverall.serviceNumber})` : ''} — ${advisor.bestOverall.name} (~${formatDuration(
                     advisor.bestOverall.totalDurationMin
-                  )}, ₹${Number(advisor.bestOverall.estimatedCostInr || 0).toLocaleString('en-IN')})`
-                : meta.recommendedLabel
+                  )}, ₹${Number(advisor.bestOverall.estimatedCostInr || 0).toLocaleString('en-IN')}, ${advisor.bestOverall.availability || 'Schedule Verified'})`
+                : 'No verified schedules matched in the database for this corridor.'
             }`
           : buildGroundedFallbackReply(clean);
 
@@ -196,7 +199,15 @@ export default function DestinationAIRouteAdvisor({
 
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#142019] border border-[#C8AD80]/30 text-[10.5px] font-mono text-[#C8AD80]">
           <Train className="w-3.5 h-3.5" />
-          <span>{meta.recommendedLabel}</span>
+          <span>
+            {advisor.bestOverall
+              ? `${advisor.bestOverall.provider || advisor.bestOverall.name}${
+                  advisor.bestOverall.serviceNumber && advisor.bestOverall.serviceNumber !== 'SVC'
+                    ? ` (#${advisor.bestOverall.serviceNumber})`
+                    : ''
+                }`
+              : 'Verified Route Concierge'}
+          </span>
         </span>
       </div>
 
@@ -271,15 +282,32 @@ export default function DestinationAIRouteAdvisor({
                       {firstMode.label}
                     </span>
                   </div>
-                  <p className="text-xs font-medium text-[#F3F1E9] line-clamp-2">{r.name}</p>
-                  <div className="flex items-center gap-3 text-[11px] font-mono text-[#A4ADA4]">
+                  <p className="text-xs font-medium text-[#F3F1E9] line-clamp-1">
+                    {r.provider || r.legs?.[0]?.carrier || r.name}
+                    {r.serviceNumber && r.serviceNumber !== 'SVC' ? (
+                      <span className="ml-1.5 text-[10.5px] font-mono text-[#C8AD80]">
+                        #{r.serviceNumber}
+                      </span>
+                    ) : null}
+                  </p>
+                  <p className="text-[11px] text-[#A4ADA4] line-clamp-1">{r.name}</p>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-[#A4ADA4]">
+                    {(r.departureTime && r.departureTime !== '—') && (
+                      <span className="text-[#F3F1E9]">
+                        {r.departureTime} &rarr; {r.arrivalTime || '—'}
+                      </span>
+                    )}
                     <span className="inline-flex items-center gap-1">
                       <Clock className="w-3 h-3 text-[#C8AD80]" />
                       {formatDuration(r.totalDurationMin)}
                     </span>
-                    <span className="text-[#C8AD80]">
+                    <span className="text-[#C8AD80] font-semibold">
                       ₹{Number(r.estimatedCostInr || 0).toLocaleString('en-IN')}
                     </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono text-[#809587]">
+                    <span className="truncate">{r.availability || 'Schedule Verified'}</span>
+                    <span className="truncate text-[#C8AD80]/80">{r.fareSource || 'Verified Schedule'}</span>
                   </div>
                 </div>
 

@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from '../context/AuthContext';
+import { BookingSessionProvider } from '../context/BookingSessionContext';
 import { SOSProvider } from '../context/SOSContext';
 import Navbar from '../components/layout/Navbar';
 import ScrollToTopButton from '../components/layout/ScrollToTopButton';
@@ -81,7 +82,8 @@ export default function App() {
 
   return (
     <AuthProvider>
-      <SOSProvider>
+      <BookingSessionProvider>
+        <SOSProvider>
         <SessionExpiryWatcher />
         <div className="min-h-screen flex flex-col bg-[#05080D] text-[#F1F3ED] font-sans selection:bg-[#C7AD85]/30 selection:text-white overflow-x-clip">
           {/* Render Navbar on all non-auth pages; automatically uses minimal SaaS header on Dashboard / AI Studio / Admin */}
@@ -102,7 +104,8 @@ export default function App() {
           {/* Floating Return to Top Button (hidden on Admin Command Center to prevent overlapping action buttons) */}
           {!isAdminRoute && <ScrollToTopButton />}
         </div>
-      </SOSProvider>
+        </SOSProvider>
+      </BookingSessionProvider>
     </AuthProvider>
   );
 }
