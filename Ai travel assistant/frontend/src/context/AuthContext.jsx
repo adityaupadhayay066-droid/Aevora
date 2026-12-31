@@ -112,6 +112,21 @@ export function AuthProvider({ children }) {
     let isMounted = true;
 
     const checkSession = async () => {
+      // Skip unnecessary /auth/me cold-start round-trip for anonymous cross-origin visitors with no stored token
+      try {
+        const hasAccess = Boolean(localStorage.getItem('traveliq_token'));
+        const hasRefresh = Boolean(localStorage.getItem('traveliq_refresh_token'));
+        const isLocal =
+          typeof window !== 'undefined' &&
+          (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+        if (!hasAccess && !hasRefresh && !isLocal) {
+          if (isMounted) setIsInitializingAuth(false);
+          return;
+        }
+      } catch {
+        // Proceed with /auth/me if storage is restricted
+      }
+
       try {
         const response = await authApi.getMe();
         if (isMounted && response?.data) {

@@ -243,11 +243,16 @@ app.use((req, res, next) => {
     try {
       const jsonStr = JSON.stringify(body);
       if (jsonStr && jsonStr.length > 1024 && !res.headersSent) {
-        const gz = zlib.gzipSync(jsonStr);
-        res.setHeader('Content-Encoding', 'gzip');
-        res.setHeader('Vary', 'Accept-Encoding');
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        return res.status(res.statusCode || 200).send(gz);
+        zlib.gzip(Buffer.from(jsonStr, 'utf8'), (gzErr, gzBuf) => {
+          if (gzErr || res.headersSent) {
+            return origJson(body);
+          }
+          res.setHeader('Content-Encoding', 'gzip');
+          res.setHeader('Vary', 'Accept-Encoding');
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          return res.status(res.statusCode || 200).send(gzBuf);
+        });
+        return res;
       }
     } catch {
       // Fallback to uncompressed response
@@ -281,13 +286,31 @@ app.all('/api/travel/export-all', honeypotTrapHandler);
 app.use('/api', apiLimiter);
 app.use('/api', antiScrapingShield);
 
-// ─── Request logger (slow requests) ───
+// ─── Request performance timing & structured slow-request logger ───
 app.use((req, res, next) => {
-  const start = Date.now();
+  const startNs = process.hrtime.bigint();
+  const origEnd = res.end;
+  res.end = function (...args) {
+    const durationMs = Number(process.hrtime.bigint() - startNs) / 1e6;
+    if (!res.headersSent) {
+      res.setHeader('X-Response-Time', `${durationMs.toFixed(1)}ms`);
+    }
+    return origEnd.apply(this, args);
+  };
   res.on('finish', () => {
-    const duration = Date.now() - start;
-    if (duration > 1000) {
-      console.warn(`[SLOW] ${req.method} ${req.originalUrl} → ${res.statusCode} (${duration}ms)`);
+    const durationMs = Number(process.hrtime.bigint() - startNs) / 1e6;
+    if (durationMs > 500 || process.env.PERF_LOGGING === 'true') {
+      const mem = process.memoryUsage();
+      logger.warn({
+        category: 'PERF',
+        method: req.method,
+        url: req.originalUrl,
+        status: res.statusCode,
+        duration_ms: Number(durationMs.toFixed(1)),
+        auth_ms: req._perf?.authMs ?? null,
+        rss_mb: Math.round(mem.rss / (1024 * 1024)),
+        heap_used_mb: Math.round(mem.heapUsed / (1024 * 1024)),
+      }, `Slow/perf request ${req.method} ${req.originalUrl}`);
     }
   });
   next();
@@ -424,6 +447,27 @@ sequelize.authenticate()
   })
   .then(async () => {
     console.log('✅ PostgreSQL Database synchronized successfully.');
+
+    // Bind HTTP listener immediately after DB sync so Render/LB health checks pass without waiting for seeders
+    httpServer = app.listen(PORT, () => {
+      console.log(`🚀 Backend server [${INSTANCE_ID}] running on http://localhost:${PORT}`);
+      console.log(`📋 Health check: http://localhost:${PORT}/api/health`);
+    });
+    httpServer.keepAliveTimeout = 65000;
+    httpServer.headersTimeout = 66000;
+
+    httpServer.on('error', (err) => {
+      if (err.code === 'EADDRINUSE') {
+        console.error(`\n❌ Error: Port ${PORT} is already occupied!`);
+        console.error(`👉 Another process is running on this port. To fix this, you can:`);
+        console.error(`   1. Run 'npx kill-port ${PORT}' to automatically free up the port.`);
+        console.error(`   2. Or modify the PORT variable inside backend/.env to another port (e.g., PORT=5001).\n`);
+        process.exit(1);
+      } else {
+        console.error('❌ Server listener error:', err.message);
+      }
+    });
+
     await initRedis();
     
     // Ensure users.role_version column exists for JWT/session role synchronization
@@ -516,23 +560,6 @@ sequelize.authenticate()
         console.warn('[LifecycleScheduler] Expiry worker notice:', expErr.message);
       }
     }, 60000); // Recurring check every 60 seconds
-
-    httpServer = app.listen(PORT, () => {
-      console.log(`🚀 Backend server [${INSTANCE_ID}] running on http://localhost:${PORT}`);
-      console.log(`📋 Health check: http://localhost:${PORT}/api/health`);
-    });
-
-    httpServer.on('error', (err) => {
-      if (err.code === 'EADDRINUSE') {
-        console.error(`\n❌ Error: Port ${PORT} is already occupied!`);
-        console.error(`👉 Another process is running on this port. To fix this, you can:`);
-        console.error(`   1. Run 'npx kill-port ${PORT}' to automatically free up the port.`);
-        console.error(`   2. Or modify the PORT variable inside backend/.env to another port (e.g., PORT=5001).\n`);
-        process.exit(1);
-      } else {
-        console.error('❌ Server listener error:', err.message);
-      }
-    });
   })
   .catch((err) => {
     console.error('❌ Failed to sync PostgreSQL database:', err.message);

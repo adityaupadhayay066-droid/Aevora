@@ -20,6 +20,7 @@ const protect = async (req, res, next) => {
     }
 
     if (token) {
+        const authStart = Date.now();
         try {
             const jwtSecret = process.env.JWT_SECRET;
             if (!jwtSecret) {
@@ -28,10 +29,13 @@ const protect = async (req, res, next) => {
             }
             const decoded = jwt.verify(token, jwtSecret, { algorithms: ['HS256'] });
 
-            // Stateful session verification
-            const activeSession = await Session.findOne({
-                where: { session_id: decoded.sessionId, user_id: decoded.id }
-            });
+            // Fetch session and user in parallel (1 DB RTT instead of 2 sequential RTTs)
+            const [activeSession, user] = await Promise.all([
+                Session.findOne({
+                    where: { session_id: decoded.sessionId, user_id: decoded.id }
+                }),
+                User.findByPk(decoded.id, { attributes: { exclude: ['password'] } })
+            ]);
 
             if (!activeSession) {
                 return res.status(401).json({ message: 'Session revoked or expired. Please log in again.' });
@@ -39,12 +43,11 @@ const protect = async (req, res, next) => {
 
             // Expiry check
             if (new Date() > new Date(activeSession.expires_at)) {
-                await activeSession.destroy();
+                activeSession.destroy().catch(() => {});
                 return res.status(401).json({ message: 'Session expired. Please log in again.' });
             }
 
-            // Fetch user
-            req.user = await User.findByPk(decoded.id, { attributes: { exclude: ['password'] } });
+            req.user = user;
 
             if (!req.user) {
                 return res.status(401).json({ message: 'Not authorized — user account not found.' });
@@ -84,10 +87,14 @@ const protect = async (req, res, next) => {
             req.sessionId = decoded.sessionId;
             req.sessionRecord = activeSession;
 
-            // Touch last active time
-            activeSession.last_active = new Date();
-            await activeSession.save();
+            // Throttle last_active writes (at most once per 60s) and run non-blocking
+            const lastActiveMs = activeSession.last_active ? new Date(activeSession.last_active).getTime() : 0;
+            if (Date.now() - lastActiveMs > 60000) {
+                activeSession.last_active = new Date();
+                activeSession.save().catch(() => {});
+            }
 
+            req._perf = { ...(req._perf || {}), authMs: Date.now() - authStart };
             return next();
         } catch (error) {
             console.error('[authMiddleware Error]:', error.message);

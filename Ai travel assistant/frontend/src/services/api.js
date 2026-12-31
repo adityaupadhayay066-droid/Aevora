@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { recordApiTiming } from '../utils/perfMonitor';
 
 /**
  * Authoritative API client for Aveora
@@ -59,8 +60,9 @@ export function clearAuthTokens() {
   }
 }
 
-// Attach bearer token if stored
+// Attach bearer token if stored & record start timestamp
 api.interceptors.request.use((config) => {
+  config._perfStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const token = localStorage.getItem(ACCESS_TOKEN_KEY);
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -95,10 +97,30 @@ const AUTH_EXEMPT_PATHS = [
 ];
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (response?.config?._perfStart) {
+      const end = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      recordApiTiming({
+        method: response.config.method,
+        url: response.config.url,
+        status: response.status,
+        durationMs: end - response.config._perfStart,
+      });
+    }
+    return response;
+  },
   async (error) => {
     const originalRequest = error?.config;
     const status = error?.response?.status;
+    if (originalRequest?._perfStart) {
+      const end = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      recordApiTiming({
+        method: originalRequest.method,
+        url: originalRequest.url,
+        status: status || 0,
+        durationMs: end - originalRequest._perfStart,
+      });
+    }
     const requestUrl = String(originalRequest?.url || '');
 
     const isExempt = AUTH_EXEMPT_PATHS.some((prefix) => requestUrl.includes(prefix));

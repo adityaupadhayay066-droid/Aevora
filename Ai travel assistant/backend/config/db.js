@@ -19,6 +19,9 @@ const rejectUnauthorized = process.env.DB_SSL_REJECT_UNAUTHORIZED === 'false'
   ? false
   : (process.env.NODE_ENV === 'production' && !process.env.DB_SSL_INSECURE ? true : false);
 
+const slowQueryThresholdMs = Number(process.env.SLOW_QUERY_MS) || 300;
+const logPerfQueries = process.env.PERF_LOGGING === 'true';
+
 const sequelize = new Sequelize(
   process.env.DB_NAME || 'aveora_db',
   dbUser,
@@ -27,19 +30,33 @@ const sequelize = new Sequelize(
     host: process.env.DB_HOST || 'localhost',
     port: Number(process.env.DB_PORT) || 5432,
     dialect: 'postgres',
-    logging: false, // disable logging in production
-    dialectOptions: useSSL ? {
-      ssl: {
-        require: true,
-        rejectUnauthorized: rejectUnauthorized,
-        ...(process.env.DB_CA_CERT ? { ca: process.env.DB_CA_CERT } : {})
+    benchmark: true,
+    logging: (sql, timingMs) => {
+      if (typeof timingMs === 'number' && (logPerfQueries || timingMs >= slowQueryThresholdMs)) {
+        // Log only SQL template & duration (never bind values or credentials)
+        const compactSql = String(sql).replace(/\s+/g, ' ').slice(0, 140);
+        console.warn(`[DB PERF] ${timingMs}ms | ${compactSql}`);
       }
-    } : {},
+    },
+    dialectOptions: {
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10000,
+      statement_timeout: Number(process.env.DB_STATEMENT_TIMEOUT_MS) || 15000,
+      idle_in_transaction_session_timeout: 15000,
+      ...(useSSL ? {
+        ssl: {
+          require: true,
+          rejectUnauthorized: rejectUnauthorized,
+          ...(process.env.DB_CA_CERT ? { ca: process.env.DB_CA_CERT } : {})
+        }
+      } : {})
+    },
     pool: {
-      max: 25,
-      min: 2,
-      acquire: 30000,
-      idle: 10000
+      max: Number(process.env.DB_POOL_MAX) || (process.env.NODE_ENV === 'production' ? 10 : 20),
+      min: Number(process.env.DB_POOL_MIN) || 1,
+      acquire: 15000,
+      idle: 10000,
+      evict: 5000
     }
   }
 );
