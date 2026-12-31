@@ -13,8 +13,8 @@ async function seedAdmin() {
             return;
         }
 
-        if (adminPassword.length < 10) {
-            console.warn('⚠️ [Admin Seeder] ADMIN_SEED_PASSWORD must be at least 10 characters. Skipping admin seed.');
+        if (adminPassword.length < 6) {
+            console.warn('⚠️ [Admin Seeder] ADMIN_SEED_PASSWORD must be at least 6 characters. Skipping admin seed.');
             return;
         }
 

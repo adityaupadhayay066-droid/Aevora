@@ -21,7 +21,7 @@ async function validatePasswordAgainstPolicy(password) {
     if (isPwned) {
         return { valid: false, message: 'This password was found in a data breach. Please choose a different one.' };
     }
-    let settings = { enforce_strong_password: false, min_password_length: 8 };
+    let settings = { enforce_strong_password: false, min_password_length: 6 };
     try {
         const settingsPath = path.join(__dirname, '../config/security_settings.json');
         if (fs.existsSync(settingsPath)) {
@@ -31,7 +31,7 @@ async function validatePasswordAgainstPolicy(password) {
         console.error('Failed to read security settings:', err);
     }
 
-    const minLen = Number(settings.min_password_length) || 8;
+    const minLen = Number(settings.min_password_length) || 6;
     if (settings.enforce_strong_password) {
         if (password.length < minLen || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[@$!%*?&#^()_\-+=.,:;~]/.test(password)) {
             return {
@@ -892,10 +892,10 @@ const registerAdmin = async (req, res) => {
     }
 
     // 2. Strong Password Policy for Administrators
-    const strongPasswordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{10,}$/;
+    const strongPasswordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{6,}$/;
     if (!strongPasswordRegex.test(password)) {
         return res.status(400).json({ 
-            message: 'Administrator password must be at least 10 characters long, containing uppercase, lowercase, a digit, and a special character.' 
+            message: 'Administrator password must be at least 6 characters long, containing uppercase, lowercase, a digit, and a special character.' 
         });
     }
 

@@ -365,7 +365,7 @@ export function ForgotPasswordPage() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Min 10 chars, upper, lower, number, symbol"
+              placeholder="Min 6 chars, upper, lower, number, symbol"
               className="w-full h-10 px-3 rounded-[2px] bg-[#05080D]/60 border border-white/[0.16] focus:border-[#C7AD85] focus:outline-none text-xs text-white"
             />
           </div>

@@ -1,6 +1,6 @@
 {
   "enforce_strong_password": true,
-  "min_password_length": 10,
+  "min_password_length": 6,
   "require_uppercase": true,
   "require_lowercase": true,
   "require_digit": true,

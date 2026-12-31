@@ -92,17 +92,17 @@ async function runTests() {
       }
     });
 
-    await test('1b. Admin seeder rejects < 10 char password and unverified admin cannot login', async () => {
+    await test('1b. Admin seeder rejects < 6 char password and unverified admin cannot login', async () => {
       const shortSeedEmail = `short_seed_${Date.now()}@example.com`;
       const prevEmail = process.env.ADMIN_SEED_EMAIL;
       const prevPass = process.env.ADMIN_SEED_PASSWORD;
       process.env.ADMIN_SEED_EMAIL = shortSeedEmail;
-      process.env.ADMIN_SEED_PASSWORD = 'short6';
+      process.env.ADMIN_SEED_PASSWORD = 'shrt5';
 
       try {
         await seedAdmin();
         const u = await User.findOne({ where: { email: shortSeedEmail } });
-        assert.strictEqual(u, null, 'seedAdmin must reject < 10 char password');
+        assert.strictEqual(u, null, 'seedAdmin must reject < 6 char password');
 
         // Unverified admin user cannot login
         const unverifiedAdmin = await User.create({

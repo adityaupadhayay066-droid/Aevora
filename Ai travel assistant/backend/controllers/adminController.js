@@ -463,11 +463,11 @@ const resetUserPassword = async (req, res) => {
         }
 
         // Apply strict password strength check
-        const strongPasswordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{10,}$/;
+        const strongPasswordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{6,}$/;
         if (!newPassword || !strongPasswordRegex.test(newPassword)) {
             return res.status(400).json({
                 success: false,
-                message: 'Password must be at least 10 characters long, containing uppercase, lowercase, a digit, and a special character.'
+                message: 'Password must be at least 6 characters long, containing uppercase, lowercase, a digit, and a special character.'
             });
         }
 
@@ -1544,7 +1544,7 @@ const getAdminSecuritySettings = async (req, res) => {
         success: true,
         settings: {
             enforce_strong_password: fileSettings.enforce_strong_password ?? true,
-            min_password_length: fileSettings.min_password_length ?? 10,
+            min_password_length: fileSettings.min_password_length ?? 6,
             check_pwned_passwords: fileSettings.check_pwned_passwords ?? true,
             twoFactorRequiredForAdmins: true
         }
@@ -1560,7 +1560,7 @@ const updateAdminSecuritySettings = async (req, res) => {
         const next = {
             ...current,
             ...(req.body.enforce_strong_password !== undefined ? { enforce_strong_password: Boolean(req.body.enforce_strong_password) } : {}),
-            ...(req.body.min_password_length !== undefined ? { min_password_length: Math.max(8, Math.min(32, Number(req.body.min_password_length) || 10)) } : {}),
+            ...(req.body.min_password_length !== undefined ? { min_password_length: Math.max(6, Math.min(32, Number(req.body.min_password_length) || 6)) } : {}),
             ...(req.body.check_pwned_passwords !== undefined ? { check_pwned_passwords: Boolean(req.body.check_pwned_passwords) } : {}),
         };
         fs.writeFileSync(settingsPath, JSON.stringify(next, null, 2));
