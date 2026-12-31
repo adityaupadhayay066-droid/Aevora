@@ -97,12 +97,12 @@ const uploadDocument = async (req, res) => {
                 });
             } else {
                 await doc.update({ status: 'failed' });
-                return res.status(500).json({ message: 'File processing failed in AI engine.', error: result.error });
+                return res.status(500).json({ message: 'File processing failed in AI engine.' });
             }
         } catch (aiErr) {
-            console.error('AI Service RAG Ingestion Error:', aiErr);
+            console.error('AI Service RAG Ingestion Error:', aiErr.message);
             await doc.update({ status: 'failed' });
-            return res.status(500).json({ message: 'Failed to connect to AI engine for text ingestion.', error: aiErr.message });
+            return res.status(500).json({ message: 'Failed to connect to AI engine for text ingestion.' });
         }
     } catch (error) {
         console.error('Upload handler crash:', error);

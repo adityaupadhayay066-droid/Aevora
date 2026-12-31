@@ -78,5 +78,6 @@ rag_uploads/
 
 # Temporary and Scratch Files
 scratch/
+vite_test_*.txt
 coverage/
 .nyc_output/

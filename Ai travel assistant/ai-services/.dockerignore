@@ -9,6 +9,9 @@ __pycache__
 venv
 rag_storage/*
 !rag_storage/.gitkeep
+rag_uploads/*
+!rag_uploads/.gitkeep
+data/*
 *.bak
 tests
 .git

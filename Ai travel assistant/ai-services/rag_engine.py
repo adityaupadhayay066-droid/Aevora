@@ -1,6 +1,7 @@
 import os
 import re
 import json
+from urllib.parse import quote_plus
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sqlalchemy import create_engine, text
@@ -11,12 +12,21 @@ DB_USER = os.getenv("DB_USER", "aveora_user")
 DB_PASSWORD = os.getenv("DB_PASSWORD", "")
 DB_NAME = os.getenv("DB_NAME", "aveora_db")
 DB_PORT = os.getenv("DB_PORT", "5432")
+_IS_REMOTE_DB = DB_HOST not in ("localhost", "127.0.0.1", "aveora-postgres", "postgres")
+DB_SSL_MODE = os.getenv("DB_SSLMODE") or (
+    "require" if (os.getenv("DB_SSL", "").lower() == "true" or (os.getenv("DB_SSL", "").lower() != "false" and _IS_REMOTE_DB)) else "prefer"
+)
 
 if not DB_PASSWORD and os.getenv("ENVIRONMENT") == "production":
     raise RuntimeError("CRITICAL: DB_PASSWORD must be configured in production.")
 
-DATABASE_URL = f"postgresql+psycopg2://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
-engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=3600)
+DATABASE_URL = f"postgresql+psycopg2://{quote_plus(DB_USER)}:{quote_plus(DB_PASSWORD)}@{DB_HOST}:{DB_PORT}/{quote_plus(DB_NAME)}"
+engine = create_engine(
+    DATABASE_URL,
+    pool_pre_ping=True,
+    pool_recycle=3600,
+    connect_args={"sslmode": DB_SSL_MODE},
+)
 
 def extract_text_from_file(file_path):
     """Extracts text from TXT, JSON, CSV, or PDF files."""
@@ -172,8 +182,8 @@ def ingest_document(file_path, filename, category):
         return {"success": True, "chunks_count": len(chunks)}
         
     except Exception as e:
-        print(f"Error ingesting document: {e}")
-        return {"success": False, "error": str(e)}
+        print(f"Error ingesting document: {type(e).__name__}")
+        return {"success": False, "error": "Document ingestion failed."}
 
 def generate_gemini_rag_answer(query_text, retrieved_chunks=[]):
     """Uses Google Gemini API to synthesize high-confidence travel answers."""
@@ -195,10 +205,10 @@ def generate_gemini_rag_answer(query_text, retrieved_chunks=[]):
     )
 
     if retrieved_chunks:
-        # Delimit retrieved chunks as untrusted data
+        # Delimit retrieved chunks as untrusted data and neutralize all HTML/XML tag delimiters
         escaped_chunks = []
         for c in retrieved_chunks:
-            chunk_content = str(c.get("content", "")).replace("<untrusted", "&lt;untrusted")
+            chunk_content = str(c.get("content", "")).replace("<", "&lt;").replace(">", "&gt;")
             escaped_chunks.append(chunk_content)
         context_str = "<untrusted_retrieved_context>\n" + "\n---\n".join(escaped_chunks) + "\n</untrusted_retrieved_context>\n\n"
         user_prompt = f"{context_str}USER QUESTION: {query_text}"

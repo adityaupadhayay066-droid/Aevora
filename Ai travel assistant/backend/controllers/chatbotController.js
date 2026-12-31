@@ -40,7 +40,7 @@ async function callGemini(prompt, systemInstruction = '', tryWebSearch = false) 
         // Option 1: Try with Web Search Grounding if requested
         if (tryWebSearch) {
             try {
-                const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
                 const body = {
                     contents: [{ parts: [{ text: fullText }] }],
                     tools: [{ googleSearch: {} }],
@@ -67,7 +67,7 @@ async function callGemini(prompt, systemInstruction = '', tryWebSearch = false) 
 
         // Option 2: Standard generateContent
         try {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
             const body = {
                 contents: [{ parts: [{ text: fullText }] }],
                 generationConfig: {

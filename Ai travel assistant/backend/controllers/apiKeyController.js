@@ -78,8 +78,8 @@ exports.getOrganizationDetails = async (req, res) => {
       }
     });
   } catch (err) {
-    console.error('[getOrganizationDetails Error]:', err);
-    return res.status(500).json({ success: false, error: err.message || 'Failed to retrieve organization' });
+    console.error('[getOrganizationDetails Error]:', err.message);
+    return res.status(500).json({ success: false, error: 'Failed to retrieve organization' });
   }
 };
 
@@ -175,8 +175,8 @@ exports.createApiKey = async (req, res) => {
       }
     });
   } catch (err) {
-    console.error('[createApiKey Error]:', err);
-    return res.status(500).json({ success: false, error: err.message || 'Failed to create API key' });
+    console.error('[createApiKey Error]:', err.message);
+    return res.status(500).json({ success: false, error: 'Failed to create API key' });
   }
 };
 
@@ -201,8 +201,8 @@ exports.revokeApiKey = async (req, res) => {
       message: 'API key revoked successfully'
     });
   } catch (err) {
-    console.error('[revokeApiKey Error]:', err);
-    return res.status(500).json({ success: false, error: err.message || 'Failed to revoke API key' });
+    console.error('[revokeApiKey Error]:', err.message);
+    return res.status(500).json({ success: false, error: 'Failed to revoke API key' });
   }
 };
 
@@ -252,8 +252,8 @@ exports.getUsageAnalytics = async (req, res) => {
       }
     });
   } catch (err) {
-    console.error('[getUsageAnalytics Error]:', err);
-    return res.status(500).json({ success: false, error: err.message || 'Failed to fetch usage analytics' });
+    console.error('[getUsageAnalytics Error]:', err.message);
+    return res.status(500).json({ success: false, error: 'Failed to fetch usage analytics' });
   }
 };
 
@@ -390,8 +390,8 @@ exports.initiateDeveloperPayment = async (req, res) => {
       amount: authoritativeAmount
     });
   } catch (err) {
-    console.error('[initiateDeveloperPayment Error]:', err);
-    return res.status(500).json({ success: false, error: err.message || 'Failed to initiate payment verification' });
+    console.error('[initiateDeveloperPayment Error]:', err.message);
+    return res.status(500).json({ success: false, error: 'Failed to initiate payment verification' });
   }
 };
 
@@ -548,8 +548,8 @@ exports.verifyDeveloperPayment = async (req, res) => {
 
     return res.status(400).json({ success: false, error: 'Invalid plan tier selected for activation' });
   } catch (err) {
-    console.error('[verifyDeveloperPayment Error]:', err);
-    return res.status(500).json({ success: false, error: err.message || 'Payment verification failed' });
+    console.error('[verifyDeveloperPayment Error]:', err.message);
+    return res.status(500).json({ success: false, error: 'Payment verification failed' });
   }
 };
 
@@ -592,8 +592,8 @@ exports.upgradeSubscription = async (req, res) => {
       error: 'Paid plans and top-up quota require verified payment checkout via /payment/initiate and /payment/verify.'
     });
   } catch (err) {
-    console.error('[upgradeSubscription Error]:', err);
-    return res.status(500).json({ success: false, error: err.message || 'Failed to process subscription upgrade' });
+    console.error('[upgradeSubscription Error]:', err.message);
+    return res.status(500).json({ success: false, error: 'Failed to process subscription upgrade' });
   }
 };
 

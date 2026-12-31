@@ -38,6 +38,9 @@ function encrypt(text) {
 
     return `${GCM_PREFIX}${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted.toString('hex')}`;
   } catch (err) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('PII encryption failed in production.');
+    }
     return text;
   }
 }

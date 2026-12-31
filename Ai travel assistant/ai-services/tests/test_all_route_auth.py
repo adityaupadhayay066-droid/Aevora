@@ -1,6 +1,11 @@
 import os
+import secrets
 import pytest
 from fastapi.testclient import TestClient
+
+if not os.getenv("INTERNAL_SERVICE_KEY"):
+    os.environ["INTERNAL_SERVICE_KEY"] = secrets.token_urlsafe(32)
+
 from main import app, INTERNAL_SERVICE_KEY
 
 client = TestClient(app)
@@ -62,7 +67,7 @@ def test_all_internal_routes_reject_invalid_key(method, path, payload):
 @pytest.mark.parametrize("method,path,payload", INTERNAL_ROUTES)
 def test_all_internal_routes_accept_valid_key(method, path, payload):
     """Every internal endpoint must authenticate successfully when given the correct service key."""
-    headers = {"X-Internal-Service-Key": os.getenv("INTERNAL_SERVICE_KEY", "traveliq_internal_svc_token_secure_2026")}
+    headers = {"X-Internal-Service-Key": INTERNAL_SERVICE_KEY or os.getenv("INTERNAL_SERVICE_KEY", "")}
     if method == "GET":
         res = client.get(path, headers=headers)
     else:

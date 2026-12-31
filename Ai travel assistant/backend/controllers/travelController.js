@@ -844,7 +844,7 @@ const getSourcesHealth = async (req, res) => {
         });
     } catch (error) {
         console.error('[Sources Health Error]:', error.message);
-        res.status(500).json({ status: 'ERROR', error: error.message });
+        res.status(500).json({ status: 'ERROR', message: 'Failed to inspect travel data sources.' });
     }
 };
 

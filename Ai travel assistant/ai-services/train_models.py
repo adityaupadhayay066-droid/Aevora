@@ -1,6 +1,5 @@
 import os
 import json
-import pickle
 import numpy as np
 import pandas as pd
 from datetime import datetime, timedelta
@@ -978,9 +977,23 @@ def train_and_save_all(custom_data=None):
         'loss': round(test_loss_b, 4)
     }
 
-    # --- Save Encoders & Meta ---
-    with open(os.path.join(MODELS_DIR, 'encoders.pkl'), 'wb') as f:
-        pickle.dump(encoders, f)
+    # --- Save Encoders & Meta (Safe JSON schema, no pickle) ---
+    encoders_payload = {}
+    for k, v in encoders.items():
+        if hasattr(v, 'vocab'):
+            encoders_payload[k] = {'type': 'tokenizer', 'vocab': v.vocab}
+        elif hasattr(v, 'classes_'):
+            encoders_payload[k] = {
+                'type': 'label',
+                'classes': [x.item() if hasattr(x, 'item') else x for x in v.classes_],
+            }
+        elif isinstance(v, dict):
+            encoders_payload[k] = {
+                'type': 'dict',
+                'value': {kk: (vv.item() if hasattr(vv, 'item') else vv) for kk, vv in v.items()},
+            }
+    with open(os.path.join(MODELS_DIR, 'encoders_schema.json'), 'w', encoding='utf-8') as f:
+        json.dump(encoders_payload, f, indent=2)
 
     # Save metrics log to metadata JSON
     with open(os.path.join(MODELS_DIR, 'model_metrics.json'), 'w') as f:
