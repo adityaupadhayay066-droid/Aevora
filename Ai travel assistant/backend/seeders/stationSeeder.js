@@ -142,8 +142,8 @@ const seedStations = async (options = {}) => {
     const code = (s.station_code || '').trim().toUpperCase();
     const name = (s.station_name || '').trim();
 
-    // Required field validation
-    if (!code || !name) {
+    // Required field & length validation (stations.station_code is VARCHAR(10))
+    if (!code || !name || code.length > 10) {
       metrics.rejectedCount++;
       continue;
     }
