@@ -1,10 +1,14 @@
 # Private datasets & raw travel dumps
 data/
 **/data/
+!backend/data/
+backend/data/*
+!backend/data/unique_stations.json
 *.csv
 *.sql
 *.dump
 backend/data/*.json
+!backend/data/unique_stations.json
 !package.json
 !package-lock.json
 !tsconfig.json
