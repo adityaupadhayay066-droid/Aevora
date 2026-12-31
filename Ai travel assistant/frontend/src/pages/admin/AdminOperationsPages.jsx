@@ -7,6 +7,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  ShieldCheck,
   Tag,
   Ticket,
   Train,
@@ -28,6 +29,19 @@ import {
 /**
  * 02 / Members & RBAC Directory (/admin/users)
  */
+const getCanonicalRole = (u) => {
+  if (!u) return 'USER';
+  if (u.role === 'admin' && u.admin_role === 'super_admin') return 'SUPER_ADMIN';
+  if (u.role === 'admin') return 'ADMIN';
+  return 'USER';
+};
+
+const ROLE_BADGE_STYLES = {
+  SUPER_ADMIN: 'bg-[#C4A77D]/18 border-[#C4A77D]/60 text-[#E5C99B]',
+  ADMIN: 'bg-[#13251D] border-[#4E8B63]/55 text-[#91B39A]',
+  USER: 'bg-white/5 border-white/15 text-[#8A968C]',
+};
+
 export function AdminUsersPage() {
   const { user: currentUser } = useAuth();
   const [users, setUsers] = useState([]);
@@ -41,6 +55,11 @@ export function AdminUsersPage() {
   const [error, setError] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [confirmDialog, setConfirmDialog] = useState(null);
+  const [roleModalUser, setRoleModalUser] = useState(null);
+  const [selectedNewRole, setSelectedNewRole] = useState('USER');
+  const [roleConfirmStep, setRoleConfirmStep] = useState(false);
+  const [roleSubmitting, setRoleSubmitting] = useState(false);
+  const [roleModalError, setRoleModalError] = useState('');
 
   const loadData = useCallback(async (q = search) => {
     setLoading(true);
@@ -119,6 +138,59 @@ export function AdminUsersPage() {
     );
   };
 
+  const openRoleModal = (target) => {
+    setRoleModalUser(target);
+    setSelectedNewRole(getCanonicalRole(target));
+    setRoleConfirmStep(false);
+    setRoleModalError('');
+  };
+
+  const closeRoleModal = () => {
+    if (roleSubmitting) return;
+    setRoleModalUser(null);
+    setRoleConfirmStep(false);
+    setRoleModalError('');
+  };
+
+  const handleConfirmRoleChange = async () => {
+    if (!roleModalUser || roleSubmitting) return;
+    setRoleSubmitting(true);
+    setRoleModalError('');
+    setError('');
+    try {
+      const res = await adminApi.changeUserRole(roleModalUser.id, selectedNewRole);
+      const updated = res?.data;
+      if (updated) {
+        setUsers((prev) =>
+          prev.map((item) =>
+            item.id === roleModalUser.id
+              ? { ...item, role: updated.system_role, admin_role: updated.admin_role }
+              : item
+          )
+        );
+        if (inspected?.id === roleModalUser.id) {
+          setInspected((prev) =>
+            prev ? { ...prev, role: updated.system_role, admin_role: updated.admin_role } : prev
+          );
+        }
+      }
+      setStatusMsg(
+        `Role updated: ${roleModalUser.name} (${roleModalUser.email}) is now ${selectedNewRole}. Active sessions were invalidated.`
+      );
+      setRoleModalUser(null);
+      setRoleConfirmStep(false);
+      await loadData(search);
+    } catch (err) {
+      const msg = err?.response?.data?.message || 'Failed to update user role.';
+      setRoleModalError(msg);
+      setError(msg);
+    } finally {
+      setRoleSubmitting(false);
+    }
+  };
+
+  const isSuperAdmin = currentUser?.role === 'admin' && currentUser?.admin_role === 'super_admin';
+
   return (
     <div className="space-y-6">
       <AdminSectionHeader
@@ -193,7 +265,10 @@ export function AdminUsersPage() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 text-xs">
           <div className="lg:col-span-7 space-y-2.5">
-            {users.map((u) => (
+            {users.map((u) => {
+              const canonicalRole = getCanonicalRole(u);
+              const badgeClass = ROLE_BADGE_STYLES[canonicalRole] || ROLE_BADGE_STYLES.USER;
+              return (
               <div
                 key={u.id}
                 className="p-4 rounded-[2px] bg-[#0F1612] border border-[#C4A77D]/16 flex flex-wrap items-center justify-between gap-3"
@@ -206,18 +281,23 @@ export function AdminUsersPage() {
                     className="accent-[#C4A77D]"
                   />
                   <div>
-                    <p className="font-medium text-[#F1F3ED]">
-                      {u.name}{' '}
-                      <span className="font-mono text-[10px] uppercase text-[#C4A77D]">
-                        ({u.admin_role || u.role})
+                    <p className="font-medium text-[#F1F3ED] flex flex-wrap items-center gap-2">
+                      <span>{u.name}</span>
+                      <span className={`px-2 py-0.5 rounded-[2px] border font-mono text-[10px] uppercase tracking-wider ${badgeClass}`}>
+                        {canonicalRole}
                       </span>
+                      {u.admin_role && u.admin_role !== 'admin' && u.admin_role !== 'super_admin' && (
+                        <span className="font-mono text-[10px] uppercase text-[#C4A77D]/80">
+                          ({u.admin_role})
+                        </span>
+                      )}
                     </p>
-                    <p className="font-mono text-[11px] text-[#8A968C]">
+                    <p className="font-mono text-[11px] text-[#8A968C] mt-0.5">
                       {u.email} &bull; Status: {u.account_status}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => inspectUser(u.id)}
@@ -225,6 +305,18 @@ export function AdminUsersPage() {
                   >
                     Inspect
                   </button>
+                  {isSuperAdmin && (
+                    <button
+                      type="button"
+                      disabled={u.id === currentUser?.id}
+                      onClick={() => openRoleModal(u)}
+                      title={u.id === currentUser?.id ? 'You cannot modify your own role' : 'Change member role'}
+                      className="px-2.5 py-1.5 rounded-[2px] border border-[#C4A77D]/45 text-[#E5C99B] hover:bg-[#C4A77D]/10 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-1"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>Change Role</span>
+                    </button>
+                  )}
                   {u.account_status !== 'suspended' ? (
                     <button
                       type="button"
@@ -252,7 +344,8 @@ export function AdminUsersPage() {
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="lg:col-span-5 space-y-4">
@@ -332,6 +425,100 @@ export function AdminUsersPage() {
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {roleModalUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-[2px] border border-[#C4A77D]/40 bg-[#0B100D] p-6 space-y-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+              <div>
+                <p className="font-mono uppercase text-[10px] tracking-[0.2em] text-[#C4A77D]">
+                  RBAC Privilege Assignment
+                </p>
+                <h3 className="font-serif text-lg text-[#F1F3ED] mt-0.5">Change Member Role</h3>
+              </div>
+              <span className={`px-2 py-0.5 rounded-[2px] border font-mono text-[10px] uppercase ${ROLE_BADGE_STYLES[getCanonicalRole(roleModalUser)]}`}>
+                Current: {getCanonicalRole(roleModalUser)}
+              </span>
+            </div>
+
+            <div className="p-3.5 rounded-[2px] bg-[#0F1612] border border-white/10 space-y-1.5 text-xs">
+              <div className="flex justify-between gap-2">
+                <span className="font-mono text-[10.5px] uppercase text-[#8A968C]">Name</span>
+                <span className="text-[#F1F3ED] font-medium">{roleModalUser.name}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="font-mono text-[10.5px] uppercase text-[#8A968C]">Email</span>
+                <span className="font-mono text-[#D4DDD6]">{roleModalUser.email}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="font-mono text-[10.5px] uppercase text-[#8A968C]">Status</span>
+                <span className="font-mono uppercase text-[#91B39A]">{roleModalUser.account_status}</span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block font-mono uppercase text-[10px] tracking-wider text-[#C4A77D]">
+                New Role
+              </label>
+              <select
+                value={selectedNewRole}
+                disabled={roleSubmitting || roleConfirmStep}
+                onChange={(e) => setSelectedNewRole(e.target.value)}
+                className="atelier-input w-full h-10 px-3 font-mono text-xs"
+              >
+                <option value="USER">USER</option>
+                <option value="ADMIN">ADMIN</option>
+                <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+              </select>
+            </div>
+
+            {roleConfirmStep && (
+              <div className="p-3 rounded-[2px] bg-[#1C140A] border border-[#C4A77D]/45 text-xs text-[#E5C99B]">
+                Confirm changing <strong>{roleModalUser.email}</strong> from{' '}
+                <strong>{getCanonicalRole(roleModalUser)}</strong> to{' '}
+                <strong>{selectedNewRole}</strong>? Existing sessions for this member will be invalidated immediately.
+              </div>
+            )}
+
+            {roleModalError && (
+              <div className="p-3 rounded-[2px] bg-[#241013] border border-[#8B2635]/60 text-xs text-[#E4B8B8]">
+                {roleModalError}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
+              <button
+                type="button"
+                disabled={roleSubmitting}
+                onClick={closeRoleModal}
+                className="atelier-btn-ghost px-4 py-2 text-xs cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              {!roleConfirmStep ? (
+                <button
+                  type="button"
+                  disabled={selectedNewRole === getCanonicalRole(roleModalUser)}
+                  onClick={() => setRoleConfirmStep(true)}
+                  className="atelier-btn-brass px-4 py-2 text-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Review Change
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={roleSubmitting}
+                  onClick={handleConfirmRoleChange}
+                  className="atelier-btn-brass px-4 py-2 text-xs cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${roleSubmitting ? 'animate-spin' : ''}`} />
+                  <span>{roleSubmitting ? 'Updating...' : 'Confirm Role Change'}</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

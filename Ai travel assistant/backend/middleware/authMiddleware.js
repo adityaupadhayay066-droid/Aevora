@@ -50,6 +50,15 @@ const protect = async (req, res, next) => {
                 return res.status(401).json({ message: 'Not authorized — user account not found.' });
             }
 
+            // Authoritative role/permission version check: invalidate stale JWTs after role changes
+            if (
+                decoded.roleVersion !== undefined &&
+                req.user.role_version !== undefined &&
+                Number(decoded.roleVersion) !== Number(req.user.role_version)
+            ) {
+                return res.status(401).json({ message: 'Account permissions changed. Please log in again.' });
+            }
+
             // Account status checks
             if (req.user.account_status === 'deactivated') {
                 return res.status(403).json({ message: 'This account has been deactivated by an administrator.' });
@@ -172,4 +181,29 @@ const requireAdminRole = (allowedRoles = []) => {
     };
 };
 
-module.exports = { protect, adminProtect, optionalProtect, requireAdminRole };
+/**
+ * CSRF defense for state-changing requests authenticated via cookies (without Bearer header).
+ */
+const verifyCookieCsrf = (req, res, next) => {
+    const hasBearer = Boolean(req.headers?.authorization && req.headers.authorization.startsWith('Bearer '));
+    if (hasBearer) return next();
+
+    if (req.cookies && req.cookies.accessToken) {
+        const origin = req.headers.origin;
+        const referer = req.headers.referer;
+        const allowed = (process.env.ALLOWED_ORIGINS || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+        if (process.env.NODE_ENV !== 'production') {
+            allowed.push('http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:5000');
+        }
+        const source = origin || (referer ? (() => { try { return new URL(referer).origin; } catch { return ''; } })() : '');
+        if (!source || (allowed.length > 0 && !allowed.includes(source))) {
+            return res.status(403).json({ success: false, message: 'CSRF origin validation failed.' });
+        }
+    }
+    return next();
+};
+
+module.exports = { protect, adminProtect, optionalProtect, requireAdminRole, verifyCookieCsrf };

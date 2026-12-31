@@ -301,6 +301,21 @@ const sosLimiter = rateLimit({
     skip: shouldSkip,
 });
 
+// Admin Role Management Limiter
+const adminRoleChangeLimiter = rateLimit({
+    windowMs: AUTH_WINDOW_MS,
+    max: Number(process.env.RATELIMIT_ADMIN_ROLE_MAX) || 25,
+    keyGenerator: getClientIp,
+    store: createRedisStore('ratelimit:admin_role:'),
+    message: {
+        success: false,
+        message: 'Too many role modification requests. Please wait before trying again.'
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: shouldSkip,
+});
+
 module.exports = {
     loginLimiter,
     registerLimiter,
@@ -312,6 +327,7 @@ module.exports = {
     travelLimiter,
     paymentLimiter,
     sosLimiter,
+    adminRoleChangeLimiter,
     createRedisStore,
     resetLoginRateLimit,
     clearAccountLoginRateLimits

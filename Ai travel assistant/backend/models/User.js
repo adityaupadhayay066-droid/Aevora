@@ -186,6 +186,11 @@ const User = sequelize.define('User', {
     type: DataTypes.ENUM('super_admin', 'admin', 'data_manager', 'support_admin'),
     allowNull: true,
     defaultValue: null
+  },
+  role_version: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 1
   }
 }, {
   tableName: 'users',

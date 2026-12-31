@@ -1464,6 +1464,154 @@ const updateAdminRole = async (req, res) => {
     }
 };
 
+const ROLE_MAP = {
+    USER: { role: 'user', admin_role: null },
+    ADMIN: { role: 'admin', admin_role: 'admin' },
+    SUPER_ADMIN: { role: 'admin', admin_role: 'super_admin' },
+};
+
+const toCanonicalRole = (user) => {
+    if (!user) return 'USER';
+    if (user.role === 'admin' && user.admin_role === 'super_admin') return 'SUPER_ADMIN';
+    if (user.role === 'admin') return 'ADMIN';
+    return 'USER';
+};
+
+const changeUserRole = async (req, res) => {
+    const requesterRole = toCanonicalRole(req.user);
+    if (requesterRole !== 'SUPER_ADMIN') {
+        return res.status(403).json({
+            success: false,
+            message: 'Access denied. Only SUPER_ADMIN can modify member roles.'
+        });
+    }
+
+    const parsedUserId = Number(req.params.userId);
+    if (!Number.isInteger(parsedUserId) || parsedUserId <= 0) {
+        return res.status(400).json({
+            success: false,
+            message: 'Invalid target user ID.'
+        });
+    }
+
+    if (parsedUserId === Number(req.user.id)) {
+        return res.status(403).json({
+            success: false,
+            message: 'You cannot modify your own administrative role.'
+        });
+    }
+
+    const rawRole = typeof req.body?.role === 'string' ? req.body.role.trim().toUpperCase() : '';
+    const mapping = ROLE_MAP[rawRole];
+    if (!mapping) {
+        return res.status(400).json({
+            success: false,
+            message: 'Invalid role. Allowed values: USER, ADMIN, SUPER_ADMIN.'
+        });
+    }
+
+    const t = await sequelize.transaction();
+    try {
+        const targetUser = await User.findByPk(parsedUserId, {
+            transaction: t,
+            lock: t.LOCK.UPDATE,
+        });
+
+        if (!targetUser) {
+            await t.rollback();
+            return res.status(404).json({
+                success: false,
+                message: 'Target user not found.'
+            });
+        }
+
+        const previousRole = toCanonicalRole(targetUser);
+        const previousSystemRole = targetUser.role;
+        const previousAdminRole = targetUser.admin_role;
+
+        if (previousRole === 'SUPER_ADMIN' && rawRole !== 'SUPER_ADMIN') {
+            const activeSuperAdmins = await User.count({
+                where: {
+                    role: 'admin',
+                    admin_role: 'super_admin',
+                    account_status: { [Op.ne]: 'deleted' },
+                },
+                transaction: t,
+            });
+            if (activeSuperAdmins <= 1) {
+                await t.rollback();
+                return res.status(400).json({
+                    success: false,
+                    message: 'Action blocked: Cannot demote or remove the last active SUPER_ADMIN.'
+                });
+            }
+        }
+
+        const nextRoleVersion = Number(targetUser.role_version || 1) + 1;
+        await targetUser.update(
+            {
+                role: mapping.role,
+                admin_role: mapping.admin_role,
+                role_version: nextRoleVersion,
+            },
+            { transaction: t }
+        );
+
+        // Invalidate existing sessions and refresh tokens so new permissions take effect on next auth
+        await Session.destroy({ where: { user_id: targetUser.id }, transaction: t });
+        await RefreshToken.destroy({ where: { user_id: targetUser.id }, transaction: t });
+
+        await AdminLog.create(
+            {
+                admin_id: req.user.id,
+                action: 'ROLE_CHANGE',
+                target_id: String(targetUser.id),
+                ip_address: req.ip || req.socket?.remoteAddress || null,
+                details: {
+                    acting_admin_id: req.user.id,
+                    acting_admin_email: req.user.email,
+                    target_user_id: targetUser.id,
+                    target_email: targetUser.email,
+                    previous_role: previousRole,
+                    new_role: rawRole,
+                    previous_system_role: previousSystemRole,
+                    previous_admin_role: previousAdminRole,
+                    new_system_role: mapping.role,
+                    new_admin_role: mapping.admin_role,
+                    correlation_id: req.id || req.headers?.['x-request-id'] || null,
+                    summary: `${requesterRole} changed ${previousRole} to ${rawRole}`,
+                    timestamp: new Date().toISOString(),
+                },
+            },
+            { transaction: t }
+        );
+
+        await t.commit();
+
+        return res.json({
+            success: true,
+            message: 'User role updated successfully.',
+            data: {
+                id: targetUser.id,
+                name: targetUser.name,
+                email: targetUser.email,
+                role: rawRole,
+                system_role: mapping.role,
+                admin_role: mapping.admin_role,
+                account_status: targetUser.account_status,
+                role_version: nextRoleVersion,
+            },
+        });
+    } catch (error) {
+        await t.rollback().catch(() => {});
+        console.error('[AdminController Error - changeUserRole]:', error.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Internal server error. Please try again later.'
+        });
+    }
+};
+
 const exportReport = async (req, res) => {
     try {
         const { type } = req.params;
@@ -1700,6 +1848,7 @@ module.exports = {
     getLoginHistory,
     getAdminAccounts,
     updateAdminRole,
+    changeUserRole,
     exportReport,
     resetDatabase,
     triggerMlRetrain,

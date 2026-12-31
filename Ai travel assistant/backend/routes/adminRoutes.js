@@ -1,8 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
-const { adminProtect, requireAdminRole } = require('../middleware/authMiddleware');
-const { loginLimiter } = require('../middleware/rateLimiter');
+const { adminProtect, requireAdminRole, verifyCookieCsrf } = require('../middleware/authMiddleware');
+const { loginLimiter, adminRoleChangeLimiter } = require('../middleware/rateLimiter');
 
 // File upload support for CSV imports (strict extension + MIME filter)
 const csvUpload = multer({
@@ -65,7 +65,8 @@ const {
     exportReport,
     getUserActivity,
     getAdminAccounts,
-    updateAdminRole
+    updateAdminRole,
+    changeUserRole
 } = require('../controllers/adminController');
 
 const {
@@ -108,6 +109,7 @@ router.use(adminProtect);
 router.get('/users', requireAdminRole(['admin']), getUsers);
 router.get('/users/:id', requireAdminRole(['admin']), getUserById);
 router.put('/users/:id', requireAdminRole(['admin']), updateUser);
+router.patch('/users/:userId/role', adminRoleChangeLimiter, verifyCookieCsrf, requireAdminRole(['super_admin']), changeUserRole);
 router.delete('/users/:id', requireAdminRole(['admin']), deleteUser);
 const {
   ingestTravelDataset,

@@ -73,10 +73,10 @@ async function verifyTurnstile(token) {
 }
 
 // ─── JWT Utilities ───
-const generateAccessToken = (id, sessionId, role) => {
+const generateAccessToken = (id, sessionId, role, roleVersion = 1) => {
     const secret = process.env.JWT_SECRET;
     if (!secret) throw new Error('JWT_SECRET is not configured');
-    return jwt.sign({ id, sessionId, role }, secret, {
+    return jwt.sign({ id, sessionId, role, roleVersion }, secret, {
         expiresIn: '15m', // Short-lived access token
     });
 };
@@ -411,7 +411,7 @@ const registerUser = async (req, res) => {
         const sessionInfo = await createSessionAndLog(user, deviceId, userAgent, ipAddress, true);
 
         // Set secure cookies
-        const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role);
+        const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role, user.role_version || 1);
         setTokenCookies(res, accessToken, sessionInfo.refreshToken);
 
         return res.status(201).json(buildUserResponse(user, sessionInfo.sessionId, deviceId, accessToken, sessionInfo.refreshToken));
@@ -642,7 +642,7 @@ const loginUser = async (req, res) => {
         }
 
         // Set secure cookies
-        const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role);
+        const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role, user.role_version || 1);
         setTokenCookies(res, accessToken, sessionInfo.refreshToken);
 
         return res.json(buildUserResponse(user, sessionInfo.sessionId, deviceId, accessToken, sessionInfo.refreshToken));
@@ -784,7 +784,7 @@ const adminLogin = async (req, res) => {
         const sessionInfo = await createSessionAndLog(user, deviceId, userAgent, ipAddress, true);
 
         // Set secure cookies
-        const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role);
+        const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role, user.role_version || 1);
         setTokenCookies(res, accessToken, sessionInfo.refreshToken);
 
         return res.json(buildUserResponse(user, sessionInfo.sessionId, deviceId, accessToken, sessionInfo.refreshToken));
@@ -838,7 +838,7 @@ const adminVerifyOtp = async (req, res) => {
         const sessionInfo = await createSessionAndLog(user, deviceId, userAgent, ipAddress, true);
 
         // Set secure cookies
-        const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role);
+        const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role, user.role_version || 1);
         setTokenCookies(res, accessToken, sessionInfo.refreshToken);
 
         return res.json(buildUserResponse(user, sessionInfo.sessionId, deviceId, accessToken, sessionInfo.refreshToken));
@@ -934,7 +934,7 @@ const registerAdmin = async (req, res) => {
 
         const sessionInfo = await createSessionAndLog(user, deviceId, userAgent, ipAddress, true);
 
-        const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role);
+        const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role, user.role_version || 1);
         setTokenCookies(res, accessToken, sessionInfo.refreshToken);
 
         return res.status(201).json(buildUserResponse(user, sessionInfo.sessionId, deviceId, accessToken, sessionInfo.refreshToken));
@@ -1038,7 +1038,7 @@ const verify2FA = async (req, res) => {
         const sessionInfo = await createSessionAndLog(user, activeDeviceId, userAgent, ipAddress, trustDevice || user.trusted_devices.includes(activeDeviceId));
 
         // Set secure cookies
-        const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role);
+        const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role, user.role_version || 1);
         setTokenCookies(res, accessToken, sessionInfo.refreshToken);
 
         return res.json(buildUserResponse(user, sessionInfo.sessionId, activeDeviceId, accessToken, sessionInfo.refreshToken));
@@ -1222,7 +1222,7 @@ const passkeyLoginVerify = async (req, res) => {
             details: { message: 'Signed in successfully via verified cryptographic WebAuthn passkey.' }
         });
 
-        const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role);
+        const accessToken = generateAccessToken(user.id, sessionInfo.sessionId, user.role, user.role_version || 1);
         setTokenCookies(res, accessToken, sessionInfo.refreshToken);
 
         return res.json(buildUserResponse(user, sessionInfo.sessionId, activeDeviceId, accessToken, sessionInfo.refreshToken));
@@ -1373,7 +1373,7 @@ const refreshSession = async (req, res) => {
         });
 
         // 3. Issue new access token
-        const newAccessToken = generateAccessToken(user.id, decoded.sessionId, user.role);
+        const newAccessToken = generateAccessToken(user.id, decoded.sessionId, user.role, user.role_version || 1);
 
         // 4. Set secure HTTP-only cookies
         const isProdEnv = process.env.NODE_ENV === 'production';

@@ -32,6 +32,8 @@ export const adminApi = {
   getAdmins: async () => (await api.get('/admin/admins')).data,
   updateAdminRole: async (id, admin_role) =>
     (await api.put(`/admin/admins/${encodeURIComponent(id)}/role`, { admin_role })).data,
+  changeUserRole: async (userId, role) =>
+    (await api.patch(`/admin/users/${encodeURIComponent(userId)}/role`, { role })).data,
 
   getBookings: async (params = { page: 1, limit: 15 }) =>
     (await api.get('/admin/bookings', { params })).data,

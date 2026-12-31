@@ -426,6 +426,18 @@ sequelize.authenticate()
     console.log('✅ PostgreSQL Database synchronized successfully.');
     await initRedis();
     
+    // Ensure users.role_version column exists for JWT/session role synchronization
+    try {
+      await sequelize.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS role_version INTEGER NOT NULL DEFAULT 1');
+    } catch (roleVerErr) {
+      const code = roleVerErr.original?.code || roleVerErr.parent?.code;
+      const isExpected = code === '42701' || code === 'ER_DUP_FIELDNAME' ||
+                         (roleVerErr.message && /duplicate column|already exists/i.test(roleVerErr.message));
+      if (!isExpected) {
+        console.error('⚠️ [DB Schema Error] Unexpected error adding role_version column:', roleVerErr.message);
+      }
+    }
+
     // Ensure distance_from_source column exists on train_schedules for existing databases
     try {
       await sequelize.query('ALTER TABLE train_schedules ADD COLUMN IF NOT EXISTS distance_from_source INTEGER NULL');
