@@ -299,7 +299,7 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const isAdmin = Boolean(user && user.role === 'admin');
+  const isAdmin = Boolean(user && (user.role === 'admin' || user.admin_role === 'super_admin'));
 
   const value = {
     user,

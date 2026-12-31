@@ -13,6 +13,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { transportApi, walletApi } from '../services/api';
+import { getSafeExternalUrl } from '../utils/safeUrl';
 import { useAuth } from '../context/AuthContext';
 import { SkeletonBlock } from '../components/ui/Skeleton';
 import TransportOverview from '../components/transport/detail/TransportOverview';
@@ -421,9 +422,9 @@ export default function TransportServiceDetailPage() {
                     ₹{grandTotal.toLocaleString('en-IN')}
                   </span>
                 </div>
-                {service.operator?.website ? (
+                {getSafeExternalUrl(service.operator?.website) ? (
                   <a
-                    href={service.operator.website}
+                    href={getSafeExternalUrl(service.operator.website)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex h-11 px-6 rounded bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-xs font-semibold items-center justify-center gap-2 transition-colors"

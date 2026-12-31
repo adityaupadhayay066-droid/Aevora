@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ExternalLink, ShieldCheck, AlertTriangle, Clock, Info } from 'lucide-react';
 import { api } from '../../services/api';
+import { getSafeExternalUrl } from '../../utils/safeUrl';
 
 const STATUS_BADGES = {
   verified: {
@@ -158,11 +159,11 @@ export default function ReferenceRouteGuide({ origin, destination }) {
                                 : ''}{' '}
                               <span className="text-[10px] text-[#9BA3B2]">{opt.price_unit}</span>
                             </span>
-                            {opt.source?.url && (
+                            {getSafeExternalUrl(opt.source?.url) && (
                               <a
-                                href={opt.source.url}
+                                href={getSafeExternalUrl(opt.source.url)}
                                 target="_blank"
-                                rel="noreferrer"
+                                rel="noopener noreferrer"
                                 title={opt.source.domain}
                                 className="text-[#9BA3B2] hover:text-[#C7AD85] inline-flex items-center gap-0.5 text-[10px]"
                               >

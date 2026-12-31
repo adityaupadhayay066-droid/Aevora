@@ -6,7 +6,7 @@ services:
     name: traveliq-backend
     runtime: node
     rootDir: Ai travel assistant/backend
-    buildCommand: npm install
+    buildCommand: npm ci --omit=dev
     startCommand: node server.js
     healthCheckPath: /api/health
     plan: free
@@ -22,14 +22,24 @@ services:
       - key: DB_PASSWORD
         sync: false
       - key: DB_NAME
-        value: aveora_db
+        value: postgres
       - key: DB_PORT
         value: "5432"
+      - key: DB_SSL
+        value: "true"
+      - key: REDIS_URL
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
         generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true
       - key: INTERNAL_SERVICE_KEY
+        generateValue: true
+      - key: CLIENT_SHIELD_SECRET
+        generateValue: true
+      - key: N8N_WEBHOOK_SECRET
         generateValue: true
       - key: AI_SERVICE_URL
         sync: false
@@ -60,6 +70,8 @@ services:
     healthCheckPath: /health
     plan: free
     envVars:
+      - key: ENVIRONMENT
+        value: production
       - key: INTERNAL_SERVICE_KEY
         fromService:
           type: web
@@ -74,7 +86,11 @@ services:
       - key: DB_PASSWORD
         sync: false
       - key: DB_NAME
-        value: aveora_db
+        value: postgres
       - key: DB_PORT
         value: "5432"
+      - key: DB_SSL
+        value: "true"
+      - key: REDIS_URL
+        sync: false
 

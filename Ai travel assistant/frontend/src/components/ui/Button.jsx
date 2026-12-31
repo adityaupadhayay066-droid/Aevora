@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { getSafeExternalUrl } from '../../utils/safeUrl';
 
 export default function Button({
   children,
@@ -41,10 +42,12 @@ export default function Button({
   }
 
   if (href) {
-    const isExternal = /^https?:\/\//i.test(href);
+    const safeHref = getSafeExternalUrl(href, { allowRelative: true });
+    if (!safeHref) return null;
+    const isExternal = /^https?:\/\//i.test(safeHref);
     return (
       <a
-        href={href}
+        href={safeHref}
         className={combinedClasses}
         {...(isExternal ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
         {...props}

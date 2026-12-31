@@ -714,6 +714,7 @@ export function DashboardBookingDetailsPage() {
               <iframe
                 title="Aveora Official E-Ticket Preview"
                 srcDoc={ticketHtml}
+                sandbox=""
                 className="w-full h-[540px]"
               />
             </div>

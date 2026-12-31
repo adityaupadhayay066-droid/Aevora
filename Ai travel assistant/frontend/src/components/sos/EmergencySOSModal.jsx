@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { dashboardApi } from '../../services/api/dashboardApi';
+import { getSafeExternalUrl } from '../../utils/safeUrl';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 
 const INCIDENT_CATEGORIES = [
@@ -555,9 +556,9 @@ export default function EmergencySOSModal({ isOpen, onClose }) {
                 <p className="text-xs text-[#F8F4F0] leading-relaxed">
                   {dispatchResult.message}
                 </p>
-                {dispatchResult.mapsLink && (
+                {getSafeExternalUrl(dispatchResult.mapsLink) && (
                   <a
-                    href={dispatchResult.mapsLink}
+                    href={getSafeExternalUrl(dispatchResult.mapsLink)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-block text-[11px] font-mono text-[#E59A3C] underline"

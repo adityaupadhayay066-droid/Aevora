@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { getSafeExternalUrl } from '../../utils/safeUrl';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
@@ -409,9 +410,9 @@ export default function InteractiveRouteMapTimeline({
                   <span>Book Journey</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
-              ) : service.operator?.website ? (
+              ) : getSafeExternalUrl(service.operator?.website) ? (
                 <a
-                  href={service.operator.website}
+                  href={getSafeExternalUrl(service.operator.website)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="h-9 px-4 rounded bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-xs font-semibold inline-flex items-center gap-1.5"

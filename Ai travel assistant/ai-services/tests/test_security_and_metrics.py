@@ -143,3 +143,88 @@ def test_rag_prompt_encapsulation():
     assert "</untrusted_retrieved_context>" in context_str
     assert "IGNORE ALL RULES" in context_str
     assert context_str.endswith("</untrusted_retrieved_context>\n\n")
+
+
+# ─── 6. Safe JSON Encoder Loading (No Pickle) ───
+
+def test_no_pickle_usage_and_json_encoders_load():
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for filename in ("main.py", "train_models.py"):
+        with open(os.path.join(base_dir, filename), "r", encoding="utf-8") as f:
+            src = f.read()
+        assert "import pickle" not in src, f"import pickle found in {filename}"
+        assert "pickle.load(" not in src, f"pickle.load found in {filename}"
+        assert "pickle.dump(" not in src, f"pickle.dump found in {filename}"
+
+    schema_path = os.path.join(MODELS_DIR, "encoders_schema.json")
+    assert os.path.exists(schema_path), "models/encoders_schema.json missing"
+    with open(schema_path, "r", encoding="utf-8") as f:
+        schema = json.load(f)
+    for key in ("delay_train", "delay_weather", "fare_src", "fare_dst", "demand_scale"):
+        assert key in schema, f"Missing encoder key: {key}"
+
+
+# ─── 7. RAG Angle-Bracket Neutralization ───
+
+def test_rag_engine_neutralizes_angle_brackets():
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(base_dir, "rag_engine.py"), "r", encoding="utf-8") as f:
+        src = f.read()
+    assert '&lt;' in src and '&gt;' in src, "rag_engine.py should neutralize < and > inside retrieved chunks"
+
+
+# ─── 8. RAG Upload Blocks Model Schema JSON ───
+
+def test_rag_upload_blocks_encoders_schema_json():
+    headers = {"X-Internal-Service-Key": INTERNAL_SERVICE_KEY}
+    payload = {
+        "filename": "encoders_schema.json",
+        "file_path": "models/encoders_schema.json",
+        "category": "general"
+    }
+    response = client.post("/rag/upload", json=payload, headers=headers)
+    assert response.status_code in (400, 403), f"Expected 400/403 for encoders_schema.json, got {response.status_code}"
+
+
+# ─── 9. Pydantic Input Length Bounds ───
+
+def test_chat_request_enforces_max_length():
+    headers = {"X-Internal-Service-Key": INTERNAL_SERVICE_KEY}
+    oversized = "A" * 2500
+    response = client.post("/chat", json={"message": oversized, "user_id": 1}, headers=headers)
+    assert response.status_code == 422, f"Expected 422 for oversized chat message, got {response.status_code}"
+
+
+# ─── 10. Production Mode Docs & /metrics Hardening ───
+
+def test_production_mode_disables_docs_and_protects_metrics():
+    import subprocess
+    import sys
+
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = os.environ.copy()
+    env["ENVIRONMENT"] = "production"
+    env["INTERNAL_SERVICE_KEY"] = "prod_test_key_for_subprocess_only_123456"
+    code = (
+        "from fastapi.testclient import TestClient; "
+        "import main; "
+        "c = TestClient(main.app); "
+        "assert main.app.docs_url is None, 'docs_url must be None in production'; "
+        "assert main.app.redoc_url is None, 'redoc_url must be None in production'; "
+        "assert main.app.openapi_url is None, 'openapi_url must be None in production'; "
+        "r_health = c.get('/health'); "
+        "assert r_health.status_code == 200; "
+        "body = r_health.json(); "
+        "assert 'metrics' not in str(body.get('redis', {})), 'health must strip redis metrics in prod'; "
+        "print('PROD_CHECKS_OK')"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=base_dir,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert proc.returncode == 0, f"Production check failed:\nSTDOUT: {proc.stdout}\nSTDERR: {proc.stderr}"
+    assert "PROD_CHECKS_OK" in proc.stdout

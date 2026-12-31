@@ -13,6 +13,7 @@ import {
   Train,
   X,
 } from 'lucide-react';
+import { getSafeExternalUrl } from '../../utils/safeUrl';
 import { useAuth } from '../../context/AuthContext';
 import { dashboardApi } from '../../services/api/dashboardApi';
 
@@ -650,11 +651,11 @@ export default function EmergencySOSPopover({
               <p className="text-[11px] text-[#FDA4AF]">
                 {dispatchResult?.message} ({dispatchResult?.dispatchedAt})
               </p>
-              {dispatchResult?.mapsLink && (
+              {getSafeExternalUrl(dispatchResult?.mapsLink) && (
                 <a
-                  href={dispatchResult.mapsLink}
+                  href={getSafeExternalUrl(dispatchResult.mapsLink)}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-[11px] text-[#FFFFFF] underline hover:text-[#FDA4AF]"
                 >
                   <MapPin className="w-3 h-3" />

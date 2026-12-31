@@ -13,6 +13,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { getSafeRedirectPath } from '../../utils/safeUrl';
 import { startPasskeyAuthentication } from '../../utils/webauthn';
 
 /**
@@ -32,10 +33,10 @@ export function VerifyOtpPage() {
   const [errorMsg, setErrorMsg] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
 
-  const redirectTarget =
-    location.state?.from?.pathname ||
-    searchParams.get('redirect') ||
-    '/dashboard';
+  const redirectTarget = getSafeRedirectPath(
+    location.state?.from?.pathname || searchParams.get('redirect'),
+    '/dashboard'
+  );
 
   useEffect(() => {
     if (cooldown <= 0) return undefined;
@@ -545,7 +546,10 @@ export function SessionExpiredPage() {
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const targetPath = searchParams.get('redirect') || sessionExpiredRedirect || '/dashboard';
+  const targetPath = getSafeRedirectPath(
+    searchParams.get('redirect') || sessionExpiredRedirect,
+    '/dashboard'
+  );
 
   const handleResume = async (e) => {
     e.preventDefault();
