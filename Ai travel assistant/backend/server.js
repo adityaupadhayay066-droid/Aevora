@@ -204,8 +204,8 @@ app.use(cors({
     const isAllowed = allowedOrigins.some(allowed => {
       if (allowed === '*' || allowed === origin) return true;
       // Strictly match official production domain patterns instead of loose substring matching
-      const AEVORA_DOMAIN_REGEX = /^https:\/\/(?:[a-z0-9-]+\.)*(?:aevora\.travel|traveliq\.com|traveliq\.in)$/i;
-      const TRUSTED_DEPLOYMENT_REGEX = /^https:\/\/(?:aevora|traveliq)(?:-[a-z0-9]+)?\.(?:netlify\.app|onrender\.com|vercel\.app)$/i;
+      const AEVORA_DOMAIN_REGEX = /^https:\/\/(?:[a-z0-9-]+\.)*(?:aveora\.travel|aevora\.travel|traveliq\.com|traveliq\.in)$/i;
+      const TRUSTED_DEPLOYMENT_REGEX = /^https:\/\/(?:[a-z0-9-]+--)?(?:aveora|aevora|traveliq)(?:-[a-z0-9-]+)?\.(?:netlify\.app|onrender\.com|vercel\.app)$/i;
       if (AEVORA_DOMAIN_REGEX.test(origin) || TRUSTED_DEPLOYMENT_REGEX.test(origin)) {
         return true;
       }
