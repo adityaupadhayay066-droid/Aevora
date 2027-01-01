@@ -1412,31 +1412,8 @@ const refreshSession = async (req, res) => {
 // ═════════════════════════════════════════════════
 // FORGOT PASSWORD (6-DIGIT EMAIL OTP) & SINGLE-USE PASSWORD RESET
 // ═════════════════════════════════════════════════
-const emailResetCooldownFallback = new Map();
-
 async function enforceResetCooldownByEmail(normalizedEmail, cooldownSeconds = redisOtpService.DEFAULT_COOLDOWN_TTL) {
-    const redisClient = getRedisClient();
-    const cooldownKey = redisOtpService.getCooldownKey('email', 'password_reset', normalizedEmail);
-    if (redisClient) {
-        const remaining = await redisClient.ttl(cooldownKey).catch(() => -1);
-        if (remaining > 0) {
-            return { allowed: false, retryAfterSeconds: remaining };
-        }
-        await redisClient.set(cooldownKey, '1', { EX: Math.floor(cooldownSeconds) }).catch(() => {});
-        return { allowed: true };
-    }
-
-    if (process.env.NODE_ENV === 'test') {
-        const now = Date.now();
-        const expiresAt = emailResetCooldownFallback.get(normalizedEmail);
-        if (expiresAt && expiresAt > now) {
-            return { allowed: false, retryAfterSeconds: Math.ceil((expiresAt - now) / 1000) };
-        }
-        emailResetCooldownFallback.set(normalizedEmail, now + cooldownSeconds * 1000);
-        return { allowed: true };
-    }
-
-    return { allowed: true };
+    return redisOtpService.checkAndSetAveoraCooldown(`pwd:${normalizedEmail}`, cooldownSeconds);
 }
 
 function issueResetSessionToken(user) {
@@ -1469,8 +1446,14 @@ const forgotPassword = async (req, res) => {
     };
 
     try {
-        // Enforce 60-second resend cooldown consistently regardless of account existence (prevents enumeration)
+        // Enforce 60-second resend cooldown consistently in Redis regardless of account existence (prevents enumeration)
         const cooldown = await enforceResetCooldownByEmail(normalizedEmail, redisOtpService.DEFAULT_COOLDOWN_TTL);
+        if (cooldown.redisUnavailable) {
+            return res.status(503).json({
+                success: false,
+                message: cooldown.message || 'Verification service temporarily unavailable.'
+            });
+        }
         if (!cooldown.allowed) {
             res.set('Retry-After', String(cooldown.retryAfterSeconds));
             return res.status(429).json({
@@ -1485,8 +1468,13 @@ const forgotPassword = async (req, res) => {
             return res.json(genericResponse);
         }
 
-        // Issue new 6-digit OTP (overwrites/invalidates any previous OTP; 5-min TTL, 5 max attempts)
-        const otpResult = await issueAndStoreOtp(user.id, 'email', 'password_reset', { enforceCooldown: false });
+        // Issue new 6-digit OTP stored as HMAC-SHA256 in Redis (aveora:otp:password:{userId}, 5-min TTL)
+        const otpResult = await redisOtpService.issueAveoraOtp({
+            purpose: 'password',
+            challengeId: String(user.id),
+            userId: user.id,
+            enforceCooldown: false
+        });
         if (!otpResult.success) {
             return res.status(otpResult.statusCode || 503).json({
                 success: false,
@@ -1497,7 +1485,7 @@ const forgotPassword = async (req, res) => {
         await sendPasswordResetOtpEmail({
             user,
             otpCode: otpResult.otpCode,
-            expiresInMinutes: Math.ceil(redisOtpService.DEFAULT_OTP_TTL / 60)
+            expiresInMinutes: otpResult.expiresInMinutes
         }).catch(err => {
             console.warn('[Forgot Password Email Warning]:', err.message);
         });
@@ -1530,7 +1518,12 @@ const verifyResetOtp = async (req, res) => {
             return res.status(400).json({ success: false, message: 'Invalid or expired verification code.' });
         }
 
-        const verifyResult = await verifyOtp(user.id, cleanOtp, 'email', 'password_reset');
+        const verifyResult = await redisOtpService.verifyAveoraOtp({
+            purpose: 'password',
+            challengeId: String(user.id),
+            userId: user.id,
+            otpCode: cleanOtp
+        });
         if (!verifyResult.success) {
             return res.status(verifyResult.statusCode || 400).json({
                 success: false,
@@ -1606,7 +1599,12 @@ const resetPassword = async (req, res) => {
                 return res.status(400).json({ success: false, message: 'Invalid or expired verification code.' });
             }
 
-            const verifyResult = await verifyOtp(user.id, String(otp).trim(), 'email', 'password_reset');
+            const verifyResult = await redisOtpService.verifyAveoraOtp({
+                purpose: 'password',
+                challengeId: String(user.id),
+                userId: user.id,
+                otpCode: String(otp).trim()
+            });
             if (!verifyResult.success) {
                 return res.status(verifyResult.statusCode || 400).json({
                     success: false,

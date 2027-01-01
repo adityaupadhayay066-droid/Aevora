@@ -207,16 +207,18 @@ export function VerifyOtpPage() {
 export function ForgotPasswordPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { forgotPassword, resetPassword } = useAuth();
+  const { forgotPassword, verifyResetOtp, resetPassword } = useAuth();
 
   const tokenFromUrl = searchParams.get('token') || '';
   const emailFromUrl = searchParams.get('email') || '';
 
   const [step, setStep] = useState(tokenFromUrl ? 'reset' : 'request');
   const [email, setEmail] = useState(emailFromUrl);
+  const [otp, setOtp] = useState('');
   const [token, setToken] = useState(tokenFromUrl);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [cooldown, setCooldown] = useState(0);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -229,21 +231,53 @@ export function ForgotPasswordPage() {
     if (emailFromUrl) setEmail(emailFromUrl);
   }, [tokenFromUrl, emailFromUrl]);
 
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
+
   const handleRequestReset = async (e) => {
-    e.preventDefault();
-    if (!email.trim() || busy) return;
+    e?.preventDefault();
+    if (!email.trim() || busy || cooldown > 0) return;
     setBusy(true);
     setErrorMsg('');
     setSuccessMsg('');
     const res = await forgotPassword(email.trim());
     setBusy(false);
     if (res.success) {
+      setCooldown(60);
+      setStep('verify');
       setSuccessMsg(
         res.message ||
-          'If an account matches that email, a single-use password reset link has been dispatched.'
+          'If an account exists for that email, a 6-digit password reset code has been sent.'
       );
     } else {
+      if (res.retryAfterSeconds) setCooldown(Number(res.retryAfterSeconds));
       setErrorMsg(res.error || 'Could not process password reset request.');
+    }
+  };
+
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault();
+    const cleanOtp = otp.replace(/\D/g, '').slice(0, 6);
+    if (cleanOtp.length !== 6 || busy) {
+      setErrorMsg('Please enter the 6-digit verification code sent to your email.');
+      return;
+    }
+    setBusy(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+    const res = await verifyResetOtp({ email: email.trim(), otp: cleanOtp });
+    setBusy(false);
+    if (res.success && res.resetToken) {
+      setToken(res.resetToken);
+      setStep('reset');
+      setSuccessMsg(res.message || 'Verification code confirmed. Choose your new password.');
+    } else {
+      setErrorMsg(res.error || 'Invalid or expired verification code.');
     }
   };
 
@@ -258,9 +292,9 @@ export function ForgotPasswordPage() {
     setErrorMsg('');
     setSuccessMsg('');
     const res = await resetPassword({
-      token: token.trim(),
+      resetToken: token.trim(),
       email: email.trim() || undefined,
-      password,
+      newPassword: password,
     });
     setBusy(false);
     if (res.success) {
@@ -278,12 +312,18 @@ export function ForgotPasswordPage() {
           Account Recovery
         </span>
         <h1 className="font-atelier text-3xl text-white">
-          {step === 'reset' ? 'Set New Password' : 'Reset Password'}
+          {step === 'reset'
+            ? 'Set New Password'
+            : step === 'verify'
+              ? 'Verify Security Code'
+              : 'Reset Password'}
         </h1>
         <p className="text-xs text-[#B8BEC7] leading-relaxed">
           {step === 'reset'
-            ? 'Enter your recovery token and choose a strong new Aveora password.'
-            : 'Provide your registered email address to receive a single-use recovery link.'}
+            ? 'Choose a strong new password for your Aveora account.'
+            : step === 'verify'
+              ? `Enter the 6-digit verification code sent to ${email.trim() || 'your email'}.`
+              : 'Provide your registered email address to receive a 6-digit verification code.'}
         </p>
       </header>
 
@@ -300,7 +340,7 @@ export function ForgotPasswordPage() {
         </div>
       )}
 
-      {step === 'request' ? (
+      {step === 'request' && (
         <form onSubmit={handleRequestReset} className="space-y-4">
           <div>
             <label htmlFor="recover-email" className="block text-[10px] uppercase tracking-[0.2em] text-[#B8BEC7] mb-1.5">
@@ -322,40 +362,69 @@ export function ForgotPasswordPage() {
 
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || cooldown > 0}
             className="w-full h-11 rounded-[2px] bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.2em] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
-            <span>{busy ? 'Dispatching...' : 'Send Recovery Link'}</span>
+            <span>{busy ? 'Sending OTP...' : cooldown > 0 ? `Wait ${cooldown}s` : 'Send Verification OTP'}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </form>
+      )}
+
+      {step === 'verify' && (
+        <form onSubmit={handleVerifyOtp} className="space-y-4">
+          <div>
+            <label htmlFor="reset-otp-code" className="block text-[10px] uppercase tracking-[0.2em] text-[#B8BEC7] mb-1.5">
+              6-Digit Verification Code
+            </label>
+            <input
+              id="reset-otp-code"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              required
+              value={otp}
+              onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="000000"
+              className="w-full h-12 px-3 rounded-[2px] bg-[#05080D]/60 border border-white/[0.16] focus:border-[#C7AD85] focus:outline-none text-center text-lg font-mono tracking-[0.45em] text-white"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={busy || otp.length !== 6}
+            className="w-full h-11 rounded-[2px] bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.2em] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+          >
+            <span>{busy ? 'Verifying...' : 'Verify OTP'}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setErrorMsg('');
-              setStep('reset');
-            }}
-            className="w-full text-[11px] font-mono text-[#C7AD85] hover:underline cursor-pointer"
-          >
-            Already have a reset token? Enter token manually
-          </button>
-        </form>
-      ) : (
-        <form onSubmit={handleApplyReset} className="space-y-3.5">
-          <div>
-            <label htmlFor="reset-token" className="block text-[10px] uppercase tracking-[0.2em] text-[#B8BEC7] mb-1">
-              Reset Token
-            </label>
-            <input
-              id="reset-token"
-              type="text"
-              required
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              placeholder="Paste recovery token from email"
-              className="w-full h-10 px-3 rounded-[2px] bg-[#05080D]/60 border border-white/[0.16] focus:border-[#C7AD85] focus:outline-none text-xs font-mono text-white"
-            />
+          <div className="flex items-center justify-between text-[11px] font-mono">
+            <button
+              type="button"
+              onClick={() => {
+                setErrorMsg('');
+                setStep('request');
+              }}
+              className="text-[#858D99] hover:text-[#C7AD85] cursor-pointer"
+            >
+              Change email
+            </button>
+            <button
+              type="button"
+              disabled={busy || cooldown > 0}
+              onClick={handleRequestReset}
+              className="text-[#C7AD85] hover:underline disabled:opacity-45 cursor-pointer"
+            >
+              {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend OTP'}
+            </button>
           </div>
+        </form>
+      )}
+
+      {step === 'reset' && (
+        <form onSubmit={handleApplyReset} className="space-y-3.5">
           <div>
             <label htmlFor="reset-pass" className="block text-[10px] uppercase tracking-[0.2em] text-[#B8BEC7] mb-1">
               New Password
@@ -390,13 +459,6 @@ export function ForgotPasswordPage() {
           >
             <span>{busy ? 'Updating...' : 'Update Password'}</span>
             <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setStep('request')}
-            className="w-full text-[11px] font-mono text-[#858D99] hover:text-[#C7AD85] cursor-pointer"
-          >
-            Request another recovery email
           </button>
         </form>
       )}

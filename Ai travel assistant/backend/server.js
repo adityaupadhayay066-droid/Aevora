@@ -24,6 +24,7 @@ const { antiScrapingShield, honeypotTrapHandler } = require('./middleware/antiSc
 const { metricsMiddleware, metricsEndpoint, setHealthGauge } = require('./middleware/metricsMiddleware');
 
 const authRoutes = require('./routes/authRoutes');
+const bookingOtpRoutes = require('./routes/bookingOtpRoutes');
 const travelRoutes = require('./routes/travelRoutes');
 const transportRoutes = require('./routes/transportRoutes');
 const profileRoutes = require('./routes/profileRoutes');
@@ -348,6 +349,7 @@ app.use('/uploads/stories', express.static(path.join(__dirname, 'uploads', 'stor
 
 // ─── Routes ───
 app.use('/api/auth', authRoutes);
+app.use('/api/booking', bookingOtpRoutes);
 app.use('/api/travel', travelRoutes);
 app.use('/api/transport', transportRoutes);
 app.use('/api/profile', profileRoutes);

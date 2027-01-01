@@ -1,26 +1,17 @@
 'use strict';
 
-const nodemailer = require('nodemailer');
 const { logger } = require('../config/logger');
 
+const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const PLACEHOLDER_USERS = new Set([
+const PLACEHOLDER_VALUES = new Set([
+    '',
+    'your_brevo_api_key',
+    'your_brevo_sender_email',
     'test@example.com',
-    'your_email@gmail.com',
-    'your_smtp_email@example.com',
-    '@gmail.com'
+    'your_email@gmail.com'
 ]);
-
-const PLACEHOLDER_PASSES = new Set([
-    '123165489',
-    'password',
-    'your_password',
-    'your_smtp_app_password'
-]);
-
-let transporterInstance = null;
-let transporterSignature = null;
 
 function isProductionEnv() {
     return process.env.NODE_ENV === 'production';
@@ -43,273 +34,232 @@ function maskEmail(email) {
 }
 
 /**
- * Read SMTP configuration exclusively from Express backend environment variables.
+ * Read Brevo API configuration exclusively from Express backend environment variables.
  */
-function getSmtpConfig() {
-    const host = (process.env.SMTP_HOST || 'smtp.gmail.com').trim();
-    const port = parseInt(process.env.SMTP_PORT, 10) || 587;
-    const user = (process.env.SMTP_USER || '').trim();
-    const pass = (process.env.SMTP_PASS || '').trim();
-    const fromEmail = (process.env.SMTP_FROM_EMAIL || user || 'noreply@aveora.travel').trim();
-    const fromName = (process.env.SMTP_FROM_NAME || 'Aveora Travel Assistant').trim();
-    const secure = port === 465;
+function getBrevoConfig() {
+    const apiKey = (process.env.BREVO_API_KEY || '').trim();
+    const senderEmail = (process.env.BREVO_SENDER_EMAIL || '').trim();
+    const senderName = (process.env.BREVO_SENDER_NAME || 'Aveora Travel Assistant').trim();
 
     return {
-        host,
-        port,
-        secure,
-        user,
-        pass,
-        fromEmail,
-        fromName,
-        from: `"${fromName.replace(/"/g, '')}" <${fromEmail}>`
+        apiUrl: BREVO_API_URL,
+        apiKey,
+        senderEmail,
+        senderName
     };
 }
 
 /**
- * Helper to determine if real SMTP credentials are provided.
+ * Verify that Brevo API key and verified sender email are configured.
  */
-function isSmtpConfigured() {
-    const { host, port, user, pass } = getSmtpConfig();
-
-    if (!host || !port || !user || !pass) return false;
-    if (user.startsWith('@') || !user.includes('@') || PLACEHOLDER_USERS.has(user.toLowerCase())) {
-        return false;
-    }
-    if (PLACEHOLDER_PASSES.has(pass) || pass.startsWith('your_')) {
-        return false;
-    }
-
+function isBrevoConfigured() {
+    const { apiKey, senderEmail } = getBrevoConfig();
+    if (!apiKey || !senderEmail) return false;
+    if (PLACEHOLDER_VALUES.has(apiKey) || apiKey.startsWith('your_')) return false;
+    if (PLACEHOLDER_VALUES.has(senderEmail.toLowerCase()) || !EMAIL_REGEX.test(senderEmail)) return false;
     return true;
 }
 
 /**
- * Reset cached transporter (useful when env config changes in tests).
- */
-function resetTransporter() {
-    if (transporterInstance && typeof transporterInstance.close === 'function') {
-        try {
-            transporterInstance.close();
-        } catch {
-            // Ignore close errors
-        }
-    }
-    transporterInstance = null;
-    transporterSignature = null;
-}
-
-/**
- * Returns a reusable Nodemailer transporter with strict TLS validation.
- */
-function getTransporter() {
-    if (!isSmtpConfigured()) {
-        return null;
-    }
-
-    const cfg = getSmtpConfig();
-    const signature = `${cfg.host}:${cfg.port}:${cfg.secure}:${cfg.user}:${cfg.fromEmail}`;
-
-    if (!transporterInstance || transporterSignature !== signature) {
-        resetTransporter();
-        transporterInstance = nodemailer.createTransport({
-            host: cfg.host,
-            port: cfg.port,
-            secure: cfg.secure,
-            requireTLS: !cfg.secure && cfg.port === 587,
-            pool: true,
-            maxConnections: 5,
-            maxMessages: 100,
-            auth: {
-                user: cfg.user,
-                pass: cfg.pass
-            },
-            tls: {
-                rejectUnauthorized: true,
-                minVersion: 'TLSv1.2'
-            },
-            connectionTimeout: 8000,
-            greetingTimeout: 8000,
-            socketTimeout: 10000
-        });
-        transporterSignature = signature;
-    }
-
-    return transporterInstance;
-}
-
-/**
- * Verify SMTP server connectivity and authentication.
- * Never logs or returns SMTP_PASS.
- */
-async function verifySmtpConnection() {
-    const cfg = getSmtpConfig();
-    const configured = isSmtpConfigured();
-
-    if (!configured) {
-        return {
-            ok: false,
-            configured: false,
-            host: cfg.host,
-            port: cfg.port,
-            secure: cfg.secure,
-            fromEmail: cfg.fromEmail,
-            fromName: cfg.fromName,
-            error: 'SMTP credentials are not configured (SMTP_USER / SMTP_PASS missing or placeholder).'
-        };
-    }
-
-    try {
-        const transporter = getTransporter();
-        await transporter.verify();
-        logger.info(
-            { host: cfg.host, port: cfg.port, secure: cfg.secure, user: maskEmail(cfg.user) },
-            '[Email Service] SMTP connection verified successfully'
-        );
-        return {
-            ok: true,
-            configured: true,
-            host: cfg.host,
-            port: cfg.port,
-            secure: cfg.secure,
-            fromEmail: cfg.fromEmail,
-            fromName: cfg.fromName
-        };
-    } catch (err) {
-        logger.error(
-            { host: cfg.host, port: cfg.port, code: err.code, error: err.message },
-            '[Email Service] SMTP connection verification failed'
-        );
-        return {
-            ok: false,
-            configured: true,
-            host: cfg.host,
-            port: cfg.port,
-            secure: cfg.secure,
-            fromEmail: cfg.fromEmail,
-            fromName: cfg.fromName,
-            code: err.code || null,
-            error: err.message
-        };
-    }
-}
-
-/**
- * Return safe non-secret SMTP diagnostics for health checks / admin diagnostics.
+ * Return safe non-secret diagnostics for health checks.
  */
 function getEmailDiagnostics() {
-    const cfg = getSmtpConfig();
+    const cfg = getBrevoConfig();
     return {
-        configured: isSmtpConfigured(),
-        host: cfg.host,
-        port: cfg.port,
-        secure: cfg.secure,
-        userConfigured: Boolean(cfg.user),
-        userMasked: cfg.user ? maskEmail(cfg.user) : null,
-        fromEmail: cfg.fromEmail,
-        fromName: cfg.fromName,
-        tlsRejectUnauthorized: true
+        provider: 'brevo_api',
+        endpoint: BREVO_API_URL,
+        configured: isBrevoConfigured(),
+        apiKeyConfigured: Boolean(cfg.apiKey),
+        senderEmailValid: EMAIL_REGEX.test(cfg.senderEmail),
+        senderEmailMasked: cfg.senderEmail ? maskEmail(cfg.senderEmail) : null,
+        senderName: cfg.senderName
     };
 }
 
 /**
- * Send mail with exponential backoff retry for transient network errors.
- * Does not retry permanent auth (535/EAUTH) or recipient (550/553) errors.
+ * Verify Brevo configuration & sender validity without sending an email.
  */
-async function sendMailWithRetry(transporter, mailOptions, maxRetries = 2) {
-    let lastError = null;
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
-        try {
-            return await transporter.sendMail(mailOptions);
-        } catch (err) {
-            lastError = err;
-            const code = String(err.code || '');
-            const responseCode = Number(err.responseCode || 0);
-            const isPermanent =
-                code === 'EAUTH' ||
-                responseCode === 535 ||
-                responseCode === 550 ||
-                responseCode === 553 ||
-                responseCode === 554;
-
-            if (isPermanent || attempt >= maxRetries) {
-                throw err;
-            }
-            await new Promise((r) => setTimeout(r, 1000 * attempt));
-        }
+async function verifyBrevoConfig() {
+    const cfg = getBrevoConfig();
+    if (!cfg.apiKey) {
+        return { ok: false, configured: false, error: 'BREVO_API_KEY is not configured.' };
     }
-    throw lastError;
+    if (!cfg.senderEmail || !EMAIL_REGEX.test(cfg.senderEmail)) {
+        return { ok: false, configured: false, error: 'BREVO_SENDER_EMAIL is missing or invalid.' };
+    }
+    return {
+        ok: true,
+        configured: true,
+        provider: 'brevo_api',
+        senderEmail: maskEmail(cfg.senderEmail),
+        senderName: cfg.senderName
+    };
 }
 
 /**
- * Centralized email dispatch.
- * Never logs OTP codes, passwords, or SMTP credentials.
+ * Send transactional email via Brevo REST API (POST https://api.brevo.com/v3/smtp/email).
+ * Never logs API keys or OTP codes.
+ * Reports API acceptance (`acceptedByApi: true`, `messageId`) without claiming inbox delivery.
  */
-async function sendEmail({ to, subject, html, text, purpose = 'notification' }) {
+async function sendEmail({ to, toName, subject, html, text, purpose = 'notification' }) {
     const recipient = typeof to === 'string' ? to.trim() : '';
     if (!recipient || !EMAIL_REGEX.test(recipient)) {
-        return { success: false, error: 'Valid recipient email address is required.', code: 'INVALID_RECIPIENT' };
+        return {
+            success: false,
+            error: 'Valid recipient email address is required.',
+            code: 'INVALID_RECIPIENT'
+        };
     }
 
-    const cfg = getSmtpConfig();
+    const cfg = getBrevoConfig();
 
-    if (!isSmtpConfigured()) {
+    if (!isBrevoConfigured()) {
         if (isProductionEnv()) {
-            logger.error({ to: maskEmail(recipient), purpose }, '[Email Service] SMTP is not configured in production.');
-            return { success: false, error: 'SMTP delivery service is not configured on this server.', code: 'SMTP_NOT_CONFIGURED' };
+            logger.error(
+                { to: maskEmail(recipient), purpose },
+                '[Brevo Email] Transactional email aborted: BREVO_API_KEY or BREVO_SENDER_EMAIL is not configured in production.'
+            );
+            return {
+                success: false,
+                error: 'Brevo email service is not configured on this server.',
+                code: 'BREVO_NOT_CONFIGURED'
+            };
         }
 
-        logger.info({ to: maskEmail(recipient), purpose, subject }, '[Email Service] SMTP not configured in non-production; email dispatch simulated.');
-        return { success: true, simulated: true };
-    }
-
-    try {
-        const transporter = getTransporter();
-        const mailOptions = {
-            from: cfg.from,
-            to: recipient,
-            subject,
-            ...(html ? { html } : {}),
-            ...(text ? { text } : {})
-        };
-
-        const info = await sendMailWithRetry(transporter, mailOptions, 2);
         logger.info(
-            {
-                to: maskEmail(recipient),
-                purpose,
-                messageId: info?.messageId,
-                accepted: Array.isArray(info?.accepted) ? info.accepted.length : 0
-            },
-            '[Email Service] Outbound email delivered successfully'
+            { to: maskEmail(recipient), purpose, subject },
+            '[Brevo Email] Non-production environment without BREVO_API_KEY/BREVO_SENDER_EMAIL; email dispatch simulated.'
         );
         return {
             success: true,
-            messageId: info?.messageId || null,
-            accepted: info?.accepted || [],
-            rejected: info?.rejected || []
-        };
-    } catch (err) {
-        logger.warn(
-            {
-                to: maskEmail(recipient),
-                purpose,
-                code: err.code || null,
-                responseCode: err.responseCode || null,
-                error: err.message
-            },
-            '[Email Service] SMTP transmission error'
-        );
-        return {
-            success: false,
-            error: err.message,
-            code: err.code || null,
-            responseCode: err.responseCode || null
+            simulated: true,
+            acceptedByApi: false,
+            messageId: null
         };
     }
+
+    const payload = {
+        sender: {
+            name: cfg.senderName,
+            email: cfg.senderEmail
+        },
+        to: [
+            {
+                email: recipient,
+                ...(toName ? { name: String(toName).trim() } : {})
+            }
+        ],
+        subject: String(subject || 'Aveora Notification'),
+        ...(html ? { htmlContent: html } : {}),
+        ...(text ? { textContent: text } : {})
+    };
+
+    const maxAttempts = 2;
+    let lastError = null;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        try {
+            const response = await fetch(BREVO_API_URL, {
+                method: 'POST',
+                headers: {
+                    'accept': 'application/json',
+                    'content-type': 'application/json',
+                    'api-key': cfg.apiKey
+                },
+                body: JSON.stringify(payload),
+                signal: controller.signal
+            });
+            clearTimeout(timer);
+
+            const data = await response.json().catch(() => ({}));
+
+            if (!response.ok) {
+                const status = response.status;
+                const apiCode = data?.code || null;
+                const apiMsg = data?.message || `Brevo API returned HTTP ${status}`;
+                const isClientError = status >= 400 && status < 500;
+
+                if (isClientError || attempt >= maxAttempts) {
+                    logger.warn(
+                        {
+                            to: maskEmail(recipient),
+                            purpose,
+                            httpStatus: status,
+                            code: apiCode,
+                            error: apiMsg
+                        },
+                        '[Brevo Email] Brevo API request failed'
+                    );
+                    return {
+                        success: false,
+                        acceptedByApi: false,
+                        httpStatus: status,
+                        code: apiCode,
+                        error: apiMsg
+                    };
+                }
+
+                await new Promise((r) => setTimeout(r, 800 * attempt));
+                continue;
+            }
+
+            const messageId = data?.messageId || null;
+            logger.info(
+                {
+                    to: maskEmail(recipient),
+                    purpose,
+                    status: response.status,
+                    messageId
+                },
+                '[Brevo Email] Request accepted by Brevo Transactional API (queued for delivery)'
+            );
+
+            return {
+                success: true,
+                acceptedByApi: true,
+                status: 'accepted',
+                messageId
+            };
+        } catch (err) {
+            clearTimeout(timer);
+            lastError = err;
+            const isTimeout = err?.name === 'AbortError';
+            const apiMsg = isTimeout ? 'Brevo API request timed out' : (err?.message || 'Brevo API network error');
+
+            if (attempt >= maxAttempts) {
+                logger.warn(
+                    {
+                        to: maskEmail(recipient),
+                        purpose,
+                        code: isTimeout ? 'ETIMEDOUT' : (err?.code || null),
+                        error: apiMsg
+                    },
+                    '[Brevo Email] Brevo API request failed'
+                );
+                return {
+                    success: false,
+                    acceptedByApi: false,
+                    httpStatus: null,
+                    code: isTimeout ? 'ETIMEDOUT' : (err?.code || null),
+                    error: apiMsg
+                };
+            }
+
+            await new Promise((r) => setTimeout(r, 800 * attempt));
+        }
+    }
+
+    return {
+        success: false,
+        acceptedByApi: false,
+        error: lastError?.message || 'Brevo API request failed'
+    };
 }
 
 /**
- * Shared Aveora HTML email wrapper for consistent branding.
+ * Shared Aveora midnight/charcoal & champagne-gold HTML email layout.
  */
 function renderAveoraLayout({ title, subtitle, bodyHtml, footerNote }) {
     return `
@@ -320,10 +270,10 @@ function renderAveoraLayout({ title, subtitle, bodyHtml, footerNote }) {
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>${escapeHtml(title)}</title>
     </head>
-    <body style="margin:0;padding:24px 12px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
-        <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;box-shadow:0 4px 18px rgba(15,23,42,0.06);">
-            <div style="background:#080E0B;padding:26px 28px;text-align:center;border-bottom:2px solid #C8AD80;">
-                <div style="font-size:12px;letter-spacing:0.24em;text-transform:uppercase;color:#C8AD80;font-weight:700;">AVEORA</div>
+    <body style="margin:0;padding:24px 12px;background:#0b111a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+        <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;box-shadow:0 8px 28px rgba(5,8,13,0.28);">
+            <div style="background:#080E0B;padding:26px 28px;text-align:center;border-bottom:2px solid #C7AD85;">
+                <div style="font-size:11px;letter-spacing:0.28em;text-transform:uppercase;color:#C7AD85;font-weight:700;">AVEORA</div>
                 <h1 style="margin:8px 0 0;font-size:20px;font-weight:700;color:#F3F1E9;">${escapeHtml(title)}</h1>
                 ${subtitle ? `<p style="margin:6px 0 0;font-size:13px;color:#94a3b8;">${escapeHtml(subtitle)}</p>` : ''}
             </div>
@@ -331,7 +281,7 @@ function renderAveoraLayout({ title, subtitle, bodyHtml, footerNote }) {
                 ${bodyHtml}
             </div>
             <div style="background:#f8fafc;padding:16px 24px;text-align:center;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;line-height:1.5;">
-                ${footerNote || 'Aveora AI Smart Travel Assistant • Automated Security & Travel Notification'}
+                ${footerNote || 'Aveora AI Smart Travel Assistant • Automated Transactional Notification'}
             </div>
         </div>
     </body>
@@ -340,7 +290,7 @@ function renderAveoraLayout({ title, subtitle, bodyHtml, footerNote }) {
 }
 
 /**
- * 1. Aveora-branded Password Reset OTP email (6-digit code, 5-minute expiry).
+ * 1. Password Reset OTP Email
  */
 async function sendPasswordResetOtpEmail({ user, otpCode, expiresInMinutes = 5 }) {
     if (!user || !user.email || !otpCode) {
@@ -354,15 +304,15 @@ async function sendPasswordResetOtpEmail({ user, otpCode, expiresInMinutes = 5 }
     const bodyHtml = `
         <p style="margin:0 0 14px;font-size:15px;">Hello <strong>${safeName}</strong>,</p>
         <p style="margin:0 0 18px;font-size:14px;color:#475569;line-height:1.6;">
-            We received a request to reset the password for your Aveora account. Use the single-use verification code below to continue:
+            We received a request to reset the password for your Aveora account. Enter this single-use verification code to continue:
         </p>
-        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:20px;text-align:center;margin:22px 0;">
-            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.16em;color:#64748b;margin-bottom:8px;">Verification Code</div>
-            <div style="font-size:32px;font-weight:800;letter-spacing:0.28em;color:#080E0B;font-family:'Courier New',Courier,monospace;">${safeOtp}</div>
-            <div style="font-size:12px;color:#64748b;margin-top:10px;">Expires in <strong>${Number(expiresInMinutes)} minutes</strong> • Single-use only</div>
+        <div style="background:#080E0B;border:1px solid #C7AD85;border-radius:10px;padding:22px;text-align:center;margin:22px 0;">
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.2em;color:#C7AD85;margin-bottom:8px;">Password Reset OTP</div>
+            <div style="font-size:32px;font-weight:800;letter-spacing:0.28em;color:#F3F1E9;font-family:'Courier New',Courier,monospace;">${safeOtp}</div>
+            <div style="font-size:12px;color:#94a3b8;margin-top:10px;">Expires in <strong>${Number(expiresInMinutes)} minutes</strong> • Single-use only</div>
         </div>
         <p style="margin:0;font-size:13px;color:#64748b;line-height:1.6;">
-            Never share this code with anyone. Aveora support will never ask you for your verification code. If you did not request a password reset, you can safely ignore this email.
+            Never share this code with anyone. If you did not request a password reset, you can safely ignore this email.
         </p>
     `;
 
@@ -376,6 +326,7 @@ async function sendPasswordResetOtpEmail({ user, otpCode, expiresInMinutes = 5 }
 
     return sendEmail({
         to: user.email,
+        toName: user.name,
         subject,
         html,
         text,
@@ -384,7 +335,7 @@ async function sendPasswordResetOtpEmail({ user, otpCode, expiresInMinutes = 5 }
 }
 
 /**
- * 2. Aveora-branded Password Successfully Changed confirmation email.
+ * 2. Password Successfully Changed Email
  */
 async function sendPasswordChangedEmail({ user, ipAddress = null }) {
     if (!user || !user.email) {
@@ -398,7 +349,7 @@ async function sendPasswordChangedEmail({ user, ipAddress = null }) {
     const bodyHtml = `
         <p style="margin:0 0 14px;font-size:15px;">Hello <strong>${safeName}</strong>,</p>
         <p style="margin:0 0 18px;font-size:14px;color:#475569;line-height:1.6;">
-            Your Aveora account password has been successfully updated. All active sessions have been signed out for your protection.
+            Your Aveora account password has been successfully changed. All active sessions have been signed out for your security.
         </p>
         <div style="background:#f8fafc;border-left:4px solid #15803d;border-radius:6px;padding:14px 16px;margin:18px 0;font-size:13px;color:#334155;">
             <div style="margin-bottom:4px;"><strong>Status:</strong> Password Updated</div>
@@ -406,7 +357,7 @@ async function sendPasswordChangedEmail({ user, ipAddress = null }) {
             ${ipAddress ? `<div><strong>Request IP:</strong> ${escapeHtml(ipAddress)}</div>` : ''}
         </div>
         <p style="margin:0;font-size:13px;color:#64748b;line-height:1.6;">
-            If you did not authorize this change, please contact Aveora Support immediately and secure your account.
+            If you did not authorize this change, please contact Aveora Support immediately.
         </p>
     `;
 
@@ -416,10 +367,11 @@ async function sendPasswordChangedEmail({ user, ipAddress = null }) {
         bodyHtml
     });
 
-    const text = `Hello ${user.name || 'Traveler'},\n\nYour Aveora account password was successfully changed on ${changedAt}. All active sessions have been signed out.\n\nIf you did not make this change, please contact Aveora Support immediately.`;
+    const text = `Hello ${user.name || 'Traveler'},\n\nYour Aveora password was changed on ${changedAt}. All active sessions have been signed out.`;
 
     return sendEmail({
         to: user.email,
+        toName: user.name,
         subject,
         html,
         text,
@@ -428,7 +380,54 @@ async function sendPasswordChangedEmail({ user, ipAddress = null }) {
 }
 
 /**
- * 3. Aveora-branded Booking Confirmation email (SMS remains separate provider).
+ * 3. Booking Email Verification OTP
+ */
+async function sendBookingVerificationOtpEmail({ user, booking, otpCode, expiresInMinutes = 5 }) {
+    if (!user || !user.email || !booking || !otpCode) {
+        return { success: false, error: 'User email, booking, and OTP code are required.' };
+    }
+
+    const safeName = escapeHtml(user.name || 'Traveler');
+    const safeOtp = escapeHtml(otpCode);
+    const bookingRef = escapeHtml(booking.booking_reference || `TIQ-BR-${booking.id}`);
+    const routeLabel = `${escapeHtml(booking.source_station_code || 'Origin')} → ${escapeHtml(booking.destination_station_code || 'Destination')}`;
+    const subject = `Aveora Booking Verification Code (${bookingRef})`;
+
+    const bodyHtml = `
+        <p style="margin:0 0 14px;font-size:15px;">Hello <strong>${safeName}</strong>,</p>
+        <p style="margin:0 0 18px;font-size:14px;color:#475569;line-height:1.6;">
+            Please verify your booking <strong>${bookingRef}</strong> (${routeLabel}) before completing payment:
+        </p>
+        <div style="background:#080E0B;border:1px solid #C7AD85;border-radius:10px;padding:22px;text-align:center;margin:22px 0;">
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.2em;color:#C7AD85;margin-bottom:8px;">Booking Verification OTP</div>
+            <div style="font-size:32px;font-weight:800;letter-spacing:0.28em;color:#F3F1E9;font-family:'Courier New',Courier,monospace;">${safeOtp}</div>
+            <div style="font-size:12px;color:#94a3b8;margin-top:10px;">Expires in <strong>${Number(expiresInMinutes)} minutes</strong> • Bound to ${bookingRef}</div>
+        </div>
+        <p style="margin:0;font-size:13px;color:#64748b;line-height:1.6;">
+            This verification confirms your registered email for this reservation. Never share this code with anyone.
+        </p>
+    `;
+
+    const html = renderAveoraLayout({
+        title: 'Booking Verification',
+        subtitle: `Reference ${bookingRef}`,
+        bodyHtml
+    });
+
+    const text = `Hello ${user.name || 'Traveler'},\n\nYour verification code for Aveora booking ${booking.booking_reference} is: ${otpCode}\nThis code expires in ${expiresInMinutes} minutes.`;
+
+    return sendEmail({
+        to: user.email,
+        toName: user.name,
+        subject,
+        html,
+        text,
+        purpose: 'booking_verify_otp'
+    });
+}
+
+/**
+ * 4. Booking Confirmation Email
  */
 async function sendBookingConfirmation({ user, booking }) {
     if (!user || !user.email || !booking) {
@@ -439,14 +438,13 @@ async function sendBookingConfirmation({ user, booking }) {
     const passengerNames = Array.isArray(booking.passengers)
         ? booking.passengers.map((p) => (typeof p === 'string' ? p : p.name)).filter(Boolean).join(', ')
         : 'Confirmed Passenger';
-
     const serviceLabel = booking.train_number ? `#${booking.train_number}` : (booking.transport_type || 'Travel Service');
     const subject = `Aveora Booking Confirmed (${bookingRef})`;
 
     const bodyHtml = `
         <p style="margin:0 0 14px;font-size:15px;">Hello <strong>${escapeHtml(user.name || 'Traveler')}</strong>,</p>
         <p style="margin:0 0 18px;font-size:14px;color:#475569;line-height:1.6;">
-            Your Aveora reservation has been confirmed. Here are your booking details:
+            Your Aveora reservation has been confirmed. Here are your e-ticket details:
         </p>
         <div style="background:#f8fafc;border:1px dashed #cbd5e1;border-radius:12px;padding:18px;margin-bottom:20px;font-size:13px;">
             <div style="display:flex;justify-content:space-between;margin-bottom:10px;border-bottom:1px solid #e2e8f0;padding-bottom:8px;">
@@ -477,6 +475,7 @@ async function sendBookingConfirmation({ user, booking }) {
 
     return sendEmail({
         to: user.email,
+        toName: user.name,
         subject,
         html,
         text,
@@ -485,7 +484,7 @@ async function sendBookingConfirmation({ user, booking }) {
 }
 
 /**
- * 4. Aveora-branded Booking Cancellation email.
+ * 5. Booking Cancellation Email
  */
 async function sendBookingCancellationEmail({
     user,
@@ -517,7 +516,7 @@ async function sendBookingCancellationEmail({
             ${chargeNum > 0 ? `<div><strong>Cancellation Fee:</strong> ₹${chargeNum.toLocaleString('en-IN')}</div>` : ''}
         </div>
         <p style="margin:0;font-size:12px;color:#64748b;line-height:1.5;">
-            ${refundNum > 0 ? 'Eligible refunds are processed to your original payment method or Aveora Wallet according to the applicable policy.' : 'No payment refund was required for this cancellation.'}
+            ${refundNum > 0 ? 'Eligible refunds are processed to your original payment method or Aveora Wallet.' : 'No payment refund was required for this cancellation.'}
         </p>
     `;
 
@@ -531,6 +530,7 @@ async function sendBookingCancellationEmail({
 
     return sendEmail({
         to: recipient,
+        toName: user?.name || booking.guestName,
         subject,
         html,
         text,
@@ -538,73 +538,47 @@ async function sendBookingCancellationEmail({
     });
 }
 
-/**
- * Legacy password reset link email (kept for backward compatibility if needed).
- */
 async function sendPasswordResetEmail({ user, resetToken }) {
     if (!user || !user.email) return { success: false, error: 'User email is required.' };
 
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
     const resetUrl = `${frontendUrl}/reset-password?token=${encodeURIComponent(resetToken)}&email=${encodeURIComponent(user.email)}`;
-
-    const subject = 'Aveora Password Reset Request';
     const bodyHtml = `
         <p style="margin:0 0 14px;font-size:15px;">Hello <strong>${escapeHtml(user.name || 'Traveler')}</strong>,</p>
-        <p style="margin:0 0 18px;font-size:14px;color:#475569;line-height:1.6;">
-            We received a request to reset your password for your Aveora account. Click the button below to choose a new password:
-        </p>
+        <p style="margin:0 0 18px;font-size:14px;color:#475569;">Click below to reset your Aveora password:</p>
         <div style="text-align:center;margin:24px 0;">
             <a href="${resetUrl}" style="background:#080E0B;color:#F3F1E9;padding:12px 24px;text-decoration:none;border-radius:8px;font-weight:700;display:inline-block;">Reset Password</a>
         </div>
-        <p style="color:#64748b;font-size:13px;">This link will expire in 15 minutes. If you did not make this request, you can safely ignore this email.</p>
     `;
-
-    const html = renderAveoraLayout({
-        title: 'Password Reset Request',
-        subtitle: 'Account Security',
-        bodyHtml
-    });
 
     return sendEmail({
         to: user.email,
-        subject,
-        html,
+        toName: user.name,
+        subject: 'Aveora Password Reset Request',
+        html: renderAveoraLayout({ title: 'Password Reset Request', subtitle: 'Account Security', bodyHtml }),
         purpose: 'password_reset'
     });
 }
 
-/**
- * Send payment receipt email.
- */
 async function sendPaymentNotification({ user, booking, transaction }) {
     if (!user || !user.email) return { success: false, error: 'User email is required.' };
-
     const amount = transaction.amount || booking.ticket_fare;
-    const subject = `Aveora Payment Receipt: ₹${amount}`;
     const bodyHtml = `
         <p style="margin:0 0 14px;font-size:15px;">Dear <strong>${escapeHtml(user.name || 'Traveler')}</strong>,</p>
-        <p style="margin:0 0 14px;font-size:14px;color:#475569;">Your payment of <strong>₹${escapeHtml(amount)}</strong> has been successfully processed.</p>
+        <p style="margin:0 0 14px;font-size:14px;color:#475569;">Your payment of <strong>₹${escapeHtml(amount)}</strong> has been processed.</p>
         <p style="margin:4px 0;font-size:13px;"><strong>Transaction ID:</strong> ${escapeHtml(transaction.transaction_id || transaction.id)}</p>
         <p style="margin:4px 0;font-size:13px;"><strong>Booking Reference:</strong> ${escapeHtml(booking.booking_reference)}</p>
     `;
 
-    const html = renderAveoraLayout({
-        title: 'Payment Confirmation',
-        subtitle: `Reference ${booking.booking_reference}`,
-        bodyHtml
-    });
-
     return sendEmail({
         to: user.email,
-        subject,
-        html,
+        toName: user.name,
+        subject: `Aveora Payment Receipt: ₹${amount}`,
+        html: renderAveoraLayout({ title: 'Payment Confirmation', subtitle: `Reference ${booking.booking_reference}`, bodyHtml }),
         purpose: 'payment_receipt'
     });
 }
 
-/**
- * Send hotel stay confirmation & itemized tax invoice email.
- */
 async function sendHotelInvoiceEmail({ user, reservation }) {
     const recipient = (reservation && reservation.guestEmail) || (user && user.email);
     if (!recipient) return { success: false, sent: false, reason: 'No recipient email' };
@@ -617,7 +591,6 @@ async function sendHotelInvoiceEmail({ user, reservation }) {
     const taxes = Number(pricing.taxes || 0);
     const grandTotal = Number(pricing.grandTotal || 0);
 
-    const subject = `Aveora Stay Invoice & Confirmation: ${reservation.hotelName} (${refCode})`;
     const bodyHtml = `
         <p style="margin-top:0;">Dear <strong>${escapeHtml(reservation.guestName || user?.name || 'Traveler')}</strong>,</p>
         <p style="color:#475569;font-size:14px;">Your stay reservation at <strong>${escapeHtml(reservation.hotelName)}</strong> (${escapeHtml(reservation.city || 'India')}) is <strong>${escapeHtml(reservation.status)}</strong>.</p>
@@ -626,64 +599,41 @@ async function sendHotelInvoiceEmail({ user, reservation }) {
             <p style="margin:4px 0;"><strong>Room Category:</strong> ${escapeHtml(reservation.roomType)} (${Number(reservation.unitsCount || 1)} unit, ${Number(reservation.guestsCount || 1)} guest)</p>
             <p style="margin:4px 0;"><strong>Check-In:</strong> ${escapeHtml(reservation.checkInDate)} &nbsp;|&nbsp; <strong>Check-Out:</strong> ${escapeHtml(reservation.checkOutDate)} (${Number(reservation.nights)} night/s)</p>
             <p style="margin:4px 0;"><strong>Meal Plan:</strong> ${escapeHtml(reservation.mealPlan || 'Room Only')}</p>
-            <p style="margin:4px 0;"><strong>Payment Mode:</strong> ${escapeHtml(reservation.paymentMethod || 'Pay at Property')} (${escapeHtml(reservation.paymentStatus)})</p>
         </div>
         <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:12px;">
-            <thead>
-                <tr style="background:#f1f5f9;">
-                    <th style="padding:10px;text-align:left;border-bottom:1px solid #e2e8f0;">Invoice Item</th>
-                    <th style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0;">Amount</th>
-                </tr>
-            </thead>
             <tbody>
-                <tr>
-                    <td style="padding:10px;border-bottom:1px solid #e2e8f0;">Base Room Charges (${Number(reservation.nights)} night/s)</td>
-                    <td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0;">₹${baseTotal.toLocaleString('en-IN')}</td>
-                </tr>
+                <tr><td style="padding:10px;border-bottom:1px solid #e2e8f0;">Base Room Charges</td><td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0;">₹${baseTotal.toLocaleString('en-IN')}</td></tr>
                 ${mealsTotal > 0 ? `<tr><td style="padding:10px;border-bottom:1px solid #e2e8f0;">Meal Plan</td><td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0;">₹${mealsTotal.toLocaleString('en-IN')}</td></tr>` : ''}
-                ${discount > 0 ? `<tr><td style="padding:10px;border-bottom:1px solid #e2e8f0;">Promo Discount ${pricing.promoCode ? `(${escapeHtml(pricing.promoCode)})` : ''}</td><td style="padding:10px;text-align:right;color:#15803d;border-bottom:1px solid #e2e8f0;">-₹${discount.toLocaleString('en-IN')}</td></tr>` : ''}
-                <tr>
-                    <td style="padding:10px;border-bottom:1px solid #e2e8f0;">GST (12%)</td>
-                    <td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0;">₹${taxes.toLocaleString('en-IN')}</td>
-                </tr>
-                <tr style="background:#080E0B;color:#F3F1E9;font-weight:700;">
-                    <td style="padding:12px 10px;">Grand Total</td>
-                    <td style="padding:12px 10px;text-align:right;color:#C8AD80;">₹${grandTotal.toLocaleString('en-IN')}</td>
-                </tr>
+                ${discount > 0 ? `<tr><td style="padding:10px;border-bottom:1px solid #e2e8f0;">Promo Discount</td><td style="padding:10px;text-align:right;color:#15803d;border-bottom:1px solid #e2e8f0;">-₹${discount.toLocaleString('en-IN')}</td></tr>` : ''}
+                <tr><td style="padding:10px;border-bottom:1px solid #e2e8f0;">GST (12%)</td><td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0;">₹${taxes.toLocaleString('en-IN')}</td></tr>
+                <tr style="background:#080E0B;color:#F3F1E9;font-weight:700;"><td style="padding:12px 10px;">Grand Total</td><td style="padding:12px 10px;text-align:right;color:#C7AD85;">₹${grandTotal.toLocaleString('en-IN')}</td></tr>
             </tbody>
         </table>
-        <p style="font-size:12px;color:#64748b;margin-top:18px;">
-            Check-In Token: <code style="background:#f1f5f9;padding:2px 6px;border-radius:4px;">${escapeHtml(reservation.qrCheckInCode)}</code>
-        </p>
     `;
-
-    const html = renderAveoraLayout({
-        title: 'Stay Confirmation & Tax Invoice',
-        subtitle: reservation.hotelName,
-        bodyHtml
-    });
 
     return sendEmail({
         to: recipient,
-        subject,
-        html,
+        toName: reservation.guestName || user?.name,
+        subject: `Aveora Stay Invoice & Confirmation: ${reservation.hotelName} (${refCode})`,
+        html: renderAveoraLayout({ title: 'Stay Confirmation & Tax Invoice', subtitle: reservation.hotelName, bodyHtml }),
         purpose: 'hotel_invoice'
     });
 }
 
 module.exports = {
+    BREVO_API_URL,
     sendEmail,
     sendPasswordResetOtpEmail,
     sendPasswordChangedEmail,
+    sendBookingVerificationOtpEmail,
     sendBookingConfirmation,
     sendBookingCancellationEmail,
     sendPasswordResetEmail,
     sendPaymentNotification,
     sendHotelInvoiceEmail,
-    isSmtpConfigured,
-    getSmtpConfig,
-    getTransporter,
-    resetTransporter,
-    verifySmtpConnection,
-    getEmailDiagnostics
+    isBrevoConfigured,
+    getBrevoConfig,
+    verifyBrevoConfig,
+    getEmailDiagnostics,
+    maskEmail
 };

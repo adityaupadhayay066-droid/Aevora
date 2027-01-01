@@ -189,8 +189,16 @@ export const authApi = {
   // Password reset & OTP resend flows
   forgotPassword: async (email) => api.post('/auth/forgot-password', { email }),
 
-  resetPassword: async ({ token, email, password }) =>
-    api.post('/auth/reset-password', { token, email, password }),
+  verifyResetOtp: async ({ email, otp }) =>
+    api.post('/auth/verify-reset-otp', { email, otp }),
+
+  resetPassword: async ({ token, resetToken, email, password, newPassword }) =>
+    api.post('/auth/reset-password', {
+      ...(token ? { token } : {}),
+      ...(resetToken ? { resetToken } : {}),
+      ...(email ? { email } : {}),
+      ...(newPassword ? { newPassword } : { password }),
+    }),
 
   resendOtp: async ({ userId, challengeToken, purpose }) =>
     api.post('/auth/resend-otp', { userId, challengeToken, purpose }),
@@ -264,6 +272,12 @@ export const bookingApi = {
     api.post('/profile/bookings', payload, {
       headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
     }),
+
+  sendBookingOtp: async (bookingId) =>
+    api.post('/booking/send-otp', { bookingId }),
+
+  verifyBookingOtp: async (bookingId, otp) =>
+    api.post('/booking/verify-otp', { bookingId, otp }),
 
   cancelBooking: async (bookingId) =>
     api.put(`/profile/bookings/${encodeURIComponent(bookingId)}/cancel`),

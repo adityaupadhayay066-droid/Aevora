@@ -286,14 +286,34 @@ export function AuthProvider({ children }) {
     } catch (err) {
       const message = extractAuthError(err, 'Unable to initiate password reset.');
       setError(message);
+      return {
+        success: false,
+        error: message,
+        retryAfterSeconds: err?.response?.data?.retryAfterSeconds,
+      };
+    }
+  };
+
+  const verifyResetOtp = async ({ email, otp }) => {
+    setError(null);
+    try {
+      const res = await authApi.verifyResetOtp({ email, otp });
+      return {
+        success: true,
+        message: res?.data?.message,
+        resetToken: res?.data?.resetToken,
+      };
+    } catch (err) {
+      const message = extractAuthError(err, 'Invalid or expired verification code.');
+      setError(message);
       return { success: false, error: message };
     }
   };
 
-  const resetPassword = async ({ token, email, password }) => {
+  const resetPassword = async ({ token, resetToken, email, password, newPassword }) => {
     setError(null);
     try {
-      const res = await authApi.resetPassword({ token, email, password });
+      const res = await authApi.resetPassword({ token, resetToken, email, password, newPassword });
       return { success: true, message: res?.data?.message };
     } catch (err) {
       const message = extractAuthError(err, 'Password reset failed.');
@@ -338,6 +358,7 @@ export function AuthProvider({ children }) {
     getPasskeyChallenge,
     completePasskeyLogin,
     forgotPassword,
+    verifyResetOtp,
     resetPassword,
     resendOtp,
     logout,

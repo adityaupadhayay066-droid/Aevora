@@ -71,6 +71,61 @@ export default function BookingModal({
   const [paymentError, setPaymentError] = useState('');
   const [pdfBusy, setPdfBusy] = useState(false);
   const [walletInfo, setWalletInfo] = useState(null);
+  const [bookingOtpSent, setBookingOtpSent] = useState(false);
+  const [bookingOtpCode, setBookingOtpCode] = useState('');
+  const [bookingOtpVerified, setBookingOtpVerified] = useState(false);
+  const [bookingOtpBusy, setBookingOtpBusy] = useState(false);
+  const [bookingOtpCooldown, setBookingOtpCooldown] = useState(0);
+  const [bookingOtpMsg, setBookingOtpMsg] = useState('');
+  const [bookingOtpError, setBookingOtpError] = useState('');
+  const [maskedBookingEmail, setMaskedBookingEmail] = useState('');
+
+  useEffect(() => {
+    if (bookingOtpCooldown <= 0) return;
+    const t = window.setInterval(() => {
+      setBookingOtpCooldown((c) => (c > 1 ? c - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [bookingOtpCooldown]);
+
+  const handleSendBookingOtp = async () => {
+    const bookingId = confirmation?.booking?.id;
+    if (!bookingId || bookingOtpBusy || bookingOtpCooldown > 0) return;
+    setBookingOtpBusy(true);
+    setBookingOtpError('');
+    setBookingOtpMsg('');
+    try {
+      const res = await bookingApi.sendBookingOtp(bookingId);
+      setBookingOtpSent(true);
+      setBookingOtpCooldown(Number(res.data?.cooldownSeconds || 60));
+      setMaskedBookingEmail(res.data?.maskedEmail || '');
+      setBookingOtpMsg(res.data?.message || 'Verification code sent to your registered email.');
+    } catch (err) {
+      const retry = err?.response?.data?.retryAfterSeconds;
+      if (retry) setBookingOtpCooldown(Number(retry));
+      setBookingOtpError(err?.response?.data?.message || 'Failed to send booking verification code.');
+    } finally {
+      setBookingOtpBusy(false);
+    }
+  };
+
+  const handleVerifyBookingOtp = async () => {
+    const bookingId = confirmation?.booking?.id;
+    const cleanOtp = bookingOtpCode.replace(/\D/g, '').slice(0, 6);
+    if (!bookingId || cleanOtp.length !== 6 || bookingOtpBusy) return;
+    setBookingOtpBusy(true);
+    setBookingOtpError('');
+    setBookingOtpMsg('');
+    try {
+      const res = await bookingApi.verifyBookingOtp(bookingId, cleanOtp);
+      setBookingOtpVerified(true);
+      setBookingOtpMsg(res.data?.message || 'Email verified. Proceed to payment.');
+    } catch (err) {
+      setBookingOtpError(err?.response?.data?.message || 'Invalid or expired verification code.');
+    } finally {
+      setBookingOtpBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!isOpen || step !== 4) return;
@@ -114,6 +169,14 @@ export default function BookingModal({
       setPaymentState(null);
       setPaymentError('');
       setPdfBusy(false);
+      setBookingOtpSent(false);
+      setBookingOtpCode('');
+      setBookingOtpVerified(false);
+      setBookingOtpBusy(false);
+      setBookingOtpCooldown(0);
+      setBookingOtpMsg('');
+      setBookingOtpError('');
+      setMaskedBookingEmail('');
       const classOptions = route?.availableClasses?.length ? route.availableClasses : ['3A'];
       setTravelClass(classOptions.includes(defaultClass) ? defaultClass : classOptions[0]);
       setPassengerList(
@@ -648,9 +711,85 @@ export default function BookingModal({
                 </p>
               </div>
 
-              {/* Authoritative Payment Settlement Box for Live Express Bookings */}
+              {/* Booking Email OTP Verification + Payment Settlement for Live Express Bookings */}
               {confirmation.mode === 'live' && confirmation.booking?.id && (
                 <div className="p-4 rounded-lg bg-[#060A10] border border-white/[0.12] text-left space-y-3 max-w-lg mx-auto">
+                  {!paymentState?.verified && confirmation.booking?.payment_status !== 'Paid' && (
+                    <div className="p-3 rounded-md bg-[#0B111A] border border-[#C7AD85]/30 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10.5px] font-mono uppercase tracking-[0.16em] text-[#C7AD85]">
+                          Email Verification Required
+                        </span>
+                        {bookingOtpVerified && (
+                          <span className="text-[10px] font-mono text-[#6EE7B7] uppercase tracking-wider">
+                            Verified
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-[#B8BEC7]">
+                        Verify your registered email{' '}
+                        <span className="font-mono text-white">
+                          {maskedBookingEmail ||
+                            (user?.email
+                              ? `${user.email.slice(0, 2)}***${user.email.slice(user.email.indexOf('@'))}`
+                              : 'on file')}
+                        </span>{' '}
+                        before completing payment.
+                      </p>
+
+                      {bookingOtpError && (
+                        <div className="p-2 rounded bg-[#1D0B0E] border border-red-500/40 text-[11px] text-red-200">
+                          {bookingOtpError}
+                        </div>
+                      )}
+                      {bookingOtpMsg && (
+                        <div className="p-2 rounded bg-[#0F1D18] border border-[#4E8B63]/45 text-[11px] text-[#91B39A]">
+                          {bookingOtpMsg}
+                        </div>
+                      )}
+
+                      {!bookingOtpVerified && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={bookingOtpBusy || bookingOtpCooldown > 0}
+                            onClick={handleSendBookingOtp}
+                            className="px-3.5 py-2 rounded-full bg-[#C7AD85]/15 border border-[#C7AD85]/50 hover:bg-[#C7AD85]/25 text-[#C7AD85] text-[10.5px] font-mono uppercase tracking-[0.12em] cursor-pointer disabled:opacity-45"
+                          >
+                            {bookingOtpCooldown > 0
+                              ? `Resend in ${bookingOtpCooldown}s`
+                              : bookingOtpSent
+                                ? 'Resend OTP'
+                                : 'Send Verification OTP'}
+                          </button>
+
+                          {bookingOtpSent && (
+                            <>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={6}
+                                aria-label="Booking verification OTP"
+                                value={bookingOtpCode}
+                                onChange={(e) => setBookingOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                placeholder="6-digit OTP"
+                                className="w-28 h-9 px-2.5 rounded bg-[#05080D] border border-white/[0.18] focus:border-[#C7AD85] focus:outline-none text-center font-mono text-xs tracking-[0.22em] text-white"
+                              />
+                              <button
+                                type="button"
+                                disabled={bookingOtpBusy || bookingOtpCode.length !== 6}
+                                onClick={handleVerifyBookingOtp}
+                                className="px-3.5 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.14em] cursor-pointer disabled:opacity-45"
+                              >
+                                {bookingOtpBusy ? 'Verifying...' : 'Verify OTP'}
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-mono uppercase tracking-[0.16em] text-[#C7AD85]">
                       Payment Settlement
@@ -685,6 +824,7 @@ export default function BookingModal({
                         <button
                           type="button"
                           disabled={
+                            !bookingOtpVerified ||
                             paymentBusy ||
                             !walletInfo ||
                             walletInfo.status !== 'ACTIVE' ||
@@ -710,7 +850,7 @@ export default function BookingModal({
 
                         <button
                           type="button"
-                          disabled={paymentBusy}
+                          disabled={!bookingOtpVerified || paymentBusy}
                           onClick={handleCheckoutNow}
                           className="px-4 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >

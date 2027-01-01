@@ -9,10 +9,253 @@ const DEFAULT_MAX_ATTEMPTS = Number(process.env.OTP_MAX_ATTEMPTS) || 5;
 
 function getOtpSecret() {
   return (
+    process.env.OTP_SECRET ||
     process.env.OTP_HMAC_SECRET ||
     process.env.JWT_SECRET ||
     'aveora-otp-fallback-dev-secret-change-me'
   );
+}
+
+const DEFAULT_AVEORA_EXPIRY_SECONDS = (Number(process.env.OTP_EXPIRY_MINUTES) || 5) * 60;
+
+function getAveoraOtpKey(purpose, challengeId) {
+  const safePurpose = purpose === 'booking' ? 'booking' : 'password';
+  return `aveora:otp:${safePurpose}:${String(challengeId).trim()}`;
+}
+
+function getAveoraAttemptsKey(challengeId) {
+  return `aveora:otp:attempts:${String(challengeId).trim()}`;
+}
+
+function getAveoraCooldownKey(userIdOrScope) {
+  return `aveora:otp:cooldown:${String(userIdOrScope).trim().toLowerCase()}`;
+}
+
+function hashAveoraOtp({ otpCode, purpose, challengeId, userId = null, bookingId = null }) {
+  const normalized = String(otpCode || '').trim();
+  const payload = `${purpose}:${String(challengeId).trim()}:${userId ?? 'anon'}:${bookingId ?? 'none'}:${normalized}`;
+  return crypto.createHmac('sha256', getOtpSecret()).update(payload).digest('hex');
+}
+
+/**
+ * Atomic Lua verification for separate OTP + attempts keys:
+ * KEYS[1] = aveora:otp:<purpose>:<challengeId>
+ * KEYS[2] = aveora:otp:attempts:<challengeId>
+ * ARGV[1] = candidate_hmac_hash
+ * ARGV[2] = max_attempts
+ *
+ * Returns:
+ *   { 1, attempts }           -> Match; both keys atomically deleted (single-use)
+ *   { 0, remaining_attempts } -> Mismatch; attempts incremented
+ *   { -1, 0 }                 -> Missing or expired
+ *   { -2, 0 }                 -> Max attempts exceeded; both keys deleted
+ */
+const VERIFY_AVEORA_OTP_LUA = `
+local storedHash = redis.call("get", KEYS[1])
+if not storedHash then
+  redis.call("del", KEYS[2])
+  return {-1, 0}
+end
+
+local maxAttempts = tonumber(ARGV[2]) or 5
+local attempts = tonumber(redis.call("incr", KEYS[2]))
+if attempts == 1 then
+  local ttl = redis.call("ttl", KEYS[1])
+  if ttl and ttl > 0 then
+    redis.call("expire", KEYS[2], ttl)
+  else
+    redis.call("expire", KEYS[2], 300)
+  end
+end
+
+if attempts > maxAttempts then
+  redis.call("del", KEYS[1], KEYS[2])
+  return {-2, 0}
+end
+
+if storedHash == ARGV[1] then
+  redis.call("del", KEYS[1], KEYS[2])
+  return {1, attempts}
+end
+
+if attempts >= maxAttempts then
+  redis.call("del", KEYS[1], KEYS[2])
+  return {-2, 0}
+end
+
+return {0, maxAttempts - attempts}
+`;
+
+async function issueAveoraOtp({
+  purpose,
+  challengeId,
+  userId = null,
+  bookingId = null,
+  ttlSeconds = DEFAULT_AVEORA_EXPIRY_SECONDS,
+  cooldownSeconds = DEFAULT_COOLDOWN_TTL,
+  maxAttempts = DEFAULT_MAX_ATTEMPTS,
+  enforceCooldown = true,
+  cooldownScope = null,
+}) {
+  const client = getRedisClient();
+  if (!client) {
+    return {
+      success: false,
+      redisUnavailable: true,
+      failClosed: true,
+      statusCode: 503,
+      message: 'Verification service temporarily unavailable.',
+    };
+  }
+
+  const otpKey = getAveoraOtpKey(purpose, challengeId);
+  const attemptsKey = getAveoraAttemptsKey(challengeId);
+  const cooldownKey = getAveoraCooldownKey(cooldownScope || userId || challengeId);
+
+  try {
+    if (enforceCooldown && cooldownSeconds > 0) {
+      const remaining = await client.ttl(cooldownKey);
+      if (remaining > 0) {
+        return {
+          success: false,
+          cooldownActive: true,
+          retryAfterSeconds: remaining,
+          statusCode: 429,
+          message: `Please wait ${remaining} second(s) before requesting another verification code.`,
+        };
+      }
+    }
+
+    const otpCode = generateSecureOtp(6);
+    const hmacHash = hashAveoraOtp({ otpCode, purpose, challengeId, userId, bookingId });
+    const ttl = Math.max(1, Math.floor(ttlSeconds));
+
+    // Overwrite challenge hash, reset attempts counter, and set cooldown atomically
+    const multi = client.multi();
+    multi.set(otpKey, hmacHash, { EX: ttl });
+    multi.del(attemptsKey);
+    if (cooldownSeconds > 0) {
+      multi.set(cooldownKey, '1', { EX: Math.floor(cooldownSeconds) });
+    }
+    await multi.exec();
+
+    return {
+      success: true,
+      otpCode,
+      expiresInSeconds: ttl,
+      expiresInMinutes: Math.ceil(ttl / 60),
+    };
+  } catch {
+    metrics.errors += 1;
+    return {
+      success: false,
+      redisUnavailable: true,
+      failClosed: true,
+      statusCode: 503,
+      message: 'Verification service temporarily unavailable.',
+    };
+  }
+}
+
+async function verifyAveoraOtp({
+  purpose,
+  challengeId,
+  otpCode,
+  userId = null,
+  bookingId = null,
+  maxAttempts = DEFAULT_MAX_ATTEMPTS,
+}) {
+  const client = getRedisClient();
+  if (!client) {
+    return {
+      success: false,
+      redisUnavailable: true,
+      failClosed: true,
+      statusCode: 503,
+      message: 'Verification service temporarily unavailable.',
+    };
+  }
+
+  if (!challengeId || !otpCode) {
+    return { success: false, statusCode: 400, message: 'Invalid verification details.' };
+  }
+
+  const otpKey = getAveoraOtpKey(purpose, challengeId);
+  const attemptsKey = getAveoraAttemptsKey(challengeId);
+  const candidateHash = hashAveoraOtp({ otpCode, purpose, challengeId, userId, bookingId });
+
+  try {
+    const res = await client.eval(VERIFY_AVEORA_OTP_LUA, {
+      keys: [otpKey, attemptsKey],
+      arguments: [candidateHash, String(maxAttempts)],
+    });
+    const code = Number(res?.[0]);
+    const info = Number(res?.[1] || 0);
+
+    if (code === 1) {
+      return { success: true, verifiedAt: new Date() };
+    }
+    if (code === -2) {
+      return {
+        success: false,
+        statusCode: 400,
+        locked: true,
+        message: 'Maximum verification attempts exceeded. Code has been invalidated. Please request a new one.',
+      };
+    }
+    if (code === -1) {
+      return {
+        success: false,
+        statusCode: 400,
+        expired: true,
+        message: 'Invalid or expired verification code.',
+      };
+    }
+    return {
+      success: false,
+      statusCode: 400,
+      remainingAttempts: info,
+      message: `Invalid verification code. ${info} attempt(s) remaining.`,
+    };
+  } catch {
+    metrics.errors += 1;
+    return {
+      success: false,
+      redisUnavailable: true,
+      failClosed: true,
+      statusCode: 503,
+      message: 'Verification service temporarily unavailable.',
+    };
+  }
+}
+
+async function checkAndSetAveoraCooldown(scopeKey, cooldownSeconds = DEFAULT_COOLDOWN_TTL) {
+  const client = getRedisClient();
+  if (!client) {
+    return {
+      allowed: false,
+      redisUnavailable: true,
+      statusCode: 503,
+      message: 'Verification service temporarily unavailable.',
+    };
+  }
+  const key = getAveoraCooldownKey(scopeKey);
+  try {
+    const remaining = await client.ttl(key);
+    if (remaining > 0) {
+      return { allowed: false, retryAfterSeconds: remaining };
+    }
+    await client.set(key, '1', { EX: Math.floor(cooldownSeconds) });
+    return { allowed: true };
+  } catch {
+    metrics.errors += 1;
+    return {
+      allowed: false,
+      redisUnavailable: true,
+      statusCode: 503,
+      message: 'Verification service temporarily unavailable.',
+    };
+  }
 }
 
 function getOtpKey(channel, purpose, subject) {
@@ -263,4 +506,11 @@ module.exports = {
   issueOtp,
   verifyOtpAtomic,
   invalidateOtp,
+  getAveoraOtpKey,
+  getAveoraAttemptsKey,
+  getAveoraCooldownKey,
+  hashAveoraOtp,
+  issueAveoraOtp,
+  verifyAveoraOtp,
+  checkAndSetAveoraCooldown,
 };
