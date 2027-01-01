@@ -6,7 +6,12 @@ const sequelize = require('../config/db');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const geoip = require('geoip-lite');
-const { sendEmail, sendPasswordResetEmail } = require('../services/emailService');
+const {
+    sendEmail,
+    sendPasswordResetEmail,
+    sendPasswordResetOtpEmail,
+    sendPasswordChangedEmail
+} = require('../services/emailService');
 const redisOtpService = require('../services/redisOtpService');
 const { getRedisClient } = require('../config/redis');
 const { resetLoginRateLimit } = require('../middleware/rateLimiter');
@@ -262,7 +267,7 @@ async function issueAndStoreOtp(userId, type, purpose, { enforceCooldown = false
 
     // Isolated unit-test fallback ONLY when NODE_ENV=test without Redis initialization
     const otpCode = redisOtpService.generateSecureOtp(6);
-    const hashedOtp = crypto.createHash('sha256').update(otpCode).digest('hex');
+    const hashedOtp = redisOtpService.hashOtpCode(otpCode, type, purpose, userId);
     const expiresAt = new Date(Date.now() + redisOtpService.DEFAULT_OTP_TTL * 1000);
     await OtpVerification.update(
         { verified: true },
@@ -306,7 +311,7 @@ async function verifyOtp(userId, otpCode, type, purpose) {
     }
 
     const cleanCode = String(otpCode).trim();
-    const inputHash = crypto.createHash('sha256').update(cleanCode).digest('hex');
+    const inputHash = redisOtpService.hashOtpCode(cleanCode, type, purpose, userId);
 
     const t = await sequelize.transaction();
     try {
@@ -1405,39 +1410,95 @@ const refreshSession = async (req, res) => {
 };
 
 // ═════════════════════════════════════════════════
-// FORGOT PASSWORD & SINGLE-USE PASSWORD RESET
+// FORGOT PASSWORD (6-DIGIT EMAIL OTP) & SINGLE-USE PASSWORD RESET
 // ═════════════════════════════════════════════════
+const emailResetCooldownFallback = new Map();
+
+async function enforceResetCooldownByEmail(normalizedEmail, cooldownSeconds = redisOtpService.DEFAULT_COOLDOWN_TTL) {
+    const redisClient = getRedisClient();
+    const cooldownKey = redisOtpService.getCooldownKey('email', 'password_reset', normalizedEmail);
+    if (redisClient) {
+        const remaining = await redisClient.ttl(cooldownKey).catch(() => -1);
+        if (remaining > 0) {
+            return { allowed: false, retryAfterSeconds: remaining };
+        }
+        await redisClient.set(cooldownKey, '1', { EX: Math.floor(cooldownSeconds) }).catch(() => {});
+        return { allowed: true };
+    }
+
+    if (process.env.NODE_ENV === 'test') {
+        const now = Date.now();
+        const expiresAt = emailResetCooldownFallback.get(normalizedEmail);
+        if (expiresAt && expiresAt > now) {
+            return { allowed: false, retryAfterSeconds: Math.ceil((expiresAt - now) / 1000) };
+        }
+        emailResetCooldownFallback.set(normalizedEmail, now + cooldownSeconds * 1000);
+        return { allowed: true };
+    }
+
+    return { allowed: true };
+}
+
+function issueResetSessionToken(user) {
+    const pwdFP = crypto.createHash('sha256').update(String(user.password)).digest('hex').slice(0, 16);
+    const jti = crypto.randomBytes(16).toString('hex');
+    const redisClient = getRedisClient();
+    const storePromise = redisClient
+        ? redisClient.set(`session:pwdreset:${user.id}`, jti, { EX: 10 * 60 }).catch(() => {})
+        : Promise.resolve();
+
+    const resetToken = jwt.sign(
+        { userId: user.id, purpose: 'password_reset', pwdFP, jti },
+        process.env.JWT_SECRET,
+        { algorithm: 'HS256', expiresIn: '10m' }
+    );
+
+    return { resetToken, storePromise };
+}
+
 const forgotPassword = async (req, res) => {
     const { email } = req.body;
     if (!email || !String(email).trim()) {
-        return res.status(400).json({ message: 'Email address is required.' });
+        return res.status(400).json({ success: false, message: 'Email address is required.' });
     }
 
     const normalizedEmail = String(email).toLowerCase().trim();
     const genericResponse = {
         success: true,
-        message: 'If an account exists for that email, a password reset link has been sent.'
+        message: 'If an account exists for that email, a 6-digit password reset code has been sent.'
     };
 
     try {
+        // Enforce 60-second resend cooldown consistently regardless of account existence (prevents enumeration)
+        const cooldown = await enforceResetCooldownByEmail(normalizedEmail, redisOtpService.DEFAULT_COOLDOWN_TTL);
+        if (!cooldown.allowed) {
+            res.set('Retry-After', String(cooldown.retryAfterSeconds));
+            return res.status(429).json({
+                success: false,
+                retryAfterSeconds: cooldown.retryAfterSeconds,
+                message: `Please wait ${cooldown.retryAfterSeconds} second(s) before requesting another verification code.`
+            });
+        }
+
         const user = await User.findOne({ where: { email: normalizedEmail } });
         if (!user || user.account_status === 'deleted' || user.account_status === 'suspended') {
             return res.json(genericResponse);
         }
 
-        const pwdFP = crypto.createHash('sha256').update(String(user.password)).digest('hex').slice(0, 16);
-        const jti = crypto.randomBytes(16).toString('hex');
-        const redisClient = getRedisClient();
-        if (redisClient) {
-            await redisClient.set(`session:pwdreset:${user.id}`, jti, { EX: 15 * 60 });
+        // Issue new 6-digit OTP (overwrites/invalidates any previous OTP; 5-min TTL, 5 max attempts)
+        const otpResult = await issueAndStoreOtp(user.id, 'email', 'password_reset', { enforceCooldown: false });
+        if (!otpResult.success) {
+            return res.status(otpResult.statusCode || 503).json({
+                success: false,
+                message: otpResult.message || 'Verification service temporarily unavailable.'
+            });
         }
-        const resetToken = jwt.sign(
-            { userId: user.id, purpose: 'password_reset', pwdFP, jti },
-            process.env.JWT_SECRET,
-            { algorithm: 'HS256', expiresIn: '15m' }
-        );
 
-        await sendPasswordResetEmail({ user, resetToken }).catch(err => {
+        await sendPasswordResetOtpEmail({
+            user,
+            otpCode: otpResult.otpCode,
+            expiresInMinutes: Math.ceil(redisOtpService.DEFAULT_OTP_TTL / 60)
+        }).catch(err => {
             console.warn('[Forgot Password Email Warning]:', err.message);
         });
 
@@ -1450,54 +1511,113 @@ const forgotPassword = async (req, res) => {
         return res.json(genericResponse);
     } catch (error) {
         console.error('[Forgot Password Error]:', error);
-        return res.status(500).json({ message: 'Unable to initiate password reset right now.' });
+        return res.status(500).json({ success: false, message: 'Unable to initiate password reset right now.' });
+    }
+};
+
+const verifyResetOtp = async (req, res) => {
+    const { email, otp } = req.body;
+    if (!email || !otp) {
+        return res.status(400).json({ success: false, message: 'Email address and 6-digit verification code are required.' });
+    }
+
+    const normalizedEmail = String(email).toLowerCase().trim();
+    const cleanOtp = String(otp).trim();
+
+    try {
+        const user = await User.findOne({ where: { email: normalizedEmail } });
+        if (!user || user.account_status === 'deleted' || user.account_status === 'suspended') {
+            return res.status(400).json({ success: false, message: 'Invalid or expired verification code.' });
+        }
+
+        const verifyResult = await verifyOtp(user.id, cleanOtp, 'email', 'password_reset');
+        if (!verifyResult.success) {
+            return res.status(verifyResult.statusCode || 400).json({
+                success: false,
+                message: verifyResult.message || 'Invalid or expired verification code.'
+            });
+        }
+
+        const { resetToken, storePromise } = issueResetSessionToken(user);
+        await storePromise;
+
+        return res.json({
+            success: true,
+            message: 'Verification code confirmed. You may now reset your password.',
+            resetToken
+        });
+    } catch (error) {
+        console.error('[Verify Reset OTP Error]:', error);
+        return res.status(500).json({ success: false, message: 'Failed to verify password reset code.' });
     }
 };
 
 const resetPassword = async (req, res) => {
-    const { token, password, newPassword, email } = req.body;
+    const { token, resetToken, otp, password, newPassword, email } = req.body;
     const candidatePassword = newPassword || password;
+    const candidateToken = resetToken || token;
 
-    if (!token || !candidatePassword) {
-        return res.status(400).json({ message: 'Reset token and new password are required.' });
+    if (!candidatePassword || (!candidateToken && !(email && otp))) {
+        return res.status(400).json({
+            success: false,
+            message: 'New password and either a reset token or email with 6-digit OTP are required.'
+        });
     }
 
     try {
-        let decoded;
-        try {
-            decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
-        } catch (err) {
-            return res.status(400).json({ message: 'Password reset link is invalid or has expired.' });
-        }
+        let user = null;
 
-        if (!decoded || decoded.purpose !== 'password_reset' || !decoded.userId) {
-            return res.status(400).json({ message: 'Invalid password reset token.' });
-        }
+        if (candidateToken) {
+            let decoded;
+            try {
+                decoded = jwt.verify(candidateToken, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+            } catch (err) {
+                return res.status(400).json({ success: false, message: 'Password reset token is invalid or has expired.' });
+            }
 
-        const user = await User.findByPk(decoded.userId);
-        if (!user) {
-            return res.status(404).json({ message: 'Account not found.' });
-        }
-        if (email && user.email.toLowerCase() !== String(email).toLowerCase().trim()) {
-            return res.status(400).json({ message: 'Reset token does not match the provided email.' });
-        }
+            if (!decoded || decoded.purpose !== 'password_reset' || !decoded.userId) {
+                return res.status(400).json({ success: false, message: 'Invalid password reset token.' });
+            }
 
-        const currentFP = crypto.createHash('sha256').update(String(user.password)).digest('hex').slice(0, 16);
-        if (currentFP !== decoded.pwdFP) {
-            return res.status(400).json({ message: 'This password reset link has already been used.' });
-        }
+            user = await User.findByPk(decoded.userId);
+            if (!user) {
+                return res.status(404).json({ success: false, message: 'Account not found.' });
+            }
+            if (email && user.email.toLowerCase() !== String(email).toLowerCase().trim()) {
+                return res.status(400).json({ success: false, message: 'Reset token does not match the provided email.' });
+            }
 
-        const redisClient = getRedisClient();
-        if (redisClient && decoded.jti) {
-            const activeJti = await redisClient.getDel(`session:pwdreset:${user.id}`).catch(() => null);
-            if (!activeJti || activeJti !== decoded.jti) {
-                return res.status(400).json({ message: 'This password reset link has expired or already been used.' });
+            const currentFP = crypto.createHash('sha256').update(String(user.password)).digest('hex').slice(0, 16);
+            if (currentFP !== decoded.pwdFP) {
+                return res.status(400).json({ success: false, message: 'This password reset token has already been used.' });
+            }
+
+            const redisClient = getRedisClient();
+            if (redisClient && decoded.jti) {
+                const activeJti = await redisClient.getDel(`session:pwdreset:${user.id}`).catch(() => null);
+                if (!activeJti || activeJti !== decoded.jti) {
+                    return res.status(400).json({ success: false, message: 'This password reset token has expired or already been used.' });
+                }
+            }
+        } else {
+            const normalizedEmail = String(email).toLowerCase().trim();
+            user = await User.findOne({ where: { email: normalizedEmail } });
+            if (!user || user.account_status === 'deleted' || user.account_status === 'suspended') {
+                return res.status(400).json({ success: false, message: 'Invalid or expired verification code.' });
+            }
+
+            const verifyResult = await verifyOtp(user.id, String(otp).trim(), 'email', 'password_reset');
+            if (!verifyResult.success) {
+                return res.status(verifyResult.statusCode || 400).json({
+                    success: false,
+                    message: verifyResult.message || 'Invalid or expired verification code.'
+                });
             }
         }
 
         const policyCheck = await validatePasswordAgainstPolicy(candidatePassword);
         if (!policyCheck.valid) {
-            return res.status(400).json({ message: policyCheck.message });
+            return res.status(400).json({ success: false, message: policyCheck.message });
         }
 
         user.password = candidatePassword;
@@ -1515,19 +1635,22 @@ const resetPassword = async (req, res) => {
                 alert_type: 'security_settings_changed',
                 ip_address: req.ip || '127.0.0.1',
                 location: 'Password Reset',
-                details: { message: 'Password reset completed via verified reset link.' }
+                details: { message: 'Password reset completed via verified email OTP.' }
             }).catch(() => {}),
             UserActivityLog.create({
                 user_id: user.id,
                 event_type: 'PASSWORD_CHANGED',
                 ip_address: req.ip || '127.0.0.1'
-            }).catch(() => {})
+            }).catch(() => {}),
+            sendPasswordChangedEmail({ user, ipAddress: req.ip || '127.0.0.1' }).catch((err) => {
+                console.warn('[Password Changed Email Warning]:', err.message);
+            })
         ]);
 
         return res.json({ success: true, message: 'Password has been reset successfully. You can now log in.' });
     } catch (error) {
         console.error('[Reset Password Error]:', error);
-        return res.status(500).json({ message: 'Failed to reset password.' });
+        return res.status(500).json({ success: false, message: 'Failed to reset password.' });
     }
 };
 
@@ -1673,6 +1796,7 @@ module.exports = {
     passkeyLoginChallenge,
     passkeyLoginVerify,
     forgotPassword,
+    verifyResetOtp,
     resetPassword,
     resendOtp,
     sendVerificationOtp,

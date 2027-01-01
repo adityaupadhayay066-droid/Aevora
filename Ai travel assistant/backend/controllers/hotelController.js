@@ -290,6 +290,16 @@ exports.cancelReservation = async (req, res) => {
         const isAdmin = req.user.role === 'admin' || req.user.admin_role === 'super_admin';
 
         const result = await hotelService.cancelReservation(id, req.user.id, reason, isAdmin);
+        if (result && result.reservation) {
+            emailService.sendBookingCancellationEmail({
+                user: req.user,
+                booking: result.reservation,
+                refundAmount: result.refundAmount || 0,
+                reason: reason || 'Hotel reservation cancelled'
+            }).catch((err) => {
+                console.warn('[Cancel Hotel Email Warning]:', err.message);
+            });
+        }
         res.json(result);
     } catch (err) {
         if (err.status === 403) {

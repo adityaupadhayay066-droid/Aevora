@@ -20,7 +20,7 @@ const OtpVerification = sequelize.define('OtpVerification', {
     allowNull: false
   },
   purpose: {
-    type: DataTypes.ENUM('registration', 'login_2fa', 'admin_2fa', 'device_verify'),
+    type: DataTypes.ENUM('registration', 'login_2fa', 'admin_2fa', 'device_verify', 'password_reset'),
     allowNull: false,
     defaultValue: 'registration'
   },

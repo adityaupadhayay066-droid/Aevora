@@ -3,47 +3,217 @@
 const nodemailer = require('nodemailer');
 const { logger } = require('../config/logger');
 
-const isProduction = process.env.NODE_ENV === 'production';
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const PLACEHOLDER_USERS = new Set([
+    'test@example.com',
+    'your_email@gmail.com',
+    'your_smtp_email@example.com',
+    '@gmail.com'
+]);
+
+const PLACEHOLDER_PASSES = new Set([
+    '123165489',
+    'password',
+    'your_password',
+    'your_smtp_app_password'
+]);
+
+let transporterInstance = null;
+let transporterSignature = null;
+
+function isProductionEnv() {
+    return process.env.NODE_ENV === 'production';
+}
+
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function maskEmail(email) {
+    const str = String(email || '').trim();
+    const atIndex = str.indexOf('@');
+    if (atIndex <= 1) return '***';
+    return `${str.slice(0, 2)}***${str.slice(atIndex)}`;
+}
 
 /**
- * Helper to determine if real SMTP credentials are provided
+ * Read SMTP configuration exclusively from Express backend environment variables.
+ */
+function getSmtpConfig() {
+    const host = (process.env.SMTP_HOST || 'smtp.gmail.com').trim();
+    const port = parseInt(process.env.SMTP_PORT, 10) || 587;
+    const user = (process.env.SMTP_USER || '').trim();
+    const pass = (process.env.SMTP_PASS || '').trim();
+    const fromEmail = (process.env.SMTP_FROM_EMAIL || user || 'noreply@aveora.travel').trim();
+    const fromName = (process.env.SMTP_FROM_NAME || 'Aveora Travel Assistant').trim();
+    const secure = port === 465;
+
+    return {
+        host,
+        port,
+        secure,
+        user,
+        pass,
+        fromEmail,
+        fromName,
+        from: `"${fromName.replace(/"/g, '')}" <${fromEmail}>`
+    };
+}
+
+/**
+ * Helper to determine if real SMTP credentials are provided.
  */
 function isSmtpConfigured() {
-    const user = (process.env.SMTP_USER || process.env.EMAIL_USER || '').trim();
-    const pass = (process.env.SMTP_PASS || process.env.EMAIL_PASS || '').trim();
+    const { host, port, user, pass } = getSmtpConfig();
 
-    if (!user || !pass) return false;
-    // Check for dummy or placeholder values
-    if (user === '@gmail.com' || user.startsWith('@') || !user.includes('@')) return false;
-    if (user === 'test@example.com' || user === 'your_email@gmail.com') return false;
-    if (pass === '123165489' || pass === 'password' || pass === 'your_password' || pass.startsWith('your_')) return false;
+    if (!host || !port || !user || !pass) return false;
+    if (user.startsWith('@') || !user.includes('@') || PLACEHOLDER_USERS.has(user.toLowerCase())) {
+        return false;
+    }
+    if (PLACEHOLDER_PASSES.has(pass) || pass.startsWith('your_')) {
+        return false;
+    }
 
     return true;
 }
 
-let transporterInstance = null;
+/**
+ * Reset cached transporter (useful when env config changes in tests).
+ */
+function resetTransporter() {
+    if (transporterInstance && typeof transporterInstance.close === 'function') {
+        try {
+            transporterInstance.close();
+        } catch {
+            // Ignore close errors
+        }
+    }
+    transporterInstance = null;
+    transporterSignature = null;
+}
 
+/**
+ * Returns a reusable Nodemailer transporter with strict TLS validation.
+ */
 function getTransporter() {
-    if (!transporterInstance && isSmtpConfigured()) {
-        const port = parseInt(process.env.SMTP_PORT, 10) || 587;
+    if (!isSmtpConfigured()) {
+        return null;
+    }
+
+    const cfg = getSmtpConfig();
+    const signature = `${cfg.host}:${cfg.port}:${cfg.secure}:${cfg.user}:${cfg.fromEmail}`;
+
+    if (!transporterInstance || transporterSignature !== signature) {
+        resetTransporter();
         transporterInstance = nodemailer.createTransport({
-            host: process.env.SMTP_HOST || 'smtp.gmail.com',
-            port,
-            secure: port === 465,
+            host: cfg.host,
+            port: cfg.port,
+            secure: cfg.secure,
+            requireTLS: !cfg.secure && cfg.port === 587,
+            pool: true,
+            maxConnections: 5,
+            maxMessages: 100,
             auth: {
-                user: (process.env.SMTP_USER || process.env.EMAIL_USER).trim(),
-                pass: (process.env.SMTP_PASS || process.env.EMAIL_PASS).trim(),
+                user: cfg.user,
+                pass: cfg.pass
+            },
+            tls: {
+                rejectUnauthorized: true,
+                minVersion: 'TLSv1.2'
             },
             connectionTimeout: 8000,
             greetingTimeout: 8000,
-            socketTimeout: 10000,
+            socketTimeout: 10000
         });
+        transporterSignature = signature;
     }
+
     return transporterInstance;
 }
 
 /**
+ * Verify SMTP server connectivity and authentication.
+ * Never logs or returns SMTP_PASS.
+ */
+async function verifySmtpConnection() {
+    const cfg = getSmtpConfig();
+    const configured = isSmtpConfigured();
+
+    if (!configured) {
+        return {
+            ok: false,
+            configured: false,
+            host: cfg.host,
+            port: cfg.port,
+            secure: cfg.secure,
+            fromEmail: cfg.fromEmail,
+            fromName: cfg.fromName,
+            error: 'SMTP credentials are not configured (SMTP_USER / SMTP_PASS missing or placeholder).'
+        };
+    }
+
+    try {
+        const transporter = getTransporter();
+        await transporter.verify();
+        logger.info(
+            { host: cfg.host, port: cfg.port, secure: cfg.secure, user: maskEmail(cfg.user) },
+            '[Email Service] SMTP connection verified successfully'
+        );
+        return {
+            ok: true,
+            configured: true,
+            host: cfg.host,
+            port: cfg.port,
+            secure: cfg.secure,
+            fromEmail: cfg.fromEmail,
+            fromName: cfg.fromName
+        };
+    } catch (err) {
+        logger.error(
+            { host: cfg.host, port: cfg.port, code: err.code, error: err.message },
+            '[Email Service] SMTP connection verification failed'
+        );
+        return {
+            ok: false,
+            configured: true,
+            host: cfg.host,
+            port: cfg.port,
+            secure: cfg.secure,
+            fromEmail: cfg.fromEmail,
+            fromName: cfg.fromName,
+            code: err.code || null,
+            error: err.message
+        };
+    }
+}
+
+/**
+ * Return safe non-secret SMTP diagnostics for health checks / admin diagnostics.
+ */
+function getEmailDiagnostics() {
+    const cfg = getSmtpConfig();
+    return {
+        configured: isSmtpConfigured(),
+        host: cfg.host,
+        port: cfg.port,
+        secure: cfg.secure,
+        userConfigured: Boolean(cfg.user),
+        userMasked: cfg.user ? maskEmail(cfg.user) : null,
+        fromEmail: cfg.fromEmail,
+        fromName: cfg.fromName,
+        tlsRejectUnauthorized: true
+    };
+}
+
+/**
  * Send mail with exponential backoff retry for transient network errors.
+ * Does not retry permanent auth (535/EAUTH) or recipient (550/553) errors.
  */
 async function sendMailWithRetry(transporter, mailOptions, maxRetries = 2) {
     let lastError = null;
@@ -52,173 +222,348 @@ async function sendMailWithRetry(transporter, mailOptions, maxRetries = 2) {
             return await transporter.sendMail(mailOptions);
         } catch (err) {
             lastError = err;
-            if (attempt < maxRetries) {
-                await new Promise(r => setTimeout(r, 1000 * attempt));
+            const code = String(err.code || '');
+            const responseCode = Number(err.responseCode || 0);
+            const isPermanent =
+                code === 'EAUTH' ||
+                responseCode === 535 ||
+                responseCode === 550 ||
+                responseCode === 553 ||
+                responseCode === 554;
+
+            if (isPermanent || attempt >= maxRetries) {
+                throw err;
             }
+            await new Promise((r) => setTimeout(r, 1000 * attempt));
         }
     }
     throw lastError;
 }
 
 /**
- * Send email safely with environment-aware dispatch and redaction.
+ * Centralized email dispatch.
+ * Never logs OTP codes, passwords, or SMTP credentials.
  */
-async function sendEmail({ to, subject, html, text, otpCode, purpose = 'notification' }) {
-    if (!to || typeof to !== 'string') {
-        return { success: false, error: 'Recipient email address is required.' };
+async function sendEmail({ to, subject, html, text, purpose = 'notification' }) {
+    const recipient = typeof to === 'string' ? to.trim() : '';
+    if (!recipient || !EMAIL_REGEX.test(recipient)) {
+        return { success: false, error: 'Valid recipient email address is required.', code: 'INVALID_RECIPIENT' };
     }
 
-    const fromAddress = process.env.SMTP_FROM || 
-        (process.env.SMTP_USER ? `"AEVORA Support" <${process.env.SMTP_USER.trim()}>` : '"AEVORA Notifications" <noreply@aevora.travel>');
+    const cfg = getSmtpConfig();
 
-    // 1. If SMTP is not configured
     if (!isSmtpConfigured()) {
-        if (isProduction) {
-            logger.error({ to, purpose }, '[Email Service] Outbound email dispatch failed: SMTP is not configured in production.');
-            return { success: false, error: 'SMTP delivery service is not configured on this server.' };
+        if (isProductionEnv()) {
+            logger.error({ to: maskEmail(recipient), purpose }, '[Email Service] SMTP is not configured in production.');
+            return { success: false, error: 'SMTP delivery service is not configured on this server.', code: 'SMTP_NOT_CONFIGURED' };
         }
 
-        // Development/Test fallback simulation
-        if (otpCode) {
-            console.log('\n┌────────────────────────────────────────────────────────┐');
-            console.log(`│ 🔒 [AEVORA DEV OTP] ${purpose.toUpperCase()}`);
-            console.log(`│ To: ${to}`);
-            console.log(`│ 🔑 Verification Code: ${otpCode}`);
-            console.log(`│ (SMTP not configured. Real email simulated)            `);
-            console.log('└────────────────────────────────────────────────────────┘\n');
-        } else {
-            console.log(`ℹ️ [Email Simulation] '${subject}' skipped for ${to} (SMTP not configured in local environment)`);
-        }
+        logger.info({ to: maskEmail(recipient), purpose, subject }, '[Email Service] SMTP not configured in non-production; email dispatch simulated.');
         return { success: true, simulated: true };
     }
 
-    // 2. Real SMTP delivery with retries
     try {
         const transporter = getTransporter();
         const mailOptions = {
-            from: fromAddress,
-            to,
+            from: cfg.from,
+            to: recipient,
             subject,
             ...(html ? { html } : {}),
             ...(text ? { text } : {})
         };
 
         const info = await sendMailWithRetry(transporter, mailOptions, 2);
-        logger.info({ to: to.replace(/(.{2})(.*)(?=@)/, '$1***'), subject, messageId: info?.messageId }, '[Email Service] Outbound email delivered successfully');
-        return { success: true, info, messageId: info?.messageId };
+        logger.info(
+            {
+                to: maskEmail(recipient),
+                purpose,
+                messageId: info?.messageId,
+                accepted: Array.isArray(info?.accepted) ? info.accepted.length : 0
+            },
+            '[Email Service] Outbound email delivered successfully'
+        );
+        return {
+            success: true,
+            messageId: info?.messageId || null,
+            accepted: info?.accepted || [],
+            rejected: info?.rejected || []
+        };
     } catch (err) {
-        logger.warn({ to: to.replace(/(.{2})(.*)(?=@)/, '$1***'), subject, error: err.message }, '[Email Service] SMTP transmission error');
-
-        // Only log fallback in non-production environments to prevent developer lockout during testing
-        if (!isProduction && otpCode) {
-            console.log('\n┌────────────────────────────────────────────────────────┐');
-            console.log(`│ ⚠️ [FALLBACK DEV OTP] Email delivery failed`);
-            console.log(`│ To: ${to}`);
-            console.log(`│ 🔑 Verification Code: ${otpCode}`);
-            console.log('└────────────────────────────────────────────────────────┘\n');
-        }
-
-        return { success: false, error: err.message };
+        logger.warn(
+            {
+                to: maskEmail(recipient),
+                purpose,
+                code: err.code || null,
+                responseCode: err.responseCode || null,
+                error: err.message
+            },
+            '[Email Service] SMTP transmission error'
+        );
+        return {
+            success: false,
+            error: err.message,
+            code: err.code || null,
+            responseCode: err.responseCode || null
+        };
     }
 }
 
 /**
- * Send booking confirmation email and simulated SMS notification
+ * Shared Aveora HTML email wrapper for consistent branding.
  */
-async function sendBookingConfirmation({ user, booking }) {
-    if (!user || !user.email) return;
-
-    const bookingRef = booking.booking_reference || `TIQ-BR-${booking.id}`;
-    const passengerNames = Array.isArray(booking.passengers)
-        ? booking.passengers.map(p => typeof p === 'string' ? p : p.name).filter(Boolean).join(', ')
-        : 'Confirmed Passenger';
-
-    const subject = `🎫 Booking Confirmed: Service #${booking.train_number || '12301'} (Booking Ref: ${bookingRef})`;
-
-    const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; background: #ffffff;">
-        <div style="background: #101B2D; padding: 28px 24px; text-align: center; color: #ffffff;">
-            <h1 style="margin: 0; font-size: 22px; font-weight: 800; letter-spacing: 0.5px;">AEVORA E-Ticket Confirmation</h1>
-            <p style="margin: 6px 0 0; font-size: 13px; color: #20C5D9;">Your reservation has been confirmed and verified!</p>
-        </div>
-        <div style="padding: 24px;">
-            <div style="background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 18px; margin-bottom: 20px;">
-                <div style="display: flex; justify-content: space-between; margin-bottom: 10px; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px;">
-                    <span style="font-size: 11px; color: #64748b; font-weight: bold; text-transform: uppercase;">AEVORA Booking Ref:</span>
-                    <strong style="font-size: 15px; color: #101B2D; font-family: monospace;">${bookingRef}</strong>
-                </div>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                    <span style="font-size: 12px; color: #64748b;">Service Number:</span>
-                    <strong style="font-size: 13px; color: #0f172a;">#${booking.train_number || '12301'}</strong>
-                </div>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                    <span style="font-size: 12px; color: #64748b;">Route:</span>
-                    <strong style="font-size: 13px; color: #0f172a;">${booking.source_station_code} ➔ ${booking.destination_station_code}</strong>
-                </div>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                    <span style="font-size: 12px; color: #64748b;">Class:</span>
-                    <strong style="font-size: 13px; color: #0f172a;">${booking.travel_class || 'SL'}</strong>
-                </div>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                    <span style="font-size: 12px; color: #64748b;">Travelers:</span>
-                    <strong style="font-size: 13px; color: #0f172a;">${passengerNames || user.name} (${booking.total_passengers || 1})</strong>
-                </div>
-                <div style="display: flex; justify-content: space-between; border-top: 1px solid #e2e8f0; padding-top: 10px; margin-top: 8px;">
-                    <span style="font-size: 13px; color: #101B2D; font-weight: bold;">Total Amount Paid:</span>
-                    <strong style="font-size: 16px; color: #15803d;">₹${(booking.ticket_fare || 0).toLocaleString()}</strong>
-                </div>
+function renderAveoraLayout({ title, subtitle, bodyHtml, footerNote }) {
+    return `
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>${escapeHtml(title)}</title>
+    </head>
+    <body style="margin:0;padding:24px 12px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+        <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;box-shadow:0 4px 18px rgba(15,23,42,0.06);">
+            <div style="background:#080E0B;padding:26px 28px;text-align:center;border-bottom:2px solid #C8AD80;">
+                <div style="font-size:12px;letter-spacing:0.24em;text-transform:uppercase;color:#C8AD80;font-weight:700;">AVEORA</div>
+                <h1 style="margin:8px 0 0;font-size:20px;font-weight:700;color:#F3F1E9;">${escapeHtml(title)}</h1>
+                ${subtitle ? `<p style="margin:6px 0 0;font-size:13px;color:#94a3b8;">${escapeHtml(subtitle)}</p>` : ''}
             </div>
-            <p style="font-size: 12px; color: #64748b; line-height: 1.5; margin: 0;">
-                💡 <strong>Important Note:</strong> Please carry an original government photo ID (Aadhaar / Voter ID / Passport) during the journey.
-            </p>
+            <div style="padding:28px;">
+                ${bodyHtml}
+            </div>
+            <div style="background:#f8fafc;padding:16px 24px;text-align:center;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;line-height:1.5;">
+                ${footerNote || 'Aveora AI Smart Travel Assistant • Automated Security & Travel Notification'}
+            </div>
         </div>
-        <div style="background: #f1f5f9; padding: 14px; text-align: center; font-size: 11px; color: #94a3b8;">
-            AEVORA AI Smart Travel Assistant • Automated Notification Dispatch
+    </body>
+    </html>
+    `;
+}
+
+/**
+ * 1. Aveora-branded Password Reset OTP email (6-digit code, 5-minute expiry).
+ */
+async function sendPasswordResetOtpEmail({ user, otpCode, expiresInMinutes = 5 }) {
+    if (!user || !user.email || !otpCode) {
+        return { success: false, error: 'User email and OTP code are required.' };
+    }
+
+    const safeName = escapeHtml(user.name || 'Traveler');
+    const safeOtp = escapeHtml(otpCode);
+    const subject = 'Aveora Password Reset Verification Code';
+
+    const bodyHtml = `
+        <p style="margin:0 0 14px;font-size:15px;">Hello <strong>${safeName}</strong>,</p>
+        <p style="margin:0 0 18px;font-size:14px;color:#475569;line-height:1.6;">
+            We received a request to reset the password for your Aveora account. Use the single-use verification code below to continue:
+        </p>
+        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:20px;text-align:center;margin:22px 0;">
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.16em;color:#64748b;margin-bottom:8px;">Verification Code</div>
+            <div style="font-size:32px;font-weight:800;letter-spacing:0.28em;color:#080E0B;font-family:'Courier New',Courier,monospace;">${safeOtp}</div>
+            <div style="font-size:12px;color:#64748b;margin-top:10px;">Expires in <strong>${Number(expiresInMinutes)} minutes</strong> • Single-use only</div>
         </div>
-    </div>
+        <p style="margin:0;font-size:13px;color:#64748b;line-height:1.6;">
+            Never share this code with anyone. Aveora support will never ask you for your verification code. If you did not request a password reset, you can safely ignore this email.
+        </p>
     `;
 
-    await sendEmail({
+    const html = renderAveoraLayout({
+        title: 'Password Reset Verification',
+        subtitle: 'Account Security',
+        bodyHtml
+    });
+
+    const text = `Hello ${user.name || 'Traveler'},\n\nYour Aveora password reset verification code is: ${otpCode}\nThis code expires in ${expiresInMinutes} minutes and can only be used once.\n\nIf you did not request this, please ignore this email.`;
+
+    return sendEmail({
         to: user.email,
         subject,
         html,
-        purpose: 'booking_confirmation'
+        text,
+        purpose: 'password_reset_otp'
     });
-
-    // Simulated SMS Notification in dev
-    if (!isProduction) {
-        console.log('\n┌────────────────────────────────────────────────────────┐');
-        console.log(`│ 📱 [AEVORA SMS SIMULATOR] Booking SMS Dispatched      `);
-        console.log(`│ To: ${user.phone || 'N/A'} (${user.name || 'Traveler'})`);
-        console.log(`│ Booking Ref: ${bookingRef} | Train: #${booking.train_number || '12301'}`);
-        console.log(`│ Route: ${booking.source_station_code} ➔ ${booking.destination_station_code}`);
-        console.log(`│ Class: ${booking.travel_class || 'SL'} | Fare: ₹${booking.ticket_fare}`);
-        console.log(`│ Status: CONFIRMED ✅                                   `);
-        console.log('└────────────────────────────────────────────────────────┘\n');
-    }
 }
 
 /**
- * Send password reset email with secure token link
+ * 2. Aveora-branded Password Successfully Changed confirmation email.
+ */
+async function sendPasswordChangedEmail({ user, ipAddress = null }) {
+    if (!user || !user.email) {
+        return { success: false, error: 'User email is required.' };
+    }
+
+    const safeName = escapeHtml(user.name || 'Traveler');
+    const changedAt = new Date().toUTCString();
+    const subject = 'Aveora Security Alert: Your Password Was Changed';
+
+    const bodyHtml = `
+        <p style="margin:0 0 14px;font-size:15px;">Hello <strong>${safeName}</strong>,</p>
+        <p style="margin:0 0 18px;font-size:14px;color:#475569;line-height:1.6;">
+            Your Aveora account password has been successfully updated. All active sessions have been signed out for your protection.
+        </p>
+        <div style="background:#f8fafc;border-left:4px solid #15803d;border-radius:6px;padding:14px 16px;margin:18px 0;font-size:13px;color:#334155;">
+            <div style="margin-bottom:4px;"><strong>Status:</strong> Password Updated</div>
+            <div style="margin-bottom:4px;"><strong>Time:</strong> ${escapeHtml(changedAt)}</div>
+            ${ipAddress ? `<div><strong>Request IP:</strong> ${escapeHtml(ipAddress)}</div>` : ''}
+        </div>
+        <p style="margin:0;font-size:13px;color:#64748b;line-height:1.6;">
+            If you did not authorize this change, please contact Aveora Support immediately and secure your account.
+        </p>
+    `;
+
+    const html = renderAveoraLayout({
+        title: 'Password Successfully Changed',
+        subtitle: 'Security Confirmation',
+        bodyHtml
+    });
+
+    const text = `Hello ${user.name || 'Traveler'},\n\nYour Aveora account password was successfully changed on ${changedAt}. All active sessions have been signed out.\n\nIf you did not make this change, please contact Aveora Support immediately.`;
+
+    return sendEmail({
+        to: user.email,
+        subject,
+        html,
+        text,
+        purpose: 'password_changed'
+    });
+}
+
+/**
+ * 3. Aveora-branded Booking Confirmation email (SMS remains separate provider).
+ */
+async function sendBookingConfirmation({ user, booking }) {
+    if (!user || !user.email || !booking) {
+        return { success: false, error: 'User email and booking details are required.' };
+    }
+
+    const bookingRef = booking.booking_reference || `TIQ-BR-${booking.id}`;
+    const passengerNames = Array.isArray(booking.passengers)
+        ? booking.passengers.map((p) => (typeof p === 'string' ? p : p.name)).filter(Boolean).join(', ')
+        : 'Confirmed Passenger';
+
+    const serviceLabel = booking.train_number ? `#${booking.train_number}` : (booking.transport_type || 'Travel Service');
+    const subject = `Aveora Booking Confirmed (${bookingRef})`;
+
+    const bodyHtml = `
+        <p style="margin:0 0 14px;font-size:15px;">Hello <strong>${escapeHtml(user.name || 'Traveler')}</strong>,</p>
+        <p style="margin:0 0 18px;font-size:14px;color:#475569;line-height:1.6;">
+            Your Aveora reservation has been confirmed. Here are your booking details:
+        </p>
+        <div style="background:#f8fafc;border:1px dashed #cbd5e1;border-radius:12px;padding:18px;margin-bottom:20px;font-size:13px;">
+            <div style="display:flex;justify-content:space-between;margin-bottom:10px;border-bottom:1px solid #e2e8f0;padding-bottom:8px;">
+                <span style="color:#64748b;font-weight:700;text-transform:uppercase;">Booking Reference</span>
+                <strong style="color:#080E0B;font-family:monospace;">${escapeHtml(bookingRef)}</strong>
+            </div>
+            <div style="margin-bottom:6px;"><span style="color:#64748b;">Service:</span> <strong>${escapeHtml(serviceLabel)}</strong></div>
+            <div style="margin-bottom:6px;"><span style="color:#64748b;">Route:</span> <strong>${escapeHtml(booking.source_station_code || booking.origin || 'Origin')} &rarr; ${escapeHtml(booking.destination_station_code || booking.destination || 'Destination')}</strong></div>
+            <div style="margin-bottom:6px;"><span style="color:#64748b;">Class:</span> <strong>${escapeHtml(booking.travel_class || 'Standard')}</strong></div>
+            <div style="margin-bottom:6px;"><span style="color:#64748b;">Travelers:</span> <strong>${escapeHtml(passengerNames || user.name || 'Traveler')} (${Number(booking.total_passengers || 1)})</strong></div>
+            <div style="border-top:1px solid #e2e8f0;padding-top:10px;margin-top:10px;">
+                <span style="color:#080E0B;font-weight:700;">Total Amount Paid:</span>
+                <strong style="font-size:16px;color:#15803d;float:right;">₹${Number(booking.ticket_fare || booking.total_amount || 0).toLocaleString('en-IN')}</strong>
+            </div>
+        </div>
+        <p style="font-size:12px;color:#64748b;line-height:1.5;margin:0;">
+            Please carry a valid government-issued photo ID during your journey.
+        </p>
+    `;
+
+    const html = renderAveoraLayout({
+        title: 'Booking Confirmed',
+        subtitle: `Reference ${bookingRef}`,
+        bodyHtml
+    });
+
+    const text = `Aveora Booking Confirmed\nReference: ${bookingRef}\nService: ${serviceLabel}\nTotal Paid: INR ${Number(booking.ticket_fare || booking.total_amount || 0)}`;
+
+    return sendEmail({
+        to: user.email,
+        subject,
+        html,
+        text,
+        purpose: 'booking_confirmation'
+    });
+}
+
+/**
+ * 4. Aveora-branded Booking Cancellation email.
+ */
+async function sendBookingCancellationEmail({
+    user,
+    booking,
+    refundAmount = 0,
+    cancellationCharge = 0,
+    reason = 'Cancelled by user'
+}) {
+    const recipient = (user && user.email) || (booking && booking.guestEmail);
+    if (!recipient || !booking) {
+        return { success: false, error: 'Recipient email and booking details are required.' };
+    }
+
+    const bookingRef = booking.booking_reference || booking.bookingReference || `TIQ-BR-${booking.id}`;
+    const subject = `Aveora Booking Cancelled (${bookingRef})`;
+    const refundNum = Number(refundAmount || 0);
+    const chargeNum = Number(cancellationCharge || 0);
+
+    const bodyHtml = `
+        <p style="margin:0 0 14px;font-size:15px;">Hello <strong>${escapeHtml((user && user.name) || booking.guestName || 'Traveler')}</strong>,</p>
+        <p style="margin:0 0 18px;font-size:14px;color:#475569;line-height:1.6;">
+            Your Aveora booking <strong>${escapeHtml(bookingRef)}</strong> has been cancelled.
+        </p>
+        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:16px;margin:18px 0;font-size:13px;color:#334155;">
+            <div style="margin-bottom:6px;"><strong>Booking Reference:</strong> ${escapeHtml(bookingRef)}</div>
+            <div style="margin-bottom:6px;"><strong>Status:</strong> Cancelled</div>
+            <div style="margin-bottom:6px;"><strong>Reason:</strong> ${escapeHtml(reason)}</div>
+            ${refundNum > 0 ? `<div style="margin-bottom:6px;"><strong>Refund Initiated:</strong> <span style="color:#15803d;font-weight:700;">₹${refundNum.toLocaleString('en-IN')}</span></div>` : ''}
+            ${chargeNum > 0 ? `<div><strong>Cancellation Fee:</strong> ₹${chargeNum.toLocaleString('en-IN')}</div>` : ''}
+        </div>
+        <p style="margin:0;font-size:12px;color:#64748b;line-height:1.5;">
+            ${refundNum > 0 ? 'Eligible refunds are processed to your original payment method or Aveora Wallet according to the applicable policy.' : 'No payment refund was required for this cancellation.'}
+        </p>
+    `;
+
+    const html = renderAveoraLayout({
+        title: 'Booking Cancelled',
+        subtitle: `Reference ${bookingRef}`,
+        bodyHtml
+    });
+
+    const text = `Your Aveora booking ${bookingRef} has been cancelled. Reason: ${reason}.${refundNum > 0 ? ` Refund initiated: INR ${refundNum}.` : ''}`;
+
+    return sendEmail({
+        to: recipient,
+        subject,
+        html,
+        text,
+        purpose: 'booking_cancellation'
+    });
+}
+
+/**
+ * Legacy password reset link email (kept for backward compatibility if needed).
  */
 async function sendPasswordResetEmail({ user, resetToken }) {
-    if (!user || !user.email) return;
+    if (!user || !user.email) return { success: false, error: 'User email is required.' };
 
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
     const resetUrl = `${frontendUrl}/reset-password?token=${encodeURIComponent(resetToken)}&email=${encodeURIComponent(user.email)}`;
 
-    const subject = '🔒 AEVORA: Password Reset Request';
-    const html = `
-    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px;">
-        <h2 style="color: #0f172a;">Password Reset Request</h2>
-        <p>Hello ${user.name || 'Traveler'},</p>
-        <p>We received a request to reset your password for your AEVORA account. Click the button below to choose a new password:</p>
-        <div style="text-align: center; margin: 24px 0;">
-            <a href="${resetUrl}" style="background: #0284c7; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; display: inline-block;">Reset Password</a>
+    const subject = 'Aveora Password Reset Request';
+    const bodyHtml = `
+        <p style="margin:0 0 14px;font-size:15px;">Hello <strong>${escapeHtml(user.name || 'Traveler')}</strong>,</p>
+        <p style="margin:0 0 18px;font-size:14px;color:#475569;line-height:1.6;">
+            We received a request to reset your password for your Aveora account. Click the button below to choose a new password:
+        </p>
+        <div style="text-align:center;margin:24px 0;">
+            <a href="${resetUrl}" style="background:#080E0B;color:#F3F1E9;padding:12px 24px;text-decoration:none;border-radius:8px;font-weight:700;display:inline-block;">Reset Password</a>
         </div>
-        <p style="color: #64748b; font-size: 13px;">This link will expire in 15 minutes. If you did not make this request, you can safely ignore this email.</p>
-    </div>
+        <p style="color:#64748b;font-size:13px;">This link will expire in 15 minutes. If you did not make this request, you can safely ignore this email.</p>
     `;
+
+    const html = renderAveoraLayout({
+        title: 'Password Reset Request',
+        subtitle: 'Account Security',
+        bodyHtml
+    });
 
     return sendEmail({
         to: user.email,
@@ -229,21 +574,25 @@ async function sendPasswordResetEmail({ user, resetToken }) {
 }
 
 /**
- * Send payment receipt email
+ * Send payment receipt email.
  */
 async function sendPaymentNotification({ user, booking, transaction }) {
-    if (!user || !user.email) return;
+    if (!user || !user.email) return { success: false, error: 'User email is required.' };
 
-    const subject = `💳 AEVORA Payment Receipt: ₹${transaction.amount || booking.ticket_fare}`;
-    const html = `
-    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px;">
-        <h2 style="color: #0f172a;">Payment Confirmation</h2>
-        <p>Dear ${user.name || 'Traveler'},</p>
-        <p>Your payment of <strong>₹${transaction.amount || booking.ticket_fare}</strong> has been successfully processed.</p>
-        <p><strong>Transaction ID:</strong> ${transaction.transaction_id || transaction.id}</p>
-        <p><strong>Booking Reference:</strong> ${booking.booking_reference}</p>
-    </div>
+    const amount = transaction.amount || booking.ticket_fare;
+    const subject = `Aveora Payment Receipt: ₹${amount}`;
+    const bodyHtml = `
+        <p style="margin:0 0 14px;font-size:15px;">Dear <strong>${escapeHtml(user.name || 'Traveler')}</strong>,</p>
+        <p style="margin:0 0 14px;font-size:14px;color:#475569;">Your payment of <strong>₹${escapeHtml(amount)}</strong> has been successfully processed.</p>
+        <p style="margin:4px 0;font-size:13px;"><strong>Transaction ID:</strong> ${escapeHtml(transaction.transaction_id || transaction.id)}</p>
+        <p style="margin:4px 0;font-size:13px;"><strong>Booking Reference:</strong> ${escapeHtml(booking.booking_reference)}</p>
     `;
+
+    const html = renderAveoraLayout({
+        title: 'Payment Confirmation',
+        subtitle: `Reference ${booking.booking_reference}`,
+        bodyHtml
+    });
 
     return sendEmail({
         to: user.email,
@@ -254,11 +603,11 @@ async function sendPaymentNotification({ user, booking, transaction }) {
 }
 
 /**
- * Send MakeMyTrip-style hotel stay confirmation & itemized tax invoice email
+ * Send hotel stay confirmation & itemized tax invoice email.
  */
 async function sendHotelInvoiceEmail({ user, reservation }) {
     const recipient = (reservation && reservation.guestEmail) || (user && user.email);
-    if (!recipient) return { sent: false, reason: 'No recipient email' };
+    if (!recipient) return { success: false, sent: false, reason: 'No recipient email' };
 
     const refCode = reservation.bookingReference || reservation.id;
     const pricing = reservation.pricing || {};
@@ -268,57 +617,51 @@ async function sendHotelInvoiceEmail({ user, reservation }) {
     const taxes = Number(pricing.taxes || 0);
     const grandTotal = Number(pricing.grandTotal || 0);
 
-    const subject = `🏨 AEVORA Stay Invoice & Confirmation: ${reservation.hotelName} (${refCode})`;
-    const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 620px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
-        <div style="background: #080E0B; color: #F3F1E9; padding: 24px 28px;">
-            <div style="font-size: 18px; letter-spacing: 0.16em; text-transform: uppercase; color: #C8AD80; font-weight: 600;">AVEORA STAYS</div>
-            <div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">Booking Confirmation &amp; Tax Invoice</div>
+    const subject = `Aveora Stay Invoice & Confirmation: ${reservation.hotelName} (${refCode})`;
+    const bodyHtml = `
+        <p style="margin-top:0;">Dear <strong>${escapeHtml(reservation.guestName || user?.name || 'Traveler')}</strong>,</p>
+        <p style="color:#475569;font-size:14px;">Your stay reservation at <strong>${escapeHtml(reservation.hotelName)}</strong> (${escapeHtml(reservation.city || 'India')}) is <strong>${escapeHtml(reservation.status)}</strong>.</p>
+        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:16px;margin:18px 0;font-size:13px;">
+            <p style="margin:4px 0;"><strong>Booking Reference:</strong> ${escapeHtml(refCode)}</p>
+            <p style="margin:4px 0;"><strong>Room Category:</strong> ${escapeHtml(reservation.roomType)} (${Number(reservation.unitsCount || 1)} unit, ${Number(reservation.guestsCount || 1)} guest)</p>
+            <p style="margin:4px 0;"><strong>Check-In:</strong> ${escapeHtml(reservation.checkInDate)} &nbsp;|&nbsp; <strong>Check-Out:</strong> ${escapeHtml(reservation.checkOutDate)} (${Number(reservation.nights)} night/s)</p>
+            <p style="margin:4px 0;"><strong>Meal Plan:</strong> ${escapeHtml(reservation.mealPlan || 'Room Only')}</p>
+            <p style="margin:4px 0;"><strong>Payment Mode:</strong> ${escapeHtml(reservation.paymentMethod || 'Pay at Property')} (${escapeHtml(reservation.paymentStatus)})</p>
         </div>
-        <div style="padding: 24px 28px; color: #0f172a;">
-            <p style="margin-top: 0;">Dear <strong>${reservation.guestName || user?.name || 'Traveler'}</strong>,</p>
-            <p style="color: #475569; font-size: 14px;">Your stay reservation at <strong>${reservation.hotelName}</strong> (${reservation.city || 'India'}) is <strong>${reservation.status}</strong>.</p>
-
-            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 18px 0; font-size: 13px;">
-                <p style="margin: 4px 0;"><strong>Booking Reference:</strong> ${refCode}</p>
-                <p style="margin: 4px 0;"><strong>Room Category:</strong> ${reservation.roomType} (${reservation.unitsCount || 1} unit, ${reservation.guestsCount || 1} guest)</p>
-                <p style="margin: 4px 0;"><strong>Check-In:</strong> ${reservation.checkInDate} &nbsp;|&nbsp; <strong>Check-Out:</strong> ${reservation.checkOutDate} (${reservation.nights} night/s)</p>
-                <p style="margin: 4px 0;"><strong>Meal Plan:</strong> ${reservation.mealPlan || 'Room Only'}</p>
-                <p style="margin: 4px 0;"><strong>Payment Mode:</strong> ${reservation.paymentMethod || 'Pay at Property'} (${reservation.paymentStatus})</p>
-            </div>
-
-            <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px;">
-                <thead>
-                    <tr style="background: #f1f5f9;">
-                        <th style="padding: 10px; text-align: left; border-bottom: 1px solid #e2e8f0;">Invoice Item</th>
-                        <th style="padding: 10px; text-align: right; border-bottom: 1px solid #e2e8f0;">Amount</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">Base Room Charges (${reservation.nights} night/s)</td>
-                        <td style="padding: 10px; text-align: right; border-bottom: 1px solid #e2e8f0;">₹${baseTotal.toLocaleString('en-IN')}</td>
-                    </tr>
-                    ${mealsTotal > 0 ? `<tr><td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">Meal Plan</td><td style="padding: 10px; text-align: right; border-bottom: 1px solid #e2e8f0;">₹${mealsTotal.toLocaleString('en-IN')}</td></tr>` : ''}
-                    ${discount > 0 ? `<tr><td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">Promo Discount ${pricing.promoCode ? `(${pricing.promoCode})` : ''}</td><td style="padding: 10px; text-align: right; color: #15803d; border-bottom: 1px solid #e2e8f0;">-₹${discount.toLocaleString('en-IN')}</td></tr>` : ''}
-                    <tr>
-                        <td style="padding: 10px; border-bottom: 1px solid #e2e8f0;">GST (12%)</td>
-                        <td style="padding: 10px; text-align: right; border-bottom: 1px solid #e2e8f0;">₹${taxes.toLocaleString('en-IN')}</td>
-                    </tr>
-                    <tr style="background: #080E0B; color: #F3F1E9; font-weight: 700;">
-                        <td style="padding: 12px 10px;">Grand Total</td>
-                        <td style="padding: 12px 10px; text-align: right; color: #C8AD80;">₹${grandTotal.toLocaleString('en-IN')}</td>
-                    </tr>
-                </tbody>
-            </table>
-
-            <p style="font-size: 12px; color: #64748b; margin-top: 18px;">
-                Check-In Token: <code style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px;">${reservation.qrCheckInCode}</code><br/>
-                You can also view this booking &amp; download the invoice anytime from your Aveora <strong>My Bookings</strong> menu.
-            </p>
-        </div>
-    </div>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:12px;">
+            <thead>
+                <tr style="background:#f1f5f9;">
+                    <th style="padding:10px;text-align:left;border-bottom:1px solid #e2e8f0;">Invoice Item</th>
+                    <th style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0;">Amount</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td style="padding:10px;border-bottom:1px solid #e2e8f0;">Base Room Charges (${Number(reservation.nights)} night/s)</td>
+                    <td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0;">₹${baseTotal.toLocaleString('en-IN')}</td>
+                </tr>
+                ${mealsTotal > 0 ? `<tr><td style="padding:10px;border-bottom:1px solid #e2e8f0;">Meal Plan</td><td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0;">₹${mealsTotal.toLocaleString('en-IN')}</td></tr>` : ''}
+                ${discount > 0 ? `<tr><td style="padding:10px;border-bottom:1px solid #e2e8f0;">Promo Discount ${pricing.promoCode ? `(${escapeHtml(pricing.promoCode)})` : ''}</td><td style="padding:10px;text-align:right;color:#15803d;border-bottom:1px solid #e2e8f0;">-₹${discount.toLocaleString('en-IN')}</td></tr>` : ''}
+                <tr>
+                    <td style="padding:10px;border-bottom:1px solid #e2e8f0;">GST (12%)</td>
+                    <td style="padding:10px;text-align:right;border-bottom:1px solid #e2e8f0;">₹${taxes.toLocaleString('en-IN')}</td>
+                </tr>
+                <tr style="background:#080E0B;color:#F3F1E9;font-weight:700;">
+                    <td style="padding:12px 10px;">Grand Total</td>
+                    <td style="padding:12px 10px;text-align:right;color:#C8AD80;">₹${grandTotal.toLocaleString('en-IN')}</td>
+                </tr>
+            </tbody>
+        </table>
+        <p style="font-size:12px;color:#64748b;margin-top:18px;">
+            Check-In Token: <code style="background:#f1f5f9;padding:2px 6px;border-radius:4px;">${escapeHtml(reservation.qrCheckInCode)}</code>
+        </p>
     `;
+
+    const html = renderAveoraLayout({
+        title: 'Stay Confirmation & Tax Invoice',
+        subtitle: reservation.hotelName,
+        bodyHtml
+    });
 
     return sendEmail({
         to: recipient,
@@ -330,10 +673,17 @@ async function sendHotelInvoiceEmail({ user, reservation }) {
 
 module.exports = {
     sendEmail,
+    sendPasswordResetOtpEmail,
+    sendPasswordChangedEmail,
     sendBookingConfirmation,
+    sendBookingCancellationEmail,
     sendPasswordResetEmail,
     sendPaymentNotification,
     sendHotelInvoiceEmail,
     isSmtpConfigured,
-    getTransporter
+    getSmtpConfig,
+    getTransporter,
+    resetTransporter,
+    verifySmtpConnection,
+    getEmailDiagnostics
 };

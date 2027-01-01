@@ -13,6 +13,7 @@ const {
     passkeyLoginChallenge,
     passkeyLoginVerify,
     forgotPassword,
+    verifyResetOtp,
     resetPassword,
     resendOtp,
     sendVerificationOtp,
@@ -27,8 +28,9 @@ router.post('/login', loginLimiter, validateRequest(schemas.login), loginUser);
 router.post('/admin/login', loginLimiter, validateRequest(schemas.adminLogin), adminLogin);
 router.post('/admin/register', registerLimiter, optionalProtect, validateRequest(schemas.adminRegister), registerAdmin);
 router.post('/refresh', refreshSession);
-router.post('/forgot-password', otpLimiter, forgotPassword);
-router.post('/reset-password', otpLimiter, resetPassword);
+router.post('/forgot-password', otpLimiter, validateRequest(schemas.forgotPassword), forgotPassword);
+router.post('/verify-reset-otp', otpLimiter, validateRequest(schemas.verifyResetOtp), verifyResetOtp);
+router.post('/reset-password', otpLimiter, validateRequest(schemas.resetPassword), resetPassword);
 router.post('/resend-otp', otpLimiter, resendOtp);
 router.post('/otp/send', protect, otpLimiter, sendVerificationOtp);
 router.post('/otp/verify', protect, otpLimiter, confirmVerificationOtp);

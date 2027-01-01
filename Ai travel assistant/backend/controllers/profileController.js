@@ -3,7 +3,7 @@ const { User, Trip, Booking, Analytics, UserActivityLog, Train, TrainSchedule, T
 const { Op } = require('sequelize');
 const { generateBookingReference, transitionBookingState, BOOKING_STATUSES, PAYMENT_STATUSES, expirePendingBookings } = require('../services/bookingLifecycleService');
 const n8nService = require('../services/n8nService');
-const { sendBookingConfirmation } = require('../services/emailService');
+const { sendBookingConfirmation, sendBookingCancellationEmail } = require('../services/emailService');
 const { calculateRailwayFare, estimateRailDistance, calculateJourneyRailwayFare } = require('../utils/railwayFareCalculator');
 const { trainRunsOnDate } = require('../services/routeValidationEngine');
 const { resolveStation } = require('../services/stationResolver');
@@ -949,6 +949,16 @@ const cancelBooking = async (req, res) => {
         console.error('Failed to sync analytics on cancel:', err.message);
       }
     }
+
+    sendBookingCancellationEmail({
+      user: req.user,
+      booking,
+      refundAmount: refundBreakdown ? refundBreakdown.refundAmount : 0,
+      cancellationCharge: refundBreakdown ? refundBreakdown.cancellationCharge : 0,
+      reason: 'User cancelled booking via My Trips'
+    }).catch((err) => {
+      console.warn('[Cancel Booking Email Warning]:', err.message);
+    });
 
     res.json({
       message: wasPaid 

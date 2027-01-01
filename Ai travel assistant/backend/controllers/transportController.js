@@ -5,6 +5,7 @@ const { Op } = require('sequelize');
 const {
   sequelize,
   City,
+  User,
   TransportOperator,
   TransportRoute,
   TransportService,
@@ -15,6 +16,7 @@ const {
   Wallet,
   WalletTransaction,
 } = require('../models');
+const { sendBookingCancellationEmail } = require('../services/emailService');
 const {
   fetchFromPostgres,
   fetchFromExternalProviders,
@@ -727,6 +729,18 @@ exports.cancelTransportBooking = async (req, res) => {
 
     await t.commit();
     await delPattern('cache:transport:search:*');
+
+    const userRecord = req.user?.email ? req.user : await User.findByPk(req.user.id).catch(() => null);
+    if (userRecord && userRecord.email) {
+      sendBookingCancellationEmail({
+        user: userRecord,
+        booking,
+        refundAmount: refundedAmount,
+        reason: 'User cancelled transport booking'
+      }).catch((err) => {
+        console.warn('[Cancel Transport Email Warning]:', err.message);
+      });
+    }
 
     return res.json({
       success: true,

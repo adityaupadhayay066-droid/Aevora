@@ -35,6 +35,30 @@ const passwordUpdateSchema = z.object({
   newPassword: z.string().min(1, "Password is required").max(128).regex(SPECIAL_CHAR_REGEX, SPECIAL_CHAR_MESSAGE)
 }).passthrough();
 
+const forgotPasswordSchema = z.object({
+  email: z.string().email("Valid email address is required").trim().toLowerCase()
+}).passthrough();
+
+const verifyResetOtpSchema = z.object({
+  email: z.string().email("Valid email address is required").trim().toLowerCase(),
+  otp: z.string().trim().regex(/^\d{6}$/, "A valid 6-digit verification code is required")
+}).passthrough();
+
+const resetPasswordSchema = z.object({
+  email: z.string().email("Valid email address is required").trim().toLowerCase().optional(),
+  token: z.string().min(1).optional(),
+  resetToken: z.string().min(1).optional(),
+  otp: z.string().trim().regex(/^\d{6}$/, "A valid 6-digit verification code is required").optional(),
+  password: z.string().min(8, "Password must be at least 8 characters").max(128, "Password too long").regex(SPECIAL_CHAR_REGEX, SPECIAL_CHAR_MESSAGE).optional(),
+  newPassword: z.string().min(8, "Password must be at least 8 characters").max(128, "Password too long").regex(SPECIAL_CHAR_REGEX, SPECIAL_CHAR_MESSAGE).optional()
+}).passthrough().refine(
+  (data) => Boolean(data.password || data.newPassword),
+  { message: "New password is required", path: ["newPassword"] }
+).refine(
+  (data) => Boolean(data.token || data.resetToken || (data.email && data.otp)),
+  { message: "Either a reset token or email with 6-digit OTP is required", path: ["resetToken"] }
+);
+
 // ─── Middleware Factory ───
 const validateRequest = (schema) => {
   return (req, res, next) => {
@@ -63,6 +87,9 @@ module.exports = {
     login: loginSchema,
     adminLogin: adminLoginSchema,
     adminRegister: adminRegisterSchema,
-    passwordUpdate: passwordUpdateSchema
+    passwordUpdate: passwordUpdateSchema,
+    forgotPassword: forgotPasswordSchema,
+    verifyResetOtp: verifyResetOtpSchema,
+    resetPassword: resetPasswordSchema
   }
 };
