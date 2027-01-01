@@ -65,19 +65,8 @@ export default function BookingModal({
       id: i,
     }))
   );
-  const { user } = useAuth();
   const [localError, setLocalError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
-  const [selectedPayMethod, setSelectedPayMethod] = useState('card');
-  const [paymentBusy, setPaymentBusy] = useState(false);
-  const [paymentStage, setPaymentStage] = useState('');
-  const [paymentState, setPaymentState] = useState(null);
-  const [paymentError, setPaymentError] = useState('');
-  const [pdfBusy, setPdfBusy] = useState(false);
-  const [emailBusy, setEmailBusy] = useState(false);
-  const [emailStatus, setEmailStatus] = useState(null);
-  const [walletInfo, setWalletInfo] = useState(null);
-  const [walletLoading, setWalletLoading] = useState(false);
 
   // Lock background/body scrolling while reservation modal is open and restore cleanly on close/unmount
   useEffect(() => {
@@ -97,41 +86,6 @@ export default function BookingModal({
     };
   }, [isOpen]);
 
-  useEffect(() => {
-    if (!isOpen || step !== 4) return;
-    setWalletLoading(true);
-    walletApi
-      .getWallet()
-      .then((res) => setWalletInfo(res?.data?.wallet || null))
-      .catch(() => setWalletInfo(null))
-      .finally(() => setWalletLoading(false));
-  }, [isOpen, step]);
-
-  const handleWalletCheckout = async () => {
-    const bookingId = confirmation?.booking?.id;
-    if (!bookingId || confirmation?.mode !== 'live' || paymentBusy) return;
-    setPaymentBusy(true);
-    setPaymentError('');
-    setPaymentStage('Verifying and debiting Aveora Wallet...');
-    try {
-      const res = await walletApi.payBooking({ booking_id: bookingId });
-      setWalletInfo(res.data?.wallet || null);
-      setPaymentState({
-        verified: true,
-        failed: false,
-        cancelled: false,
-        message: res.data?.message || 'Payment verified & reservation confirmed via Aveora Wallet.',
-      });
-      window.dispatchEvent(new CustomEvent('aveora:data-changed'));
-    } catch (err) {
-      const msg = err?.response?.data?.message || 'Unable to complete wallet payment.';
-      setPaymentError(msg);
-      setPaymentState({ verified: false, failed: true, message: msg });
-    } finally {
-      setPaymentBusy(false);
-      setPaymentStage('');
-    }
-  };
   const modalRef = useRef(null);
   const reducedMotion = usePrefersReducedMotion();
 
@@ -140,14 +94,6 @@ export default function BookingModal({
       setStep(1);
       setLocalError('');
       setConfirmation(null);
-      setSelectedPayMethod('card');
-      setPaymentBusy(false);
-      setPaymentStage('');
-      setPaymentState(null);
-      setPaymentError('');
-      setPdfBusy(false);
-      setEmailBusy(false);
-      setEmailStatus(null);
       const classOptions = route?.availableClasses?.length ? route.availableClasses : ['3A'];
       setTravelClass(classOptions.includes(defaultClass) ? defaultClass : classOptions[0]);
       setPassengerList(
@@ -233,86 +179,6 @@ export default function BookingModal({
       setConfirmation(res);
       setStep(4);
       onBookingCompleted?.(res);
-    }
-  };
-
-  const handleCheckoutNow = async (methodOverride) => {
-    const bookingId = confirmation?.booking?.id;
-    if (!bookingId || confirmation?.mode !== 'live' || paymentBusy) return;
-    const methodToUse = methodOverride || selectedPayMethod;
-    if (methodToUse === 'wallet') {
-      return handleWalletCheckout();
-    }
-    setPaymentBusy(true);
-    setPaymentError('');
-    setPaymentStage('Creating server payment order...');
-    try {
-      const result = await initiateBookingCheckout({
-        bookingId,
-        preferredMethod: methodToUse,
-        prefill: {
-          name: user?.name || passengerList[0]?.name,
-          email: user?.email,
-          contact: user?.phone || user?.phone_number,
-        },
-        onStatusChange: (stage) => {
-          if (stage === 'creating-order') setPaymentStage('Creating server payment order...');
-          else if (stage === 'recording-pending') setPaymentStage('Recording gateway status...');
-          else if (stage === 'verifying-signature') setPaymentStage('Verifying Razorpay signature...');
-        },
-      });
-      setPaymentState(result);
-      if (result?.failed) {
-        setPaymentError(result.message || 'Payment failed.');
-      }
-    } catch (err) {
-      const msg = err?.message || 'Unable to complete payment checkout.';
-      setPaymentError(msg);
-      setPaymentState({ verified: false, failed: true, message: msg });
-    } finally {
-      setPaymentBusy(false);
-      setPaymentStage('');
-    }
-  };
-
-  const handleResendTicketEmail = async () => {
-    const bookingId = confirmation?.booking?.id;
-    if (!bookingId || emailBusy) return;
-    setEmailBusy(true);
-    setEmailStatus(null);
-    try {
-      const res = await bookingApi.resendTicketEmail(bookingId);
-      setEmailStatus({ ok: true, message: res?.data?.message || 'Confirmed ticket sent to your registered email.' });
-    } catch (err) {
-      setEmailStatus({
-        ok: false,
-        message: err?.response?.data?.message || 'Unable to send ticket email right now. Your booking remains confirmed.',
-      });
-    } finally {
-      setEmailBusy(false);
-    }
-  };
-
-  const handleDownloadTicketPdf = async () => {
-    const bookingId = confirmation?.booking?.id;
-    if (!bookingId) return;
-    setPdfBusy(true);
-    setPaymentError('');
-    try {
-      const res = await bookingApi.getTicketPdf(bookingId);
-      const blob = new Blob([res.data], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Aveora-Ticket-${confirmation.booking?.booking_reference || bookingId}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      setPaymentError(err?.response?.data?.message || 'Unable to download PDF e-ticket.');
-    } finally {
-      setPdfBusy(false);
     }
   };
 
