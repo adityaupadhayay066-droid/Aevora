@@ -326,6 +326,13 @@ exports.payBookingWithWallet = async (req, res) => {
       );
 
       await t.commit();
+
+      // Trigger ticket email & confirmation side effects non-blockingly after commit
+      const { processBookingConfirmationSideEffects } = require('../services/bookingConfirmationService');
+      processBookingConfirmationSideEffects({ bookingId: booking.id, user: req.user }).catch((e) => {
+        console.warn('[Wallet] Confirmation side effects notice:', e.message);
+      });
+
       return res.json({
         success: true,
         message: `Booking ${booking.booking_reference || `#${booking.id}`} confirmed & paid via Aveora Wallet.`,

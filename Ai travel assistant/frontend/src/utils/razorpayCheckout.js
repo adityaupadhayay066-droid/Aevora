@@ -36,11 +36,12 @@ export function loadRazorpayScript() {
 
 /**
  * Initiates a server-authoritative payment order for an Express booking
- * and executes Razorpay Checkout verification when backend Razorpay keys are configured.
- * Never fabricates a payment signature or simulated success response.
+ * and executes Razorpay Standard Checkout verification when backend Razorpay keys are configured.
+ * Supports Card (Visa/Mastercard/RuPay + Bank OTP), dynamic UPI QR/App intent, and Net Banking.
  */
 export async function initiateBookingCheckout({
   bookingId,
+  preferredMethod = 'all',
   prefill = {},
   onStatusChange,
 }) {
@@ -74,12 +75,48 @@ export async function initiateBookingCheckout({
       pending: true,
       order,
       paymentStatus,
-      message: `Payment order ${order.order_id} prepared (status: Pending). Configure RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET in backend .env to enable live Razorpay popup capture.`,
+      message: `Payment order ${order.order_id} prepared (Pending Payment). Configure RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET on the backend to enable Razorpay checkout.`,
     };
   }
 
-  // Open real Razorpay Checkout popup when keys are configured on backend
   const RazorpayCtor = await loadRazorpayScript();
+
+  const methodConfigMap = {
+    card: {
+      display: {
+        blocks: {
+          cards: { name: 'Pay with Card', instruments: [{ method: 'card' }] },
+        },
+        sequence: ['block.cards'],
+        preferences: { show_default_blocks: true },
+      },
+    },
+    upi: {
+      display: {
+        blocks: {
+          upi: { name: 'Pay with UPI (QR / UPI App)', instruments: [{ method: 'upi' }] },
+        },
+        sequence: ['block.upi'],
+        preferences: { show_default_blocks: true },
+      },
+    },
+    netbanking: {
+      display: {
+        blocks: {
+          netbanking: { name: 'Pay with Net Banking', instruments: [{ method: 'netbanking' }] },
+        },
+        sequence: ['block.netbanking'],
+        preferences: { show_default_blocks: true },
+      },
+    },
+  };
+
+  const methodLabelMap = {
+    card: 'Card',
+    upi: 'UPI',
+    netbanking: 'Net Banking',
+    all: 'Razorpay',
+  };
 
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -96,6 +133,7 @@ export async function initiateBookingCheckout({
         email: prefill.email || undefined,
         contact: prefill.contact || undefined,
       },
+      ...(methodConfigMap[preferredMethod] ? { config: methodConfigMap[preferredMethod] } : {}),
       theme: { color: '#C4A77D' },
       modal: {
         ondismiss: async () => {
@@ -108,14 +146,14 @@ export async function initiateBookingCheckout({
               cancelled: true,
               order,
               paymentStatus: statusRes?.data || statusRes,
-              message: 'Payment checkout closed before completion. Booking remains Pending.',
+              message: 'Payment checkout was closed before completion. Your reservation remains Pending Payment.',
             });
           } catch {
             resolve({
               verified: false,
               cancelled: true,
               order,
-              message: 'Payment checkout dismissed.',
+              message: 'Payment checkout was cancelled. Your reservation remains Pending Payment.',
             });
           }
         },
@@ -127,11 +165,11 @@ export async function initiateBookingCheckout({
           onStatusChange?.('verifying-signature');
           const txRes = await bookingApi.createTransaction({
             booking_id: bookingId,
-            payment_method: 'Razorpay',
+            payment_method: methodLabelMap[preferredMethod] || 'Razorpay',
             gateway_payment_id: rzpResponse.razorpay_payment_id,
             gateway_order_id: rzpResponse.razorpay_order_id,
             gateway_signature: rzpResponse.razorpay_signature,
-            details: `Verified Razorpay checkout for ${order.booking_reference || bookingId}`,
+            details: `Verified Razorpay (${methodLabelMap[preferredMethod] || 'Checkout'}) for ${order.booking_reference || bookingId}`,
           });
           const statusRes = await bookingApi.getPaymentStatus(bookingId);
           window.dispatchEvent(new CustomEvent('aveora:data-changed'));
@@ -141,13 +179,41 @@ export async function initiateBookingCheckout({
             order,
             transaction: txRes?.data?.transaction || txRes?.data,
             paymentStatus: statusRes?.data || statusRes,
-            message: txRes?.data?.message || 'Payment verified and booking confirmed.',
+            message: txRes?.data?.message || 'Payment verified and reservation confirmed.',
           });
         } catch (err) {
           reject(new Error(err?.response?.data?.message || 'Server signature verification failed.'));
         }
       },
     });
+
+    if (typeof rzp.on === 'function') {
+      rzp.on('payment.failed', async (failEvt) => {
+        if (settled) return;
+        settled = true;
+        const reason =
+          failEvt?.error?.description ||
+          failEvt?.error?.reason ||
+          'Payment failed at the bank or gateway.';
+        try {
+          await bookingApi.createTransaction({
+            booking_id: bookingId,
+            gateway_order_id: order.order_id,
+            payment_method: methodLabelMap[preferredMethod] || 'Razorpay',
+            status: 'Failed',
+            details: reason,
+          });
+        } catch {
+          // Non-fatal
+        }
+        resolve({
+          verified: false,
+          failed: true,
+          order,
+          message: reason,
+        });
+      });
+    }
 
     rzp.open();
   });

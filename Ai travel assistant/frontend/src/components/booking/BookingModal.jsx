@@ -8,12 +8,17 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Building2,
   Calendar,
+  Clock,
   CreditCard,
   Download,
   Loader2,
+  Mail,
   MapPin,
+  QrCode,
   Receipt,
+  RefreshCw,
   Wallet,
 } from 'lucide-react';
 import { calculateFareBreakdown } from '../../data/multiModalCatalog';
@@ -65,92 +70,65 @@ export default function BookingModal({
   const { user } = useAuth();
   const [localError, setLocalError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
+  const [selectedPayMethod, setSelectedPayMethod] = useState('card');
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [paymentStage, setPaymentStage] = useState('');
   const [paymentState, setPaymentState] = useState(null);
   const [paymentError, setPaymentError] = useState('');
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [emailStatus, setEmailStatus] = useState(null);
   const [walletInfo, setWalletInfo] = useState(null);
-  const [bookingOtpSent, setBookingOtpSent] = useState(false);
-  const [bookingOtpCode, setBookingOtpCode] = useState('');
-  const [bookingOtpVerified, setBookingOtpVerified] = useState(false);
-  const [bookingOtpBusy, setBookingOtpBusy] = useState(false);
-  const [bookingOtpCooldown, setBookingOtpCooldown] = useState(0);
-  const [bookingOtpMsg, setBookingOtpMsg] = useState('');
-  const [bookingOtpError, setBookingOtpError] = useState('');
-  const [maskedBookingEmail, setMaskedBookingEmail] = useState('');
+  const [walletLoading, setWalletLoading] = useState(false);
 
+  // Lock background/body scrolling while reservation modal is open and restore cleanly on close/unmount
   useEffect(() => {
-    if (bookingOtpCooldown <= 0) return;
-    const t = window.setInterval(() => {
-      setBookingOtpCooldown((c) => (c > 1 ? c - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(t);
-  }, [bookingOtpCooldown]);
+    if (!isOpen || typeof document === 'undefined') return undefined;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverscroll = document.body.style.overscrollBehavior;
 
-  const handleSendBookingOtp = async () => {
-    const bookingId = confirmation?.booking?.id;
-    if (!bookingId || bookingOtpBusy || bookingOtpCooldown > 0) return;
-    setBookingOtpBusy(true);
-    setBookingOtpError('');
-    setBookingOtpMsg('');
-    try {
-      const res = await bookingApi.sendBookingOtp(bookingId);
-      setBookingOtpSent(true);
-      setBookingOtpCooldown(Number(res.data?.cooldownSeconds || 60));
-      setMaskedBookingEmail(res.data?.maskedEmail || '');
-      setBookingOtpMsg(res.data?.message || 'Verification code sent to your registered email.');
-    } catch (err) {
-      const retry = err?.response?.data?.retryAfterSeconds;
-      if (retry) setBookingOtpCooldown(Number(retry));
-      setBookingOtpError(err?.response?.data?.message || 'Failed to send booking verification code.');
-    } finally {
-      setBookingOtpBusy(false);
-    }
-  };
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overscrollBehavior = 'none';
 
-  const handleVerifyBookingOtp = async () => {
-    const bookingId = confirmation?.booking?.id;
-    const cleanOtp = bookingOtpCode.replace(/\D/g, '').slice(0, 6);
-    if (!bookingId || cleanOtp.length !== 6 || bookingOtpBusy) return;
-    setBookingOtpBusy(true);
-    setBookingOtpError('');
-    setBookingOtpMsg('');
-    try {
-      const res = await bookingApi.verifyBookingOtp(bookingId, cleanOtp);
-      setBookingOtpVerified(true);
-      setBookingOtpMsg(res.data?.message || 'Email verified. Proceed to payment.');
-    } catch (err) {
-      setBookingOtpError(err?.response?.data?.message || 'Invalid or expired verification code.');
-    } finally {
-      setBookingOtpBusy(false);
-    }
-  };
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overscrollBehavior = prevBodyOverscroll;
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen || step !== 4) return;
+    setWalletLoading(true);
     walletApi
       .getWallet()
       .then((res) => setWalletInfo(res?.data?.wallet || null))
-      .catch(() => setWalletInfo(null));
+      .catch(() => setWalletInfo(null))
+      .finally(() => setWalletLoading(false));
   }, [isOpen, step]);
 
   const handleWalletCheckout = async () => {
     const bookingId = confirmation?.booking?.id;
-    if (!bookingId || confirmation?.mode !== 'live') return;
+    if (!bookingId || confirmation?.mode !== 'live' || paymentBusy) return;
     setPaymentBusy(true);
     setPaymentError('');
-    setPaymentStage('Debiting Aveora Wallet...');
+    setPaymentStage('Verifying and debiting Aveora Wallet...');
     try {
       const res = await walletApi.payBooking({ booking_id: bookingId });
       setWalletInfo(res.data?.wallet || null);
       setPaymentState({
         verified: true,
-        message: res.data?.message || 'Booking confirmed & paid via Aveora Wallet.',
+        failed: false,
+        cancelled: false,
+        message: res.data?.message || 'Payment verified & reservation confirmed via Aveora Wallet.',
       });
       window.dispatchEvent(new CustomEvent('aveora:data-changed'));
     } catch (err) {
-      setPaymentError(err?.response?.data?.message || 'Unable to complete wallet payment.');
+      const msg = err?.response?.data?.message || 'Unable to complete wallet payment.';
+      setPaymentError(msg);
+      setPaymentState({ verified: false, failed: true, message: msg });
     } finally {
       setPaymentBusy(false);
       setPaymentStage('');
@@ -164,19 +142,14 @@ export default function BookingModal({
       setStep(1);
       setLocalError('');
       setConfirmation(null);
+      setSelectedPayMethod('card');
       setPaymentBusy(false);
       setPaymentStage('');
       setPaymentState(null);
       setPaymentError('');
       setPdfBusy(false);
-      setBookingOtpSent(false);
-      setBookingOtpCode('');
-      setBookingOtpVerified(false);
-      setBookingOtpBusy(false);
-      setBookingOtpCooldown(0);
-      setBookingOtpMsg('');
-      setBookingOtpError('');
-      setMaskedBookingEmail('');
+      setEmailBusy(false);
+      setEmailStatus(null);
       const classOptions = route?.availableClasses?.length ? route.availableClasses : ['3A'];
       setTravelClass(classOptions.includes(defaultClass) ? defaultClass : classOptions[0]);
       setPassengerList(
@@ -265,15 +238,20 @@ export default function BookingModal({
     }
   };
 
-  const handleCheckoutNow = async () => {
+  const handleCheckoutNow = async (methodOverride) => {
     const bookingId = confirmation?.booking?.id;
-    if (!bookingId || confirmation?.mode !== 'live') return;
+    if (!bookingId || confirmation?.mode !== 'live' || paymentBusy) return;
+    const methodToUse = methodOverride || selectedPayMethod;
+    if (methodToUse === 'wallet') {
+      return handleWalletCheckout();
+    }
     setPaymentBusy(true);
     setPaymentError('');
-    setPaymentStage('Preparing gateway order...');
+    setPaymentStage('Creating server payment order...');
     try {
       const result = await initiateBookingCheckout({
         bookingId,
+        preferredMethod: methodToUse,
         prefill: {
           name: user?.name || passengerList[0]?.name,
           email: user?.email,
@@ -286,11 +264,34 @@ export default function BookingModal({
         },
       });
       setPaymentState(result);
+      if (result?.failed) {
+        setPaymentError(result.message || 'Payment failed.');
+      }
     } catch (err) {
-      setPaymentError(err?.message || 'Unable to complete payment checkout.');
+      const msg = err?.message || 'Unable to complete payment checkout.';
+      setPaymentError(msg);
+      setPaymentState({ verified: false, failed: true, message: msg });
     } finally {
       setPaymentBusy(false);
       setPaymentStage('');
+    }
+  };
+
+  const handleResendTicketEmail = async () => {
+    const bookingId = confirmation?.booking?.id;
+    if (!bookingId || emailBusy) return;
+    setEmailBusy(true);
+    setEmailStatus(null);
+    try {
+      const res = await bookingApi.resendTicketEmail(bookingId);
+      setEmailStatus({ ok: true, message: res?.data?.message || 'Confirmed ticket sent to your registered email.' });
+    } catch (err) {
+      setEmailStatus({
+        ok: false,
+        message: err?.response?.data?.message || 'Unable to send ticket email right now. Your booking remains confirmed.',
+      });
+    } finally {
+      setEmailBusy(false);
     }
   };
 
@@ -330,8 +331,8 @@ export default function BookingModal({
         ref={modalRef}
         className="w-full max-w-2xl rounded-xl bg-[#0B111A] border border-white/[0.14] shadow-[0_28px_80px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col max-h-[90dvh]"
       >
-        {/* Header + 4-Step Indicator */}
-        <div className="px-6 py-4 bg-[#060A10] border-b border-white/[0.08] space-y-3">
+        {/* Header + 4-Step Indicator (fixed at top while body scrolls) */}
+        <div className="shrink-0 px-6 py-4 bg-[#060A10] border-b border-white/[0.08] space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div>
               <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#C7AD85] block">
@@ -375,8 +376,11 @@ export default function BookingModal({
           </div>
         </div>
 
-        {/* Body */}
-        <div className="p-6 overflow-y-auto space-y-4">
+        {/* Body (isolated internal scroll container with overscroll-contain) */}
+        <div
+          className="flex-1 min-h-0 p-6 overflow-y-auto overscroll-contain space-y-4"
+          onWheel={(e) => e.stopPropagation()}
+        >
           {displayError && step !== 4 && (
             <div
               role="alert"
@@ -685,207 +689,280 @@ export default function BookingModal({
             </div>
           )}
 
-          {/* STEP 4: Confirmation */}
-          {step === 4 && confirmation && (
-            <div className="py-5 text-center space-y-5">
-              <div className="w-12 h-12 rounded-full bg-[#C7AD85]/15 border border-[#C7AD85]/45 flex items-center justify-center mx-auto text-[#C7AD85]">
-                <CheckCircle2 className="w-6 h-6" />
-              </div>
-              <div>
-                <h4 className="font-atelier text-3xl font-normal text-white">
-                  Reservation Confirmed
-                </h4>
-                <p className="text-xs font-mono tabular-nums text-[#C7AD85] mt-1.5">
-                  Reference: {confirmation.booking?.booking_reference || confirmation.booking?.pnr}
-                </p>
-                <p className="text-xs text-[#B8BEC7] mt-2 max-w-md mx-auto leading-relaxed">
-                  {confirmation.mode === 'live'
-                    ? `Persisted to your Aveora backend reservation ledger. Current settlement status: ${
-                        paymentState?.verified
-                          ? 'Paid (Verified)'
-                          : paymentState?.paymentStatus?.payment_status ||
-                            confirmation.booking?.payment_status ||
-                            'Pending'
-                      }.`
-                    : 'Saved locally to your itinerary preview tracker (multi-modal/offline estimate).'}
-                </p>
+          {/* STEP 4: Conditional Confirmation & Payment Flow */}
+          {step === 4 && confirmation && (() => {
+            const payableAmount = Number(confirmation.booking?.ticket_fare || fareSummary.grandTotal || 0);
+            const isLiveBooking = confirmation.mode === 'live' && Boolean(confirmation.booking?.id);
+            const isPaidAndConfirmed =
+              Boolean(paymentState?.verified) ||
+              (confirmation.booking?.payment_status === 'Paid' && confirmation.booking?.booking_status === 'Confirmed');
+            const isPaymentFailed = Boolean(paymentState?.failed);
+            const isPaymentCancelled = Boolean(paymentState?.cancelled);
+            const walletBalance = Number(walletInfo?.balance || 0);
+            const walletActive = walletInfo?.status === 'ACTIVE';
+            const walletSufficient = Boolean(walletInfo) && walletActive && walletBalance >= payableAmount;
+
+            return (
+            <div className="py-2 space-y-5">
+              {/* Top Status Header */}
+              <div className="text-center space-y-2">
+                {paymentBusy ? (
+                  <>
+                    <div className="w-12 h-12 rounded-full bg-[#C7AD85]/15 border border-[#C7AD85]/45 flex items-center justify-center mx-auto text-[#C7AD85]">
+                      <Loader2 className="w-6 h-6 animate-spin" />
+                    </div>
+                    <h4 className="font-atelier text-3xl font-normal text-white">Payment Processing</h4>
+                    <p className="text-xs text-[#B8BEC7] max-w-md mx-auto">
+                      {paymentStage || 'Please wait while we verify your transaction.'}
+                    </p>
+                  </>
+                ) : isPaidAndConfirmed ? (
+                  <>
+                    <div className="w-12 h-12 rounded-full bg-[#0F2419] border border-[#4E8B63]/60 flex items-center justify-center mx-auto text-[#6EE7B7]">
+                      <CheckCircle2 className="w-6 h-6" />
+                    </div>
+                    <h4 className="font-atelier text-3xl font-normal text-white">Reservation Confirmed</h4>
+                    <p className="text-xs font-mono tabular-nums text-[#C7AD85]">
+                      Reference: {confirmation.booking?.booking_reference || confirmation.booking?.pnr}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#0F1D18] border border-[#4E8B63]/50 font-mono text-[10px] uppercase tracking-wider text-[#6EE7B7]">
+                        Payment Status: Paid
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#C7AD85]/15 border border-[#C7AD85]/45 font-mono text-[10px] uppercase tracking-wider text-[#C7AD85]">
+                        Booking Status: Confirmed
+                      </span>
+                    </div>
+                  </>
+                ) : isPaymentFailed || isPaymentCancelled ? (
+                  <>
+                    <div className="w-12 h-12 rounded-full bg-[#1D0B0E] border border-red-500/50 flex items-center justify-center mx-auto text-red-400">
+                      <AlertCircle className="w-6 h-6" />
+                    </div>
+                    <h4 className="font-atelier text-3xl font-normal text-white">
+                      {isPaymentFailed ? 'Payment Failed' : 'Payment Cancelled'}
+                    </h4>
+                    <p className="text-xs font-mono tabular-nums text-[#C7AD85]">
+                      Reference: {confirmation.booking?.booking_reference || confirmation.booking?.pnr}
+                    </p>
+                    <p className="text-xs text-red-200/90 max-w-md mx-auto">
+                      {paymentError || paymentState?.message || 'Transaction did not complete. Your reservation is still held as Pending Payment.'}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="w-12 h-12 rounded-full bg-[#C7AD85]/15 border border-[#C7AD85]/45 flex items-center justify-center mx-auto text-[#C7AD85]">
+                      <Clock className="w-6 h-6" />
+                    </div>
+                    <h4 className="font-atelier text-3xl font-normal text-white">
+                      {isLiveBooking ? 'Complete Payment to Confirm' : 'Itinerary Saved'}
+                    </h4>
+                    <p className="text-xs font-mono tabular-nums text-[#C7AD85]">
+                      Reference: {confirmation.booking?.booking_reference || confirmation.booking?.pnr}
+                    </p>
+                    {isLiveBooking && (
+                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#19150B] border border-[#C7AD85]/45 font-mono text-[10px] uppercase tracking-wider text-[#E5D3B3]">
+                        Payment Status: Pending Payment
+                      </span>
+                    )}
+                  </>
+                )}
               </div>
 
-              {/* Booking Email OTP Verification + Payment Settlement for Live Express Bookings */}
-              {confirmation.mode === 'live' && confirmation.booking?.id && (
-                <div className="p-4 rounded-lg bg-[#060A10] border border-white/[0.12] text-left space-y-3 max-w-lg mx-auto">
-                  {!paymentState?.verified && confirmation.booking?.payment_status !== 'Paid' && (
-                    <div className="p-3 rounded-md bg-[#0B111A] border border-[#C7AD85]/30 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[10.5px] font-mono uppercase tracking-[0.16em] text-[#C7AD85]">
-                          Email Verification Required
+              {/* Reservation Summary Card */}
+              <div className="p-4 rounded-lg bg-[#060A10] border border-white/[0.1] text-xs space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
+                  <span className="font-medium text-white">
+                    {route.origin?.name || route.origin?.code} &rarr; {route.destination?.name || route.destination?.code}
+                  </span>
+                  <span className="font-mono text-[#C7AD85]">
+                    {journeyDate} &bull; {travelClass}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[#B8BEC7]">
+                  <span>
+                    Travellers ({passengerList.length}): {passengerList.map((p) => p.name).filter(Boolean).join(', ')}
+                  </span>
+                  <span className="font-mono text-white font-semibold">
+                    ₹{payableAmount.toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+
+              {/* Live Express Payment Methods & Actions */}
+              {isLiveBooking && (
+                <div className="p-4 rounded-lg bg-[#060A10] border border-white/[0.12] text-left space-y-3.5">
+                  {!isPaidAndConfirmed && (
+                    <>
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-mono uppercase tracking-[0.16em] text-[#C7AD85]">
+                          Choose Payment Method
                         </span>
-                        {bookingOtpVerified && (
-                          <span className="text-[10px] font-mono text-[#6EE7B7] uppercase tracking-wider">
-                            Verified
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-[#B8BEC7]">
-                        Verify your registered email{' '}
                         <span className="font-mono text-white">
-                          {maskedBookingEmail ||
-                            (user?.email
-                              ? `${user.email.slice(0, 2)}***${user.email.slice(user.email.indexOf('@'))}`
-                              : 'on file')}
-                        </span>{' '}
-                        before completing payment.
-                      </p>
+                          ₹{payableAmount.toLocaleString('en-IN')}
+                        </span>
+                      </div>
 
-                      {bookingOtpError && (
-                        <div className="p-2 rounded bg-[#1D0B0E] border border-red-500/40 text-[11px] text-red-200">
-                          {bookingOtpError}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                        {[
+                          {
+                            id: 'card',
+                            title: 'Card Payment',
+                            subtitle: 'Visa, Mastercard, RuPay · Bank OTP',
+                            icon: CreditCard,
+                            disabled: paymentBusy,
+                          },
+                          {
+                            id: 'upi',
+                            title: 'Pay with UPI',
+                            subtitle: 'Dynamic UPI QR (Desktop) / UPI App',
+                            icon: QrCode,
+                            disabled: paymentBusy,
+                          },
+                          {
+                            id: 'netbanking',
+                            title: 'Net Banking',
+                            subtitle: 'All major Indian banks via Razorpay',
+                            icon: Building2,
+                            disabled: paymentBusy,
+                          },
+                          {
+                            id: 'wallet',
+                            title: 'Aveora Wallet',
+                            subtitle: walletLoading
+                              ? 'Checking live balance...'
+                              : walletInfo
+                                ? `Balance: ₹${walletBalance.toLocaleString('en-IN')}${!walletActive ? ' (Frozen)' : !walletSufficient ? ' · Insufficient' : ''}`
+                                : 'Wallet unavailable',
+                            icon: Wallet,
+                            disabled: paymentBusy || walletLoading || !walletSufficient,
+                          },
+                        ].map((opt) => {
+                          const Icon = opt.icon;
+                          const isSelected = selectedPayMethod === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={opt.disabled}
+                              onClick={() => setSelectedPayMethod(opt.id)}
+                              className={`p-3 rounded-md border text-left transition-colors flex items-start gap-2.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                                isSelected
+                                  ? 'bg-[#C7AD85]/12 border-[#C7AD85] text-white'
+                                  : 'bg-[#0B111A] border-white/[0.12] text-[#B8BEC7] hover:border-white/[0.25]'
+                              }`}
+                            >
+                              <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${isSelected ? 'text-[#C7AD85]' : 'text-[#858D99]'}`} />
+                              <div className="min-w-0">
+                                <p className="font-medium text-white">{opt.title}</p>
+                                <p className="text-[10.5px] text-[#858D99] truncate">{opt.subtitle}</p>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {selectedPayMethod === 'wallet' && walletInfo && !walletSufficient && (
+                        <div className="p-2.5 rounded bg-[#19150B] border border-[#C7AD85]/40 text-[11px] text-[#E5D3B3]">
+                          Insufficient Aveora Wallet balance (need ₹{(payableAmount - walletBalance).toLocaleString('en-IN')} more). Please select Card, UPI, or Net Banking.
                         </div>
                       )}
-                      {bookingOtpMsg && (
-                        <div className="p-2 rounded bg-[#0F1D18] border border-[#4E8B63]/45 text-[11px] text-[#91B39A]">
-                          {bookingOtpMsg}
+
+                      {paymentError && (
+                        <div className="p-2.5 rounded bg-[#1D0B0E] border border-red-500/40 text-[11px] text-red-200 flex items-center gap-2">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0 text-red-400" />
+                          <span>{paymentError}</span>
                         </div>
                       )}
 
-                      {!bookingOtpVerified && (
-                        <div className="flex flex-wrap items-center gap-2">
+                      {paymentState?.message && !paymentError && (
+                        <div className="p-2.5 rounded bg-[#19150B] border border-[#C7AD85]/40 text-[11px] text-[#E5D3B3]">
+                          {paymentState.message}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        {(isPaymentFailed || isPaymentCancelled) && (
                           <button
                             type="button"
-                            disabled={bookingOtpBusy || bookingOtpCooldown > 0}
-                            onClick={handleSendBookingOtp}
-                            className="px-3.5 py-2 rounded-full bg-[#C7AD85]/15 border border-[#C7AD85]/50 hover:bg-[#C7AD85]/25 text-[#C7AD85] text-[10.5px] font-mono uppercase tracking-[0.12em] cursor-pointer disabled:opacity-45"
+                            disabled={paymentBusy}
+                            onClick={() => setStep(2)}
+                            className="px-4 py-2 rounded-full bg-[#0B111A] border border-white/[0.16] text-xs text-[#B8BEC7] hover:text-white cursor-pointer"
                           >
-                            {bookingOtpCooldown > 0
-                              ? `Resend in ${bookingOtpCooldown}s`
-                              : bookingOtpSent
-                                ? 'Resend OTP'
-                                : 'Send Verification OTP'}
+                            Return to Booking Details
                           </button>
-
-                          {bookingOtpSent && (
-                            <>
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                maxLength={6}
-                                aria-label="Booking verification OTP"
-                                value={bookingOtpCode}
-                                onChange={(e) => setBookingOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                                placeholder="6-digit OTP"
-                                className="w-28 h-9 px-2.5 rounded bg-[#05080D] border border-white/[0.18] focus:border-[#C7AD85] focus:outline-none text-center font-mono text-xs tracking-[0.22em] text-white"
-                              />
-                              <button
-                                type="button"
-                                disabled={bookingOtpBusy || bookingOtpCode.length !== 6}
-                                onClick={handleVerifyBookingOtp}
-                                className="px-3.5 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.14em] cursor-pointer disabled:opacity-45"
-                              >
-                                {bookingOtpBusy ? 'Verifying...' : 'Verify OTP'}
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-mono uppercase tracking-[0.16em] text-[#C7AD85]">
-                      Payment Settlement
-                    </span>
-                    <span className="font-mono text-white">
-                      ₹{Number(confirmation.booking?.ticket_fare || fareSummary.grandTotal).toLocaleString('en-IN')}
-                    </span>
-                  </div>
-
-                  {paymentError && (
-                    <div className="p-2.5 rounded bg-[#1D0B0E] border border-red-500/40 text-[11px] text-red-200 flex items-center gap-2">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0 text-red-400" />
-                      <span>{paymentError}</span>
-                    </div>
-                  )}
-
-                  {paymentState && (
-                    <div
-                      className={`p-2.5 rounded border text-[11px] ${
-                        paymentState.verified
-                          ? 'bg-[#0F1D18] border-[#4E8B63]/45 text-[#91B39A]'
-                          : 'bg-[#19150B] border-[#C7AD85]/40 text-[#E5D3B3]'
-                      }`}
-                    >
-                      {paymentState.message}
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {!paymentState?.verified && confirmation.booking?.payment_status !== 'Paid' && (
-                      <>
+                        )}
                         <button
                           type="button"
-                          disabled={
-                            !bookingOtpVerified ||
-                            paymentBusy ||
-                            !walletInfo ||
-                            walletInfo.status !== 'ACTIVE' ||
-                            Number(walletInfo.balance || 0) <
-                              Number(confirmation.booking?.ticket_fare || fareSummary.grandTotal)
-                          }
-                          onClick={handleWalletCheckout}
-                          title={
-                            walletInfo
-                              ? `Wallet Balance: ₹${Number(walletInfo.balance || 0).toLocaleString('en-IN')}`
-                              : 'Loading wallet...'
-                          }
-                          className="px-4 py-2 rounded-full bg-[#101A14] border border-[#4E8B63]/60 hover:border-[#6EE7B7] text-[#6EE7B7] text-[10.5px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
-                        >
-                          <Wallet className="w-3.5 h-3.5" />
-                          <span>
-                            Pay with Wallet
-                            {walletInfo
-                              ? ` (₹${Number(walletInfo.balance || 0).toLocaleString('en-IN')})`
-                              : ''}
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={!bookingOtpVerified || paymentBusy}
-                          onClick={handleCheckoutNow}
-                          className="px-4 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          disabled={paymentBusy || (selectedPayMethod === 'wallet' && !walletSufficient)}
+                          onClick={() => handleCheckoutNow(selectedPayMethod)}
+                          className="ml-auto px-5 py-2.5 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >
                           {paymentBusy ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : isPaymentFailed || isPaymentCancelled ? (
+                            <RefreshCw className="w-3.5 h-3.5" />
                           ) : (
-                            <CreditCard className="w-3.5 h-3.5" />
+                            <ShieldCheck className="w-3.5 h-3.5" />
                           )}
                           <span>
                             {paymentBusy
                               ? paymentStage || 'Processing...'
-                              : 'Complete Payment (Razorpay)'}
+                              : isPaymentFailed || isPaymentCancelled
+                                ? 'Retry Payment'
+                                : 'Complete Payment'}
                           </span>
                         </button>
-                      </>
-                    )}
+                      </div>
+                    </>
+                  )}
 
-                    <button
-                      type="button"
-                      disabled={pdfBusy}
-                      onClick={handleDownloadTicketPdf}
-                      className="px-4 py-2 rounded-full bg-[#0B111A] border border-white/[0.16] hover:border-[#C7AD85] text-white text-[10.5px] font-mono uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      {pdfBusy ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Download className="w-3.5 h-3.5" />
+                  {isPaidAndConfirmed && (
+                    <div className="space-y-3">
+                      {emailStatus && (
+                        <div
+                          className={`p-2.5 rounded border text-[11px] ${
+                            emailStatus.ok
+                              ? 'bg-[#0F1D18] border-[#4E8B63]/45 text-[#91B39A]'
+                              : 'bg-[#1D0B0E] border-red-500/40 text-red-200'
+                          }`}
+                        >
+                          {emailStatus.message}
+                        </div>
                       )}
-                      <span>Download PDF Ticket</span>
-                    </button>
-                  </div>
+                      {paymentError && (
+                        <div className="p-2.5 rounded bg-[#1D0B0E] border border-red-500/40 text-[11px] text-red-200">
+                          {paymentError}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <button
+                          type="button"
+                          disabled={pdfBusy}
+                          onClick={handleDownloadTicketPdf}
+                          className="px-4 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          {pdfBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                          <span>Download PDF Ticket</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={emailBusy}
+                          onClick={handleResendTicketEmail}
+                          className="px-4 py-2 rounded-full bg-[#0B111A] border border-white/[0.16] hover:border-[#C7AD85] text-white text-[10.5px] font-mono uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          {emailBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
+                          <span>{emailStatus?.ok ? 'Resend Ticket Email' : 'Send Ticket Email'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-center gap-3">
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
                 {onContinueToStayBooking && (
                   <button
                     type="button"
@@ -901,17 +978,14 @@ export default function BookingModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className={
-                    onContinueToStayBooking
-                      ? 'px-5 py-2.5 rounded-full bg-[#060A10] border border-white/[0.16] hover:border-[#C7AD85] text-white text-[11px] font-mono uppercase tracking-[0.16em] cursor-pointer'
-                      : 'px-6 py-2.5 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.18em] cursor-pointer'
-                  }
+                  className="px-5 py-2.5 rounded-full bg-[#060A10] border border-white/[0.16] hover:border-[#C7AD85] text-white text-[11px] font-mono uppercase tracking-[0.16em] cursor-pointer"
                 >
-                  View Reservation Ledger
+                  View Booking Details
                 </button>
               </div>
             </div>
-          )}
+            );
+          })()}
         </div>
       </div>
     </div>

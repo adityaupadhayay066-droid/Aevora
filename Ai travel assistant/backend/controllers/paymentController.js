@@ -1460,6 +1460,16 @@ const getReceiptPDF = async (req, res) => {
     const distanceStr = fareRow?.distance ? `${fareRow.distance} KM` : 'Per official timetable';
 
     const isConfirmed = booking.booking_status === 'Confirmed' && booking.payment_status === 'Paid';
+    if (!isConfirmed) {
+      if (req.query.format === 'html') {
+        return res.status(403).send(
+          '<h3>Ticket Unavailable</h3><p>Your final travel ticket is generated only after verified payment and booking confirmation.</p>'
+        );
+      }
+      return res.status(403).json({
+        message: 'Final PDF ticket is available only after payment verification and booking confirmation.'
+      });
+    }
     let statusText = 'CONFIRMED';
     let statusBadgeColor = '#16a34a';
 
@@ -1699,6 +1709,60 @@ const getUserTransactions = async (req, res) => {
   }
 };
 
+const resendTicketEmail = async (req, res) => {
+  const { bookingId } = req.params;
+  try {
+    const booking = await Booking.findOne({
+      where: { id: bookingId },
+      include: [{ model: User, attributes: ['id', 'name', 'email'] }]
+    });
+
+    if (!booking) {
+      return res.status(404).json({ success: false, message: 'Booking record not found.' });
+    }
+
+    if (
+      req.user.role !== 'admin' &&
+      req.user.admin_role !== 'super_admin' &&
+      Number(booking.user_id) !== Number(req.user.id)
+    ) {
+      return res.status(403).json({ success: false, message: 'Forbidden: You do not own this booking.' });
+    }
+
+    if (booking.booking_status !== 'Confirmed' || booking.payment_status !== 'Paid') {
+      return res.status(400).json({
+        success: false,
+        message: 'Ticket email can only be sent after payment is verified and booking is confirmed.'
+      });
+    }
+
+    const recipient = booking.User || req.user;
+    if (!recipient?.email) {
+      return res.status(400).json({ success: false, message: 'No registered email found for this account.' });
+    }
+
+    const { sendBookingConfirmation } = require('../services/emailService');
+    const mailResult = await sendBookingConfirmation({ user: recipient, booking });
+    if (mailResult && mailResult.success === false) {
+      return res.status(502).json({
+        success: false,
+        message: 'Ticket email delivery is temporarily unavailable. Your booking remains confirmed — please retry shortly or download the PDF directly.'
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: `Confirmed ticket sent to ${recipient.email}.`
+    });
+  } catch (error) {
+    console.error('[Resend Ticket Email Error]:', error.message);
+    return res.status(502).json({
+      success: false,
+      message: 'Failed to deliver ticket email. Your booking remains confirmed — please retry or download the PDF.'
+    });
+  }
+};
+
 module.exports = {
   createOrder,
   createTransaction,
@@ -1708,6 +1772,7 @@ module.exports = {
   computeCancellationRefund,
   getPaymentStatus,
   getReceiptPDF,
+  resendTicketEmail,
   getUserTransactions,
   PAYMENT_STATUSES
 };

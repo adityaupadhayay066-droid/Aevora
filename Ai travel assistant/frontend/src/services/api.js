@@ -299,6 +299,8 @@ export const bookingApi = {
 
   getTicketPdf: async (bookingId) =>
     api.get(`/payment/ticket/${encodeURIComponent(bookingId)}/pdf`, { responseType: 'blob' }),
+  resendTicketEmail: async (bookingId) =>
+    api.post(`/payment/ticket/${encodeURIComponent(bookingId)}/resend`),
 
   getTicketHtml: async (bookingId) =>
     api.get(`/payment/ticket/${encodeURIComponent(bookingId)}/html`),

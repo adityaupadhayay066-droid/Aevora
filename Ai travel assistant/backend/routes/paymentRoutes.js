@@ -9,6 +9,7 @@ const {
   processRefund, 
   getPaymentStatus, 
   getReceiptPDF,
+  resendTicketEmail,
   getUserTransactions
 } = require('../controllers/paymentController');
 
@@ -26,5 +27,6 @@ router.get('/ticket/:bookingId/html', protect, paymentLimiter, (req, res, next) 
   req.query.format = 'html';
   getReceiptPDF(req, res, next);
 });
+router.post('/ticket/:bookingId/resend', protect, paymentLimiter, resendTicketEmail);
 
 module.exports = router;
