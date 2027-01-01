@@ -48,6 +48,7 @@ export default function App() {
           smoothWheel: true,
           wheelMultiplier: 1.0,
         });
+        window.__aveoraLenis = lenis;
 
         const raf = (time) => {
           lenis.raf(time);
@@ -62,6 +63,9 @@ export default function App() {
     return () => {
       cancelled = true;
       if (rafId) cancelAnimationFrame(rafId);
+      if (window.__aveoraLenis === lenis) {
+        delete window.__aveoraLenis;
+      }
       lenis?.destroy();
     };
   }, []);

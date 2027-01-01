@@ -15,7 +15,7 @@ import {
 import { dashboardApi } from '../../services/api/dashboardApi';
 import { transportApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
-import { initiateBookingCheckout } from '../../utils/razorpayCheckout';
+import MockPaymentGateway from '../../components/booking/MockPaymentGateway';
 import { openHotelInvoicePrint } from '../../utils/hotelInvoice';
 import {
   CapabilityNotice,
@@ -437,7 +437,7 @@ export function DashboardBookingDetailsPage() {
   const [booking, setBooking] = useState(null);
   const [paymentInfo, setPaymentInfo] = useState(null);
   const [ticketHtml, setTicketHtml] = useState('');
-  const [orderResult, setOrderResult] = useState(null);
+  const [showMockCheckout, setShowMockCheckout] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -474,33 +474,10 @@ export function DashboardBookingDetailsPage() {
     loadDetails();
   }, [loadDetails]);
 
-  const handleRazorpayCheckout = async () => {
-    if (!booking) return;
-    setBusy(true);
+  const handleOpenMockCheckout = () => {
     setError('');
     setStatusMsg('');
-    try {
-      const result = await initiateBookingCheckout({
-        bookingId: booking.id,
-        prefill: {
-          name: user?.name || booking.passengers?.[0]?.name,
-          email: user?.email,
-          contact: user?.phone || user?.phone_number,
-        },
-        onStatusChange: (stage) => {
-          if (stage === 'creating-order') setStatusMsg('Creating authoritative Razorpay order...');
-          else if (stage === 'recording-pending') setStatusMsg('Recording server gateway status...');
-          else if (stage === 'verifying-signature') setStatusMsg('Verifying Razorpay cryptographic signature...');
-        },
-      });
-      if (result?.order) setOrderResult(result.order);
-      setStatusMsg(result?.message || 'Payment checkout updated.');
-      loadDetails();
-    } catch (err) {
-      setError(err?.response?.data?.message || err?.message || 'Could not initiate payment checkout.');
-    } finally {
-      setBusy(false);
-    }
+    setShowMockCheckout((v) => !v);
   };
 
   const handleDownloadPdf = async () => {
@@ -631,11 +608,11 @@ export function DashboardBookingDetailsPage() {
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={handleRazorpayCheckout}
+                      onClick={handleOpenMockCheckout}
                       className="atelier-btn-brass px-4 py-2 text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <CreditCard className="w-3.5 h-3.5" />
-                      <span>Pay Now (Razorpay Checkout)</span>
+                      <span>{showMockCheckout ? 'Hide Checkout' : 'Complete Payment'}</span>
                     </button>
                     <button
                       type="button"
@@ -658,34 +635,43 @@ export function DashboardBookingDetailsPage() {
                     Request Cancellation Refund
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={handlePreviewHtml}
-                  className="atelier-btn-ghost px-3.5 py-2 text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Eye className="w-3 h-3" />
-                  <span>Preview E-Ticket</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={handleDownloadPdf}
-                  className="atelier-btn-ghost px-3.5 py-2 text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Download className="w-3 h-3" />
-                  <span>Download PDF</span>
-                </button>
+                {booking.payment_status === 'Paid' && booking.booking_status === 'Confirmed' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handlePreviewHtml}
+                      className="atelier-btn-ghost px-3.5 py-2 text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Eye className="w-3 h-3" />
+                      <span>Preview E-Ticket</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleDownloadPdf}
+                      className="atelier-btn-ghost px-3.5 py-2 text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Download className="w-3 h-3" />
+                      <span>Download PDF</span>
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           </div>
 
-          {orderResult && (
-            <div className="p-4 rounded-[2px] bg-[#0B100D] border border-[#C4A77D]/30 text-xs font-mono space-y-1">
-              <p className="text-[#C4A77D]">Gateway Order Prepared</p>
-              <p className="text-[#F1F3ED]">
-                Order ID: {orderResult.order_id} &bull; Transaction: {orderResult.transaction_id} &bull; Currency: {orderResult.currency}
-              </p>
-            </div>
+          {showMockCheckout && booking.payment_status !== 'Paid' && booking.booking_status !== 'Cancelled' && (
+            <MockPaymentGateway
+              booking={booking}
+              route={{
+                origin: { code: booking.source_station_code, name: booking.source_station_code },
+                destination: { code: booking.destination_station_code, name: booking.destination_station_code },
+              }}
+              journeyDate={booking.journey_date}
+              travelClass={booking.travel_class}
+              passengers={booking.passengers || []}
+              payableAmount={Number(booking.ticket_fare || 0)}
+            />
           )}
 
           {Array.isArray(booking.passengers) && booking.passengers.length > 0 && (

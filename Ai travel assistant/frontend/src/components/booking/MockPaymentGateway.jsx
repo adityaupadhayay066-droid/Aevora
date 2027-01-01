@@ -350,21 +350,26 @@ export default function MockPaymentGateway({
             <span className="font-mono text-lg text-[#C7AD85] font-semibold block">
               ₹{Number(payableAmount).toLocaleString('en-IN')}
             </span>
-            <span className="font-mono text-[10px] uppercase tracking-wider text-[#858D99]">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#E5D3B3]">
               {screen === 'SUCCESS'
-                ? 'CONFIRMED · PAID (DEMO)'
+                ? 'CONFIRMED · Payment Status: Paid'
                 : screen === 'FAILED'
-                  ? 'PAYMENT_FAILED'
+                  ? 'PAYMENT FAILED'
                   : screen === 'CANCELLED'
-                    ? 'PAYMENT_CANCELLED'
+                    ? 'PAYMENT CANCELLED'
                     : screen === 'EXPIRED'
-                      ? 'PAYMENT_EXPIRED'
+                      ? 'PAYMENT EXPIRED'
                       : screen === 'PROCESSING'
-                        ? 'PAYMENT_PROCESSING'
-                        : 'PENDING_PAYMENT'}
+                        ? 'PAYMENT PROCESSING'
+                        : 'PAYMENT PENDING · Payment Status: Pending'}
             </span>
           </div>
         </div>
+        {screen === 'SELECT' && (
+          <p className="text-[11px] text-[#E5D3B3]">
+            Your reservation has been created and is awaiting payment.
+          </p>
+        )}
         <p className="text-[11px] text-[#B8BEC7]">
           Travellers ({passengers?.length || 1}): {passengers?.map((p) => p.name).filter(Boolean).join(', ')}
         </p>
@@ -458,7 +463,7 @@ export default function MockPaymentGateway({
               className="px-5 py-2.5 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Proceed to Simulated Checkout</span>
+              <span>Complete Payment</span>
             </button>
           </div>
         </div>

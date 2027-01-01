@@ -24,6 +24,7 @@ import {
 import { calculateFareBreakdown } from '../../data/multiModalCatalog';
 import { TRANSPORT_MODES, formatDuration } from '../../data/routeExplorerData';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 import MockPaymentGateway from './MockPaymentGateway';
 
 const STEPS = [
@@ -68,23 +69,7 @@ export default function BookingModal({
   const [localError, setLocalError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
 
-  // Lock background/body scrolling while reservation modal is open and restore cleanly on close/unmount
-  useEffect(() => {
-    if (!isOpen || typeof document === 'undefined') return undefined;
-    const prevBodyOverflow = document.body.style.overflow;
-    const prevHtmlOverflow = document.documentElement.style.overflow;
-    const prevBodyOverscroll = document.body.style.overscrollBehavior;
-
-    document.body.style.overflow = 'hidden';
-    document.documentElement.style.overflow = 'hidden';
-    document.body.style.overscrollBehavior = 'none';
-
-    return () => {
-      document.body.style.overflow = prevBodyOverflow;
-      document.documentElement.style.overflow = prevHtmlOverflow;
-      document.body.style.overscrollBehavior = prevBodyOverscroll;
-    };
-  }, [isOpen]);
+  useModalScrollLock(isOpen);
 
   const modalRef = useRef(null);
   const reducedMotion = usePrefersReducedMotion();
@@ -186,10 +171,11 @@ export default function BookingModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#05080D]/80 backdrop-blur-md font-sans"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#05080D]/80 backdrop-blur-md font-sans overscroll-none"
       role="dialog"
       aria-modal="true"
       aria-label="Booking Checkout"
+      data-lenis-prevent
     >
       <div
         ref={modalRef}
@@ -243,7 +229,9 @@ export default function BookingModal({
         {/* Body (isolated internal scroll container with overscroll-contain) */}
         <div
           className="flex-1 min-h-0 p-6 overflow-y-auto overscroll-contain space-y-4"
+          data-lenis-prevent
           onWheel={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.stopPropagation()}
         >
           {displayError && step !== 4 && (
             <div
