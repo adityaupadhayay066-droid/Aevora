@@ -306,6 +306,23 @@ export const bookingApi = {
     api.get(`/payment/ticket/${encodeURIComponent(bookingId)}/html`),
 };
 
+export const mockPaymentApi = {
+  createSession: async ({ booking_id, payment_method, idempotency_key }) =>
+    api.post(
+      '/payments/mock/create',
+      { booking_id, payment_method, idempotency_key },
+      { headers: idempotency_key ? { 'Idempotency-Key': idempotency_key } : undefined }
+    ),
+  getStatus: async (paymentId) =>
+    api.get(`/payments/mock/${encodeURIComponent(paymentId)}/status`),
+  simulate: async (paymentId, payload) =>
+    api.post(`/payments/mock/${encodeURIComponent(paymentId)}/simulate`, payload),
+  downloadReceiptPdf: async (paymentId) =>
+    api.get(`/payments/${encodeURIComponent(paymentId)}/receipt`, { responseType: 'blob' }),
+  getReservationPayment: async (reservationId) =>
+    api.get(`/reservations/${encodeURIComponent(reservationId)}/payment`),
+};
+
 export const destinationsApi = {
   getAll: async () => api.get('/destinations'),
 };

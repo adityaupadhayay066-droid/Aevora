@@ -24,9 +24,7 @@ import {
 import { calculateFareBreakdown } from '../../data/multiModalCatalog';
 import { TRANSPORT_MODES, formatDuration } from '../../data/routeExplorerData';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
-import { useAuth } from '../../context/AuthContext';
-import { bookingApi, walletApi } from '../../services/api';
-import { initiateBookingCheckout } from '../../utils/razorpayCheckout';
+import MockPaymentGateway from './MockPaymentGateway';
 
 const STEPS = [
   { id: 1, label: 'Passenger Details' },
@@ -689,276 +687,28 @@ export default function BookingModal({
             </div>
           )}
 
-          {/* STEP 4: Conditional Confirmation & Payment Flow */}
-          {step === 4 && confirmation && (() => {
-            const payableAmount = Number(confirmation.booking?.ticket_fare || fareSummary.grandTotal || 0);
-            const isLiveBooking = confirmation.mode === 'live' && Boolean(confirmation.booking?.id);
-            const isPaidAndConfirmed =
-              Boolean(paymentState?.verified) ||
-              (confirmation.booking?.payment_status === 'Paid' && confirmation.booking?.booking_status === 'Confirmed');
-            const isPaymentFailed = Boolean(paymentState?.failed);
-            const isPaymentCancelled = Boolean(paymentState?.cancelled);
-            const walletBalance = Number(walletInfo?.balance || 0);
-            const walletActive = walletInfo?.status === 'ACTIVE';
-            const walletSufficient = Boolean(walletInfo) && walletActive && walletBalance >= payableAmount;
-
-            return (
-            <div className="py-2 space-y-5">
-              {/* Top Status Header */}
-              <div className="text-center space-y-2">
-                {paymentBusy ? (
-                  <>
-                    <div className="w-12 h-12 rounded-full bg-[#C7AD85]/15 border border-[#C7AD85]/45 flex items-center justify-center mx-auto text-[#C7AD85]">
-                      <Loader2 className="w-6 h-6 animate-spin" />
-                    </div>
-                    <h4 className="font-atelier text-3xl font-normal text-white">Payment Processing</h4>
-                    <p className="text-xs text-[#B8BEC7] max-w-md mx-auto">
-                      {paymentStage || 'Please wait while we verify your transaction.'}
-                    </p>
-                  </>
-                ) : isPaidAndConfirmed ? (
-                  <>
-                    <div className="w-12 h-12 rounded-full bg-[#0F2419] border border-[#4E8B63]/60 flex items-center justify-center mx-auto text-[#6EE7B7]">
-                      <CheckCircle2 className="w-6 h-6" />
-                    </div>
-                    <h4 className="font-atelier text-3xl font-normal text-white">Reservation Confirmed</h4>
-                    <p className="text-xs font-mono tabular-nums text-[#C7AD85]">
-                      Reference: {confirmation.booking?.booking_reference || confirmation.booking?.pnr}
-                    </p>
-                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#0F1D18] border border-[#4E8B63]/50 font-mono text-[10px] uppercase tracking-wider text-[#6EE7B7]">
-                        Payment Status: Paid
-                      </span>
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#C7AD85]/15 border border-[#C7AD85]/45 font-mono text-[10px] uppercase tracking-wider text-[#C7AD85]">
-                        Booking Status: Confirmed
-                      </span>
-                    </div>
-                  </>
-                ) : isPaymentFailed || isPaymentCancelled ? (
-                  <>
-                    <div className="w-12 h-12 rounded-full bg-[#1D0B0E] border border-red-500/50 flex items-center justify-center mx-auto text-red-400">
-                      <AlertCircle className="w-6 h-6" />
-                    </div>
-                    <h4 className="font-atelier text-3xl font-normal text-white">
-                      {isPaymentFailed ? 'Payment Failed' : 'Payment Cancelled'}
-                    </h4>
-                    <p className="text-xs font-mono tabular-nums text-[#C7AD85]">
-                      Reference: {confirmation.booking?.booking_reference || confirmation.booking?.pnr}
-                    </p>
-                    <p className="text-xs text-red-200/90 max-w-md mx-auto">
-                      {paymentError || paymentState?.message || 'Transaction did not complete. Your reservation is still held as Pending Payment.'}
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <div className="w-12 h-12 rounded-full bg-[#C7AD85]/15 border border-[#C7AD85]/45 flex items-center justify-center mx-auto text-[#C7AD85]">
-                      <Clock className="w-6 h-6" />
-                    </div>
-                    <h4 className="font-atelier text-3xl font-normal text-white">
-                      {isLiveBooking ? 'Complete Payment to Confirm' : 'Itinerary Saved'}
-                    </h4>
-                    <p className="text-xs font-mono tabular-nums text-[#C7AD85]">
-                      Reference: {confirmation.booking?.booking_reference || confirmation.booking?.pnr}
-                    </p>
-                    {isLiveBooking && (
-                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#19150B] border border-[#C7AD85]/45 font-mono text-[10px] uppercase tracking-wider text-[#E5D3B3]">
-                        Payment Status: Pending Payment
-                      </span>
-                    )}
-                  </>
-                )}
-              </div>
-
-              {/* Reservation Summary Card */}
-              <div className="p-4 rounded-lg bg-[#060A10] border border-white/[0.1] text-xs space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
-                  <span className="font-medium text-white">
-                    {route.origin?.name || route.origin?.code} &rarr; {route.destination?.name || route.destination?.code}
-                  </span>
-                  <span className="font-mono text-[#C7AD85]">
-                    {journeyDate} &bull; {travelClass}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[#B8BEC7]">
-                  <span>
-                    Travellers ({passengerList.length}): {passengerList.map((p) => p.name).filter(Boolean).join(', ')}
-                  </span>
-                  <span className="font-mono text-white font-semibold">
-                    ₹{payableAmount.toLocaleString('en-IN')}
-                  </span>
-                </div>
-              </div>
-
-              {/* Live Express Payment Methods & Actions */}
-              {isLiveBooking && (
-                <div className="p-4 rounded-lg bg-[#060A10] border border-white/[0.12] text-left space-y-3.5">
-                  {!isPaidAndConfirmed && (
-                    <>
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-mono uppercase tracking-[0.16em] text-[#C7AD85]">
-                          Choose Payment Method
-                        </span>
-                        <span className="font-mono text-white">
-                          ₹{payableAmount.toLocaleString('en-IN')}
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                        {[
-                          {
-                            id: 'card',
-                            title: 'Card Payment',
-                            subtitle: 'Visa, Mastercard, RuPay · Bank OTP',
-                            icon: CreditCard,
-                            disabled: paymentBusy,
-                          },
-                          {
-                            id: 'upi',
-                            title: 'Pay with UPI',
-                            subtitle: 'Dynamic UPI QR (Desktop) / UPI App',
-                            icon: QrCode,
-                            disabled: paymentBusy,
-                          },
-                          {
-                            id: 'netbanking',
-                            title: 'Net Banking',
-                            subtitle: 'All major Indian banks via Razorpay',
-                            icon: Building2,
-                            disabled: paymentBusy,
-                          },
-                          {
-                            id: 'wallet',
-                            title: 'Aveora Wallet',
-                            subtitle: walletLoading
-                              ? 'Checking live balance...'
-                              : walletInfo
-                                ? `Balance: ₹${walletBalance.toLocaleString('en-IN')}${!walletActive ? ' (Frozen)' : !walletSufficient ? ' · Insufficient' : ''}`
-                                : 'Wallet unavailable',
-                            icon: Wallet,
-                            disabled: paymentBusy || walletLoading || !walletSufficient,
-                          },
-                        ].map((opt) => {
-                          const Icon = opt.icon;
-                          const isSelected = selectedPayMethod === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              disabled={opt.disabled}
-                              onClick={() => setSelectedPayMethod(opt.id)}
-                              className={`p-3 rounded-md border text-left transition-colors flex items-start gap-2.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                                isSelected
-                                  ? 'bg-[#C7AD85]/12 border-[#C7AD85] text-white'
-                                  : 'bg-[#0B111A] border-white/[0.12] text-[#B8BEC7] hover:border-white/[0.25]'
-                              }`}
-                            >
-                              <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${isSelected ? 'text-[#C7AD85]' : 'text-[#858D99]'}`} />
-                              <div className="min-w-0">
-                                <p className="font-medium text-white">{opt.title}</p>
-                                <p className="text-[10.5px] text-[#858D99] truncate">{opt.subtitle}</p>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {selectedPayMethod === 'wallet' && walletInfo && !walletSufficient && (
-                        <div className="p-2.5 rounded bg-[#19150B] border border-[#C7AD85]/40 text-[11px] text-[#E5D3B3]">
-                          Insufficient Aveora Wallet balance (need ₹{(payableAmount - walletBalance).toLocaleString('en-IN')} more). Please select Card, UPI, or Net Banking.
-                        </div>
-                      )}
-
-                      {paymentError && (
-                        <div className="p-2.5 rounded bg-[#1D0B0E] border border-red-500/40 text-[11px] text-red-200 flex items-center gap-2">
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0 text-red-400" />
-                          <span>{paymentError}</span>
-                        </div>
-                      )}
-
-                      {paymentState?.message && !paymentError && (
-                        <div className="p-2.5 rounded bg-[#19150B] border border-[#C7AD85]/40 text-[11px] text-[#E5D3B3]">
-                          {paymentState.message}
-                        </div>
-                      )}
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        {(isPaymentFailed || isPaymentCancelled) && (
-                          <button
-                            type="button"
-                            disabled={paymentBusy}
-                            onClick={() => setStep(2)}
-                            className="px-4 py-2 rounded-full bg-[#0B111A] border border-white/[0.16] text-xs text-[#B8BEC7] hover:text-white cursor-pointer"
-                          >
-                            Return to Booking Details
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={paymentBusy || (selectedPayMethod === 'wallet' && !walletSufficient)}
-                          onClick={() => handleCheckoutNow(selectedPayMethod)}
-                          className="ml-auto px-5 py-2.5 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        >
-                          {paymentBusy ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : isPaymentFailed || isPaymentCancelled ? (
-                            <RefreshCw className="w-3.5 h-3.5" />
-                          ) : (
-                            <ShieldCheck className="w-3.5 h-3.5" />
-                          )}
-                          <span>
-                            {paymentBusy
-                              ? paymentStage || 'Processing...'
-                              : isPaymentFailed || isPaymentCancelled
-                                ? 'Retry Payment'
-                                : 'Complete Payment'}
-                          </span>
-                        </button>
-                      </div>
-                    </>
-                  )}
-
-                  {isPaidAndConfirmed && (
-                    <div className="space-y-3">
-                      {emailStatus && (
-                        <div
-                          className={`p-2.5 rounded border text-[11px] ${
-                            emailStatus.ok
-                              ? 'bg-[#0F1D18] border-[#4E8B63]/45 text-[#91B39A]'
-                              : 'bg-[#1D0B0E] border-red-500/40 text-red-200'
-                          }`}
-                        >
-                          {emailStatus.message}
-                        </div>
-                      )}
-                      {paymentError && (
-                        <div className="p-2.5 rounded bg-[#1D0B0E] border border-red-500/40 text-[11px] text-red-200">
-                          {paymentError}
-                        </div>
-                      )}
-
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <button
-                          type="button"
-                          disabled={pdfBusy}
-                          onClick={handleDownloadTicketPdf}
-                          className="px-4 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        >
-                          {pdfBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-                          <span>Download PDF Ticket</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={emailBusy}
-                          onClick={handleResendTicketEmail}
-                          className="px-4 py-2 rounded-full bg-[#0B111A] border border-white/[0.16] hover:border-[#C7AD85] text-white text-[10.5px] font-mono uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        >
-                          {emailBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
-                          <span>{emailStatus?.ok ? 'Resend Ticket Email' : 'Send Ticket Email'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
+          {/* STEP 4: Internal Simulated Payment Gateway & Confirmation */}
+          {step === 4 && confirmation && (
+            <div className="py-2 space-y-4">
+              {confirmation.mode === 'live' && confirmation.booking?.id ? (
+                <MockPaymentGateway
+                  booking={confirmation.booking}
+                  route={route}
+                  journeyDate={journeyDate}
+                  travelClass={travelClass}
+                  passengers={passengerList}
+                  payableAmount={Number(confirmation.booking?.ticket_fare || fareSummary.grandTotal || 0)}
+                />
+              ) : (
+                <div className="p-5 rounded-lg bg-[#060A10] border border-white/[0.12] text-center space-y-2 text-xs">
+                  <CheckCircle2 className="w-8 h-8 text-[#C7AD85] mx-auto" />
+                  <h4 className="font-atelier text-2xl text-white">Itinerary Saved</h4>
+                  <p className="font-mono text-[#C7AD85]">
+                    Reference: {confirmation.booking?.booking_reference || confirmation.booking?.pnr}
+                  </p>
+                  <p className="text-[#B8BEC7]">
+                    Saved to your itinerary preview tracker (multi-modal estimate).
+                  </p>
                 </div>
               )}
 
@@ -984,8 +734,7 @@ export default function BookingModal({
                 </button>
               </div>
             </div>
-            );
-          })()}
+          )}
         </div>
       </div>
     </div>
