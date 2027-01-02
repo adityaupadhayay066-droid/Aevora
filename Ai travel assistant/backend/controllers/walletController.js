@@ -512,8 +512,11 @@ exports.refundBookingToWallet = async (req, res) => {
 
 exports.createTopUpOrder = async (req, res) => {
   const rawAmount = Number(req.body?.amount);
-  const methodInput = String(req.body?.method || 'UPI').toUpperCase();
-  const method = ALLOWED_TOPUP_METHODS.has(methodInput) ? methodInput : 'UPI';
+  const methodInput = String(req.body?.method || 'UPI').trim().toUpperCase();
+  if (!ALLOWED_TOPUP_METHODS.has(methodInput)) {
+    return res.status(400).json({ message: `Unsupported wallet top-up method: ${methodInput}.` });
+  }
+  const method = methodInput;
   const useSimulated = Boolean(req.body?.simulated);
 
   if (!Number.isFinite(rawAmount) || rawAmount < 100 || rawAmount > 100000) {
@@ -561,11 +564,16 @@ exports.createTopUpOrder = async (req, res) => {
     MockAuthOtpService.assertSimulatedAuthAllowed();
     const orderId = generateReference('AVW-ORD');
     const now = Date.now();
+    const demoQrPayload =
+      method === 'UPI'
+        ? `aveora-demo://simulated-upi?order=${encodeURIComponent(orderId)}&amount=${amount}&mode=TEST`
+        : null;
     pendingTopUpOrders.set(orderId, {
       orderId,
       userId: Number(req.user.id),
       amount,
       method,
+      demoQrPayload,
       createdAt: now,
       expiresAt: now + TOPUP_ORDER_TTL_MS,
       status: 'PENDING',
@@ -576,12 +584,14 @@ exports.createTopUpOrder = async (req, res) => {
       simulated: true,
       demo_mode: true,
       auth_required: true,
+      payment_state: 'PENDING_PAYMENT',
       status: 'PENDING',
       order_id: orderId,
       amount,
       amount_in_paise: Math.round(amount * 100),
       currency: 'INR',
       method,
+      demo_qr_payload: demoQrPayload,
       expires_at: new Date(now + TOPUP_ORDER_TTL_MS).toISOString(),
     });
   } catch (err) {
@@ -613,11 +623,20 @@ exports.initiateTopUpAuth = async (req, res) => {
       return res.status(400).json({ message: 'Wallet top-up session expired. Please start again.' });
     }
 
-    const activeMethod = ALLOWED_TOPUP_METHODS.has(String(reqMethod || '').toUpperCase())
-      ? String(reqMethod).toUpperCase()
-      : order.method;
-    order.method = activeMethod;
+    if (reqMethod && String(reqMethod).trim().toUpperCase() !== order.method) {
+      return res.status(400).json({
+        success: false,
+        message: `Payment method mismatch: session is locked to ${order.method}, not ${String(reqMethod).toUpperCase()}.`,
+      });
+    }
+
+    const activeMethod = order.method;
     order.status = 'AUTHENTICATION_REQUIRED';
+
+    const ttlMs =
+      process.env.NODE_ENV === 'test' && Number(req.body?.test_ttl_ms) > 0
+        ? Math.min(Number(req.body.test_ttl_ms), 300000)
+        : undefined;
 
     const challenge = MockAuthOtpService.initiateChallenge({
       sessionId: order.orderId,
@@ -625,11 +644,13 @@ exports.initiateTopUpAuth = async (req, res) => {
       method: activeMethod,
       amount: order.amount,
       targetLabel: target_label,
+      ttlMs,
     });
 
     return res.status(200).json({
       success: true,
       order_id: order.orderId,
+      method: activeMethod,
       status: 'AUTHENTICATION_REQUIRED',
       challenge,
     });
@@ -860,5 +881,167 @@ exports.verifyTopUpOrder = async (req, res) => {
     await t.rollback();
     console.error('[Wallet] verifyTopUpOrder error:', err);
     return res.status(500).json({ message: 'Failed to verify and credit wallet.' });
+  }
+};
+
+exports.simulateTopUpOutcome = async (req, res) => {
+  try {
+    MockAuthOtpService.assertSimulatedAuthAllowed();
+    const { order_id, scenario = 'FAILURE', payment_account, upi_mode, verification_token } = req.body || {};
+    const normalizedScenario = String(scenario || 'FAILURE').trim().toUpperCase();
+    if (!['SUCCESS', 'FAILURE', 'CANCELLED', 'EXPIRED'].includes(normalizedScenario)) {
+      return res.status(400).json({ success: false, message: `Unsupported simulation scenario: ${normalizedScenario}.` });
+    }
+
+    const pendingOrder = order_id ? pendingTopUpOrders.get(String(order_id)) : null;
+    if (!pendingOrder) {
+      return res.status(404).json({ success: false, message: 'Top-up order not found, already settled, or expired.' });
+    }
+    if (Number(pendingOrder.userId) !== Number(req.user.id)) {
+      return res.status(403).json({ success: false, message: 'Forbidden: You do not own this top-up order.' });
+    }
+
+    if (normalizedScenario === 'SUCCESS') {
+      const authed = MockAuthOtpService.hasVerifiedChallenge({
+        sessionId: pendingOrder.orderId,
+        userId: req.user.id,
+        verificationToken: verification_token || null,
+      });
+      const allowUpiQrScenario = pendingOrder.method === 'UPI' && String(upi_mode || '').toUpperCase() === 'DEMO_QR';
+      if (!authed && !allowUpiQrScenario) {
+        return res.status(403).json({
+          success: false,
+          message: `Simulated OTP/bank authentication is required before confirming ${pendingOrder.method} top-up.`,
+        });
+      }
+
+      if (Date.now() > pendingOrder.expiresAt) {
+        pendingTopUpOrders.delete(pendingOrder.orderId);
+        MockAuthOtpService.consumeChallenge(pendingOrder.orderId);
+        return res.status(400).json({
+          success: false,
+          status: 'PAYMENT_EXPIRED',
+          message: 'Top-up session expired. Please start a new top-up.',
+        });
+      }
+
+      const t = await sequelize.transaction();
+      try {
+        const duplicate = await WalletTransaction.findOne({
+          where: { reference: pendingOrder.orderId },
+          lock: t.LOCK.UPDATE,
+          transaction: t,
+        });
+        if (duplicate) {
+          await t.rollback();
+          return res.status(409).json({ success: false, message: 'Duplicate top-up request: Order has already been credited.' });
+        }
+
+        await getOrCreateWallet(req.user.id, t);
+        const wallet = await Wallet.findOne({
+          where: { user_id: req.user.id },
+          lock: t.LOCK.UPDATE,
+          transaction: t,
+        });
+        if (!wallet || wallet.status !== 'ACTIVE') {
+          await t.rollback();
+          return res.status(403).json({ success: false, message: 'Wallet is frozen or unavailable.' });
+        }
+
+        const nextBalance = Number((Number(wallet.balance || 0) + pendingOrder.amount).toFixed(2));
+        await wallet.update({ balance: nextBalance }, { transaction: t });
+        const accountLabel = payment_account ? ` · ${String(payment_account).trim().slice(0, 40)}` : ' · Demo QR';
+        const tx = await WalletTransaction.create(
+          {
+            wallet_id: wallet.id,
+            user_id: req.user.id,
+            type: 'CREDIT',
+            amount: pendingOrder.amount,
+            balance_after: nextBalance,
+            reference: pendingOrder.orderId,
+            description: `Wallet Top-up (${pendingOrder.method}${accountLabel}) [SIMULATED]`,
+            method: pendingOrder.method,
+          },
+          { transaction: t }
+        );
+
+        await PaymentLog.create(
+          {
+            user_id: req.user.id,
+            event_type: 'MOCK_WALLET_TOPUP_SUCCESS',
+            payment_method: pendingOrder.method,
+            details: JSON.stringify({
+              order_id: pendingOrder.orderId,
+              amount: pendingOrder.amount,
+              balance_after: nextBalance,
+              simulated: true,
+              upi_mode: allowUpiQrScenario ? 'DEMO_QR' : 'AUTH_VERIFIED',
+            }),
+          },
+          { transaction: t }
+        );
+
+        await t.commit();
+        pendingTopUpOrders.delete(pendingOrder.orderId);
+        MockAuthOtpService.consumeChallenge(pendingOrder.orderId);
+
+        return res.status(201).json({
+          success: true,
+          demo_mode: true,
+          status: 'PAYMENT_SUCCESS',
+          message: `Simulated ${pendingOrder.method} payment verified. Added ₹${pendingOrder.amount.toLocaleString('en-IN')} to your Aveora Wallet.`,
+          wallet: formatWallet(wallet),
+          transaction: formatTransaction(tx),
+        });
+      } catch (err) {
+        await t.rollback();
+        throw err;
+      }
+    }
+
+    const mappedStatus =
+      normalizedScenario === 'FAILURE'
+        ? 'PAYMENT_FAILED'
+        : normalizedScenario === 'CANCELLED'
+        ? 'PAYMENT_CANCELLED'
+        : 'PAYMENT_EXPIRED';
+
+    pendingTopUpOrders.delete(pendingOrder.orderId);
+    MockAuthOtpService.consumeChallenge(pendingOrder.orderId);
+
+    await PaymentLog.create({
+      user_id: req.user.id,
+      event_type: `MOCK_WALLET_TOPUP_${normalizedScenario}`,
+      payment_method: pendingOrder.method,
+      details: JSON.stringify({
+        order_id: pendingOrder.orderId,
+        amount: pendingOrder.amount,
+        status: mappedStatus,
+        simulated: true,
+      }),
+    });
+
+    const msg =
+      normalizedScenario === 'FAILURE'
+        ? `Simulated ${pendingOrder.method} top-up failed (TEST MODE). Wallet was not credited.`
+        : normalizedScenario === 'CANCELLED'
+        ? `Simulated ${pendingOrder.method} top-up cancelled by user (TEST MODE). Wallet was not credited.`
+        : `Simulated ${pendingOrder.method} top-up expired (TEST MODE). Please start a new top-up.`;
+
+    return res.status(200).json({
+      success: false,
+      demo_mode: true,
+      order_id: pendingOrder.orderId,
+      method: pendingOrder.method,
+      amount: pendingOrder.amount,
+      status: mappedStatus,
+      message: msg,
+    });
+  } catch (err) {
+    console.error('[Wallet] simulateTopUpOutcome error:', err);
+    return res.status(err.statusCode || 500).json({
+      success: false,
+      message: err.statusCode ? err.message : 'Unable to simulate wallet top-up outcome.',
+    });
   }
 };

@@ -341,8 +341,6 @@ export const destinationsApi = {
 
 export const walletApi = {
   getWallet: async () => api.get('/wallet'),
-  topUp: async ({ amount, method = 'INSTANT_TOPUP', description }) =>
-    api.post('/wallet/topup', { amount, method, description }),
   createTopUpOrder: async ({ amount, method = 'UPI', simulated = true }) =>
     api.post('/wallet/topup/order', { amount, method, simulated }),
   initiateTopUpAuth: async (payload) =>
@@ -351,6 +349,8 @@ export const walletApi = {
     api.post('/wallet/topup/auth/resend', payload),
   verifyTopUpAuth: async (payload) =>
     api.post('/wallet/topup/auth/verify', payload),
+  simulateTopUpOutcome: async (payload) =>
+    api.post('/wallet/topup/simulate', payload),
   verifyTopUpOrder: async (payload) =>
     api.post('/wallet/topup/verify', payload),
   pay: async ({ amount, description }) =>

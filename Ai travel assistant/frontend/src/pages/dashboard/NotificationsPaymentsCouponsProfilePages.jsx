@@ -20,6 +20,12 @@ import { useAuth } from '../../context/AuthContext';
 import { dashboardApi } from '../../services/api/dashboardApi';
 import { resolveMediaUrl, walletApi } from '../../services/api';
 import {
+  DEMO_NETBANKING_BANKS,
+  DemoUpiQrMatrix,
+  TEST_CARD_TOKENS,
+  formatMmSs,
+} from '../../components/wallet/DemoUpiQrMatrix';
+import {
   CapabilityNotice,
   DashboardLoadingState,
   DashboardSectionHeader,
@@ -181,8 +187,14 @@ export function DashboardPaymentsPage() {
   const [pageAuthCode, setPageAuthCode] = useState('');
   const [pageRemainingAttempts, setPageRemainingAttempts] = useState(null);
   const [pageOtpCooldown, setPageOtpCooldown] = useState(0);
+  const [pageOrderSecondsLeft, setPageOrderSecondsLeft] = useState(300);
   const [pageResendBusy, setPageResendBusy] = useState(false);
-  const [paymentRefInput, setPaymentRefInput] = useState('');
+  const [pageProcessing, setPageProcessing] = useState('');
+  const [cardHolderInput, setCardHolderInput] = useState('Demo Traveller');
+  const [cardTokenInput, setCardTokenInput] = useState(TEST_CARD_TOKENS[0].id);
+  const [cardExpiryInput, setCardExpiryInput] = useState('12/29');
+  const [upiHandleInput, setUpiHandleInput] = useState('demo.traveller@aveora');
+  const [bankCodeInput, setBankCodeInput] = useState(DEMO_NETBANKING_BANKS[0].code);
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -200,6 +212,17 @@ export function DashboardPaymentsPage() {
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
   }, [pageAuthChallenge?.resend_available_at]);
+
+  useEffect(() => {
+    if (!pendingWalletOrder?.expires_at) return undefined;
+    const tick = () => {
+      const rem = Math.max(0, Math.floor((new Date(pendingWalletOrder.expires_at).getTime() - Date.now()) / 1000));
+      setPageOrderSecondsLeft(rem);
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [pendingWalletOrder?.expires_at]);
 
   const loadLedger = useCallback(async () => {
     setLoading(true);
@@ -245,11 +268,26 @@ export function DashboardPaymentsPage() {
     }
   };
 
+  const getPageTargetLabel = (m = topUpMethod) =>
+    m === 'UPI' ? upiHandleInput.trim() || 'demo.traveller@aveora' : m === 'CARD' ? cardTokenInput : bankCodeInput;
+
+  const resetPagePendingFlow = () => {
+    setPendingWalletOrder(null);
+    setPageAuthChallenge(null);
+    setPageRemainingAttempts(null);
+    setPageAuthCode('');
+    setPageProcessing('');
+  };
+
   const handleTopUpOnPage = async (e) => {
     e.preventDefault();
     const parsed = Number(topUpAmount);
     if (!Number.isFinite(parsed) || parsed < 100 || parsed > 100000) {
       setError('Enter an amount between ₹100 and ₹1,00,000.');
+      return;
+    }
+    if (topUpMethod === 'CARD' && (!cardHolderInput.trim() || !/^\d{2}\/\d{2}$/.test(cardExpiryInput.trim()))) {
+      setError('Enter fictional cardholder name and MM/YY test expiry (no real PAN/CVV).');
       return;
     }
     setTopUpBusy(true);
@@ -258,40 +296,75 @@ export function DashboardPaymentsPage() {
     try {
       const orderRes = await walletApi.createTopUpOrder({ amount: parsed, method: topUpMethod, simulated: true });
       const order = orderRes.data;
-      setPaymentRefInput(
-        topUpMethod === 'UPI' ? 'demo.traveller@aveora' : topUpMethod === 'CARD' ? 'TEST-VISA-4242' : 'HDFC_DEMO'
-      );
+      setPendingWalletOrder(order);
       setPageAuthChallenge(null);
       setPageAuthCode('');
-      setPendingWalletOrder(order);
+      setPageRemainingAttempts(null);
+
+      if (topUpMethod === 'CARD' || topUpMethod === 'NETBANKING') {
+        const res = await walletApi.initiateTopUpAuth({
+          order_id: order.order_id,
+          method: topUpMethod,
+          target_label: getPageTargetLabel(topUpMethod),
+        });
+        const challenge = res.data?.challenge || { status: 'AUTHENTICATION_REQUIRED' };
+        setPageAuthChallenge(challenge);
+        setPageRemainingAttempts(challenge?.remaining_attempts ?? 3);
+      }
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || 'Unable to start payment checkout.');
+      resetPagePendingFlow();
     } finally {
       setTopUpBusy(false);
     }
   };
 
   const handleInitiatePageTopUpAuth = async (e) => {
-    e.preventDefault();
+    e?.preventDefault?.();
     if (!pendingWalletOrder) return;
-    if (!paymentRefInput.trim()) {
-      setError(`Enter your fictional ${pendingWalletOrder.method} reference.`);
-      return;
-    }
     setTopUpBusy(true);
     setError('');
     try {
       const res = await walletApi.initiateTopUpAuth({
         order_id: pendingWalletOrder.order_id,
         method: pendingWalletOrder.method,
-        target_label: paymentRefInput.trim(),
+        target_label: getPageTargetLabel(pendingWalletOrder.method),
       });
       const challenge = res.data?.challenge || { status: 'AUTHENTICATION_REQUIRED' };
       setPageAuthChallenge(challenge);
-      setPageRemainingAttempts(challenge?.remaining_attempts ?? null);
+      setPageRemainingAttempts(challenge?.remaining_attempts ?? 3);
       setPageAuthCode('');
     } catch (err) {
       setError(err?.response?.data?.message || 'Unable to initiate simulated authentication.');
+    } finally {
+      setTopUpBusy(false);
+    }
+  };
+
+  const handleSimulatePageOutcome = async (scenario) => {
+    if (!pendingWalletOrder || topUpBusy) return;
+    setTopUpBusy(true);
+    setError('');
+    setNotice('');
+    setPageProcessing('PAYMENT_PROCESSING');
+    try {
+      const simRes = await walletApi.simulateTopUpOutcome({
+        order_id: pendingWalletOrder.order_id,
+        scenario,
+        upi_mode: pendingWalletOrder.method === 'UPI' && scenario === 'SUCCESS' ? 'DEMO_QR' : undefined,
+        payment_account: getPageTargetLabel(pendingWalletOrder.method),
+      });
+      if (simRes.data?.success && simRes.data?.wallet) {
+        setNotice(simRes.data.message || `Added ₹${Number(pendingWalletOrder.amount).toLocaleString('en-IN')} to Aveora Wallet.`);
+        window.dispatchEvent(new CustomEvent('aveora:data-changed'));
+        loadLedger();
+      } else {
+        setError(simRes.data?.message || `Simulated top-up ${scenario.toLowerCase()}. Wallet was not credited.`);
+      }
+      resetPagePendingFlow();
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Simulated payment action failed.');
+      resetPagePendingFlow();
     } finally {
       setTopUpBusy(false);
     }
@@ -305,7 +378,7 @@ export function DashboardPaymentsPage() {
       const res = await walletApi.resendTopUpAuth({ order_id: pendingWalletOrder.order_id });
       const challenge = res.data?.challenge || { status: 'AUTHENTICATION_REQUIRED' };
       setPageAuthChallenge(challenge);
-      setPageRemainingAttempts(challenge?.remaining_attempts ?? null);
+      setPageRemainingAttempts(challenge?.remaining_attempts ?? 3);
       setPageAuthCode('');
       setNotice('New simulated OTP/PIN session issued.');
     } catch (err) {
@@ -332,6 +405,7 @@ export function DashboardPaymentsPage() {
     setTopUpBusy(true);
     setError('');
     setNotice('');
+    setPageProcessing('PAYMENT_PROCESSING');
     try {
       const vRes = await walletApi.verifyTopUpAuth({
         order_id: pendingWalletOrder.order_id,
@@ -342,7 +416,7 @@ export function DashboardPaymentsPage() {
         order_id: pendingWalletOrder.order_id,
         amount: pendingWalletOrder.amount,
         method: pendingWalletOrder.method,
-        payment_account: paymentRefInput.trim(),
+        payment_account: getPageTargetLabel(pendingWalletOrder.method),
         verification_token: vRes.data?.verification_token,
         simulated: true,
       });
@@ -350,14 +424,11 @@ export function DashboardPaymentsPage() {
         verifyRes.data?.message ||
           `Added ₹${Number(pendingWalletOrder.amount).toLocaleString('en-IN')} to Aveora Wallet.`
       );
-      setPendingWalletOrder(null);
-      setPageAuthChallenge(null);
-      setPageRemainingAttempts(null);
-      setPageAuthCode('');
-      setPaymentRefInput('');
+      resetPagePendingFlow();
       window.dispatchEvent(new CustomEvent('aveora:data-changed'));
       loadLedger();
     } catch (err) {
+      setPageProcessing('');
       const rem = err?.response?.data?.remaining_attempts;
       if (rem !== undefined) setPageRemainingAttempts(rem);
       setError(err?.response?.data?.message || 'Payment verification failed.');
@@ -456,22 +527,25 @@ export function DashboardPaymentsPage() {
             </div>
           </div>
 
-          {/* Inline Add Funds Form or Simulated 2-Step Auth */}
+          {/* Inline Add Funds Form or Simulated Auth / UPI Pending Flow */}
           {pendingWalletOrder && pageAuthChallenge ? (
             <form
               method="POST"
               onSubmit={handleConfirmPageTopUp}
-              className="pt-3 border-t border-white/10 space-y-2 text-xs"
+              className="pt-3 border-t border-white/10 space-y-2.5 text-xs"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span id="page-topup-otp-hint" className="font-mono text-[#C4A77D]">
-                  SIMULATED {pendingWalletOrder.method} AUTH: {pendingWalletOrder.method === 'UPI' ? 'Enter Demo UPI PIN (1234)' : 'Your bank requires additional authentication (Demo OTP: 123456)'}
+                  SIMULATED {pendingWalletOrder.method} AUTH ({pageProcessing || 'AUTHENTICATION_REQUIRED'}):{' '}
+                  {pendingWalletOrder.method === 'UPI'
+                    ? 'Enter Demo UPI PIN (1234)'
+                    : 'Your bank requires additional authentication (Demo OTP: 123456)'}
                   {pageRemainingAttempts !== null ? ` · ${pageRemainingAttempts} attempts left` : ''}
                 </span>
                 <span className="font-mono text-white">₹{Number(pendingWalletOrder.amount).toLocaleString('en-IN')}</span>
               </div>
-              <label htmlFor="page-topup-otp-input" className="sr-only">
-                Simulated Verification Code
+              <label htmlFor="page-topup-otp-input" className="block text-[10px] font-mono uppercase tracking-[0.14em] text-[#9BA3B2]">
+                Demo {pendingWalletOrder.method === 'UPI' ? 'UPI PIN' : 'Bank OTP'}
               </label>
               <div className="flex flex-wrap items-center gap-2.5">
                 <input
@@ -493,7 +567,7 @@ export function DashboardPaymentsPage() {
                   disabled={topUpBusy}
                   className="atelier-btn-brass h-10 px-4 cursor-pointer disabled:opacity-50"
                 >
-                  {topUpBusy ? 'Verifying...' : 'Verify & Add Funds'}
+                  {topUpBusy ? 'Processing...' : 'Verify & Add Funds'}
                 </button>
                 <button
                   type="button"
@@ -506,80 +580,163 @@ export function DashboardPaymentsPage() {
                 <button
                   type="button"
                   disabled={topUpBusy}
-                  onClick={() => {
-                    setPendingWalletOrder(null);
-                    setPageAuthChallenge(null);
-                    setPageRemainingAttempts(null);
-                  }}
+                  onClick={() => handleSimulatePageOutcome('FAILURE')}
+                  className="atelier-btn-ghost h-10 px-3 text-red-300 border-red-500/35 cursor-pointer"
+                >
+                  Simulate Fail
+                </button>
+                <button
+                  type="button"
+                  disabled={topUpBusy}
+                  onClick={() => handleSimulatePageOutcome('CANCELLED')}
                   className="atelier-btn-ghost h-10 px-3 cursor-pointer"
                 >
                   Cancel
                 </button>
               </div>
             </form>
-          ) : pendingWalletOrder ? (
-            <form
-              method="POST"
-              onSubmit={handleInitiatePageTopUpAuth}
-              className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-2.5 text-xs"
-            >
-              <span className="font-mono text-[#C4A77D]">
-                TEST MODE: Top-up ₹{Number(pendingWalletOrder.amount).toLocaleString('en-IN')} via {pendingWalletOrder.method} ({pendingWalletOrder.order_id}):
-              </span>
-              <input
-                type="text"
-                value={paymentRefInput}
-                onChange={(e) => setPaymentRefInput(e.target.value)}
-                placeholder={pendingWalletOrder.method === 'UPI' ? 'demo.traveller@aveora' : 'TEST-VISA-4242'}
-                className="atelier-input w-48 h-10 px-3 font-mono"
-              />
-              <button
-                type="submit"
-                disabled={topUpBusy}
-                className="atelier-btn-brass h-10 px-4 cursor-pointer disabled:opacity-50"
-              >
-                {topUpBusy ? 'Initiating Auth...' : 'Continue to Simulated Auth'}
-              </button>
-              <button
-                type="button"
-                disabled={topUpBusy}
-                onClick={() => setPendingWalletOrder(null)}
-                className="atelier-btn-ghost h-10 px-3 cursor-pointer"
-              >
-                Cancel
-              </button>
-            </form>
+          ) : pendingWalletOrder && pendingWalletOrder.method === 'UPI' ? (
+            <div className="pt-3 border-t border-white/10 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[#C4A77D]">
+                  SIMULATED UPI &bull; PAYMENT PENDING ({formatMmSs(pageOrderSecondsLeft)} remaining)
+                </span>
+                <span className="font-mono text-white">₹{Number(pendingWalletOrder.amount).toLocaleString('en-IN')}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-4">
+                <DemoUpiQrMatrix seedText={pendingWalletOrder.demo_qr_payload || pendingWalletOrder.order_id} sizePx={96} />
+                <div className="space-y-1.5 font-mono text-[11px]">
+                  <div className="text-[#8E9B90]">Ref: {pendingWalletOrder.order_id}</div>
+                  <div className="text-white">Handle: {upiHandleInput || 'demo.traveller@aveora'}</div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={topUpBusy}
+                      onClick={() => handleSimulatePageOutcome('SUCCESS')}
+                      className="atelier-btn-brass h-9 px-3.5 cursor-pointer disabled:opacity-50"
+                    >
+                      Simulate UPI Success
+                    </button>
+                    <button
+                      type="button"
+                      disabled={topUpBusy}
+                      onClick={() => handleSimulatePageOutcome('FAILURE')}
+                      className="atelier-btn-ghost h-9 px-3 text-red-300 border-red-500/35 cursor-pointer"
+                    >
+                      Simulate Failure
+                    </button>
+                    <button
+                      type="button"
+                      disabled={topUpBusy}
+                      onClick={() => handleSimulatePageOutcome('CANCELLED')}
+                      className="atelier-btn-ghost h-9 px-3 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={topUpBusy}
+                      onClick={handleInitiatePageTopUpAuth}
+                      className="atelier-btn-ghost h-9 px-3 text-[#C4A77D] cursor-pointer"
+                    >
+                      Use Demo PIN (1234)
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
           ) : (
-            <form onSubmit={handleTopUpOnPage} className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-2.5 text-xs">
-              <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#A4A6AA] inline-flex items-center gap-1.5">
-                <Wallet className="w-3.5 h-3.5 text-[#C4A77D]" />
-                Add Funds:
-              </span>
-              <select
-                value={topUpMethod}
-                onChange={(e) => setTopUpMethod(e.target.value)}
-                className="atelier-input h-9 px-2.5 font-mono text-[11px]"
-              >
-                <option value="UPI">UPI</option>
-                <option value="CARD">Card</option>
-                <option value="NETBANKING">NetBanking</option>
-              </select>
-              <input
-                type="number"
-                min="100"
-                max="100000"
-                value={topUpAmount}
-                onChange={(e) => setTopUpAmount(e.target.value)}
-                className="atelier-input w-32 h-9 px-3 font-mono"
-              />
-              <button
-                type="submit"
-                disabled={topUpBusy || isWalletFrozen}
-                className="atelier-btn-brass h-9 px-4 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{topUpBusy ? 'Starting Payment...' : 'Proceed to Pay'}</span>
-              </button>
+            <form onSubmit={handleTopUpOnPage} className="pt-3 border-t border-white/10 space-y-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#A4A6AA] inline-flex items-center gap-1.5">
+                  <Wallet className="w-3.5 h-3.5 text-[#C4A77D]" />
+                  Add Funds:
+                </span>
+                <select
+                  value={topUpMethod}
+                  onChange={(e) => {
+                    setTopUpMethod(e.target.value);
+                    setError('');
+                    setNotice('');
+                  }}
+                  aria-label="Top-up payment method"
+                  className="atelier-input h-9 px-2.5 font-mono text-[11px]"
+                >
+                  <option value="UPI">UPI</option>
+                  <option value="CARD">Card</option>
+                  <option value="NETBANKING">NetBanking</option>
+                </select>
+                {topUpMethod === 'CARD' && (
+                  <>
+                    <input
+                      type="text"
+                      value={cardHolderInput}
+                      onChange={(e) => setCardHolderInput(e.target.value)}
+                      placeholder="Cardholder Name (Demo)"
+                      aria-label="Fictional cardholder name"
+                      className="atelier-input w-40 h-9 px-2.5 text-[11px]"
+                    />
+                    <select
+                      value={cardTokenInput}
+                      onChange={(e) => setCardTokenInput(e.target.value)}
+                      aria-label="Fictional test card token"
+                      className="atelier-input h-9 px-2.5 font-mono text-[11px]"
+                    >
+                      {TEST_CARD_TOKENS.map((t) => (
+                        <option key={t.id} value={t.id}>{t.label}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      maxLength={5}
+                      value={cardExpiryInput}
+                      onChange={(e) => setCardExpiryInput(e.target.value)}
+                      placeholder="MM/YY"
+                      aria-label="Fictional test card expiry"
+                      className="atelier-input w-20 h-9 px-2 font-mono text-[11px]"
+                    />
+                  </>
+                )}
+                {topUpMethod === 'NETBANKING' && (
+                  <select
+                    value={bankCodeInput}
+                    onChange={(e) => setBankCodeInput(e.target.value)}
+                    aria-label="Simulated bank"
+                    className="atelier-input h-9 px-2.5 font-mono text-[11px]"
+                  >
+                    {DEMO_NETBANKING_BANKS.map((b) => (
+                      <option key={b.code} value={b.code}>{b.name}</option>
+                    ))}
+                  </select>
+                )}
+                {topUpMethod === 'UPI' && (
+                  <input
+                    type="text"
+                    value={upiHandleInput}
+                    onChange={(e) => setUpiHandleInput(e.target.value)}
+                    placeholder="demo.traveller@aveora"
+                    aria-label="Demo UPI Handle"
+                    className="atelier-input w-44 h-9 px-2.5 font-mono text-[11px]"
+                  />
+                )}
+                <input
+                  type="number"
+                  min="100"
+                  max="100000"
+                  value={topUpAmount}
+                  onChange={(e) => setTopUpAmount(e.target.value)}
+                  aria-label="Top-up amount in INR"
+                  className="atelier-input w-28 h-9 px-3 font-mono"
+                />
+                <button
+                  type="submit"
+                  disabled={topUpBusy || isWalletFrozen}
+                  className="atelier-btn-brass h-9 px-4 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{topUpBusy ? 'Starting Payment...' : 'Proceed to Pay'}</span>
+                </button>
+              </div>
             </form>
           )}
         </div>

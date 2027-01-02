@@ -19,7 +19,7 @@ const reservationsRouter = express.Router();
 
 function rejectSensitivePaymentInputs(req, res, next) {
   const b = req.body || {};
-  if (b.card_number || b.cardNumber || b.cvv || b.cvc || b.real_upi_pin) {
+  if (b.card_number || b.cardNumber || b.pan || b.cvv || b.cvc || b.real_upi_pin) {
     return res.status(400).json({
       success: false,
       message: 'Never submit real card numbers, CVV, or real UPI PINs. Use fictional test identifiers only.',
@@ -215,4 +215,4 @@ reservationsRouter.get('/:reservationId/payment', protect, paymentLimiter, async
   }
 });
 
-module.exports = { paymentsRouter, reservationsRouter };
+module.exports = { paymentsRouter, reservationsRouter, rejectSensitivePaymentInputs };
