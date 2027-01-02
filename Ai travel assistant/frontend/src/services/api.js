@@ -10,7 +10,9 @@ export const API_BASE_URL =
   (import.meta.env.DEV
     ? '/api'
     : typeof window !== 'undefined'
-    ? `${window.location.protocol}//${window.location.hostname}:5000/api`
+    ? window.location.hostname.endsWith('.netlify.app')
+      ? 'https://aevora-zz3z.onrender.com/api'
+      : `${window.location.protocol}//${window.location.hostname}:5000/api`
     : 'http://localhost:5000/api');
 export const BACKEND_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, '');
 
@@ -23,7 +25,7 @@ export function resolveMediaUrl(path) {
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 15000,
+  timeout: 45000,
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
