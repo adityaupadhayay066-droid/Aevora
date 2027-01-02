@@ -91,7 +91,7 @@ export default function PrivacyPolicyPage() {
                   <Mail className="w-3.5 h-3.5 text-[#C7AD85]" aria-hidden="true" />
                   <span>[PRIVACY_CONTACT_EMAIL]</span>
                 </p>
-                <p className="text-[#858D99]">Entity: [BRAND_LEGAL_NAME]</p>
+                <p className="text-[#858D99]">Entity: [Averoa(Ai based Travel assistant)]</p>
                 <p className="text-[#858D99]">Address: [COMPANY_ADDRESS]</p>
               </div>
               <div className="p-4 rounded-lg bg-[#05080D] border border-white/[0.1] space-y-1">
@@ -100,7 +100,7 @@ export default function PrivacyPolicyPage() {
                   <Lock className="w-3.5 h-3.5 text-[#C7AD85]" aria-hidden="true" />
                   <span>[GRIEVANCE_OFFICER_NAME]</span>
                 </p>
-                <p className="text-white">[GRIEVANCE_OFFICER_EMAIL]</p>
+                <p className="text-white">[adityaupadhayay066@gmail.com]</p>
                 <p className="text-[#858D99]">Response SLA: Within 7 business days</p>
               </div>
             </div>
