@@ -187,6 +187,28 @@ const sendMessage = async (req, res) => {
             }
         }
 
+        // 0b. Priority Safety/SOS and Ticket Cancellation rules before knowledge base / LLM
+        if (!botReply) {
+            const lowerPre = cleanMessage.toLowerCase();
+            const isExcludedNonSos = /\b(emergency quota|eq quota|help me book|help me find|help me plan|help me check)\b/i.test(lowerPre);
+            const isSafetyEmergency = !isExcludedNonSos && (
+                /\b(following me|harass|harassed|harassment|stalking|stalk|molest|assault|touching me|inappropriate touch|groping|eve teasing|fire in coach|fire in train|smoke in coach|threat|danger|unsafe|scared|afraid|robbery|snatching|rpf|police|sos)\b/i.test(lowerPre) ||
+                /\bfire\b.*\b(coach|train|compartment|bogie)\b/i.test(lowerPre) ||
+                /\b(peecha|picha|follow kar raha|chhoo raha|dar lag raha|darr lag raha|ghabrahat|bachao|madad)\b/i.test(lowerPre) ||
+                /(बचाओ|मदद|पीछा|छेड़छाड़|खतरा|सुरक्षा|पुलिस|डर लग रहा|छू रहा|आग लग)/.test(cleanMessage) ||
+                (/\bemergency\b/i.test(lowerPre) && !/\bquota\b/i.test(lowerPre))
+            );
+
+            if (isSafetyEmergency) {
+                botReply = "🛡️ **IMMEDIATE SAFETY & SOS GUIDANCE**:\n\n" +
+                    "• **Dial 139 (Railway Helpline / RPF)** or **112 (National Emergency)** immediately.\n" +
+                    "• Use **AEVORA Live SOS** (red SOS button) to dispatch your location and booking details to Railway Protection Force.\n" +
+                    "• Move toward a populated coach or contact the Train Ticket Examiner (TTE) / RPF escort.";
+            } else if (/\b(cancel|cancellation|refund|reschedule)\b/i.test(lowerPre)) {
+                botReply = "To cancel a ticket or request a refund: 1) Open 'My Trips' in your Aveora Dashboard. 2) Select the confirmed booking and click 'Cancel Booking'. 3) Refunds follow the railway/cancellation tier policy and are credited back to your original payment method or Aveora Wallet.";
+            }
+        }
+
         // 1. Check Fed Knowledge Base in Database
         let matchedKnowledge = null;
         if (!botReply) {
