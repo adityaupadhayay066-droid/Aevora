@@ -1539,7 +1539,7 @@ async def chat(req: ChatRequest):
         try:
             from rag_engine import query_rag_engine
             rag_res = await asyncio.to_thread(query_rag_engine, req.message)
-            if rag_res and rag_res.get("response") and rag_res.get("confidence", 0) >= 80.0:
+            if rag_res and rag_res.get("response") and rag_res.get("chunks") and rag_res.get("confidence", 0) >= 80.0:
                 res = {
                     "response": rag_res["response"],
                     "suggestion": "Retrieved from verified AEVORA Knowledge Base 📚",

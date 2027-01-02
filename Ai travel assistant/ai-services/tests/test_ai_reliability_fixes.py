@@ -17,7 +17,7 @@ def test_safety_messages_bypass_classifier(message):
     assert resp.status_code == 200
     data = resp.json()
     assert data["intent"] == "safety_sos_emergency"
-    assert "139" in data["reply"] or "112" in data["reply"]
+    assert "139" in data["response"] or "112" in data["response"]
 
 
 def test_hindi_delay_phrase_detected():
@@ -28,42 +28,45 @@ def test_hindi_delay_phrase_detected():
 
 
 @pytest.mark.parametrize("message", ["cricket", "asdasd qwerty zxcv"])
-def test_unrelated_chat_returns_unknown_intent(message):
+def test_unrelated_chat_returns_unknown_intent(message, monkeypatch):
+    monkeypatch.setattr("main.generate_gemini_response", lambda *args, **kwargs: None)
     resp = client.post("/chat", json={"message": message}, headers=AUTH_HEADERS)
     assert resp.status_code == 200
     data = resp.json()
     assert data["intent"] == "unknown"
-    assert "don't understand" in data["reply"].lower()
+    assert "don't understand" in data["response"].lower()
 
 
 def test_predict_delay_rejects_unknown_weather_and_train():
     bad_weather = client.post(
         "/predict-delay",
-        json={"train_no": "12301", "weather": "Volcanic", "distance_km": 400, "hour_of_day": 14},
+        json={"train_number": "12301", "route": "DEL-MUM", "weather": "Volcanic", "day_of_week": 1, "month": 5, "season": 1},
         headers=AUTH_HEADERS,
     )
     assert bad_weather.status_code == 400
 
     bad_train = client.post(
         "/predict-delay",
-        json={"train_no": "99999", "weather": "Clear", "distance_km": 400, "hour_of_day": 14},
+        json={"train_number": "99999", "route": "DEL-MUM", "weather": "Clear", "day_of_week": 1, "month": 5, "season": 1},
         headers=AUTH_HEADERS,
     )
     assert bad_train.status_code == 400
 
 
 def test_predict_delay_valid_includes_estimate_and_nonzero_arrival_when_delayed():
+    from main import encoders
+    valid_route = encoders["delay_route"].classes_[0]
     resp = client.post(
         "/predict-delay",
-        json={"train_no": "12301", "weather": "Foggy", "distance_km": 900, "hour_of_day": 22},
+        json={"train_number": "12301", "route": valid_route, "weather": "Foggy", "day_of_week": 1, "month": 1, "season": 3},
         headers=AUTH_HEADERS,
     )
     assert resp.status_code == 200
     data = resp.json()
     assert data["is_estimate"] is True
     assert data["dataset_provenance"] == "synthetic_simulation"
-    if data["departure_delay_mins"] > 0:
-        assert data["arrival_delay_mins"] > 0
+    if data["expected_departure_delay_mins"] > 0:
+        assert data["expected_arrival_delay_mins"] > 0
 
 
 def test_predict_fare_requires_positive_current_fare_and_known_stations():
@@ -119,12 +122,12 @@ def test_recommend_food_distinct_cities_and_rejects_atlantis():
 def test_predict_behavior_zero_bookings_low_budget_is_budget_explorer():
     resp = client.post(
         "/predict-behavior",
-        json={"total_bookings": 0, "avg_budget": 100.0, "preferred_mode": "Train"},
+        json={"bookings": 0, "avg_budget": 100.0, "pref_mode": 1, "frequency": 0.0, "satisfaction": 3.5},
         headers=AUTH_HEADERS,
     )
     assert resp.status_code == 200
     data = resp.json()
-    assert data["persona"] == "Budget Explorer"
+    assert data["persona_name"] == "Budget Explorer"
     assert data["is_estimate"] is True
 
 

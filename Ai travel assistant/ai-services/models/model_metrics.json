@@ -11,7 +11,7 @@
     "train_samples": 1600,
     "test_samples": 400,
     "dataset_provenance": "synthetic_simulation",
-    "evaluated_at": "2027-01-02T14:34:54.520038",
+    "evaluated_at": "2027-01-02T14:45:52.051248",
     "model_version": "1.0.0",
     "loss": 2821.6328
   },
@@ -25,7 +25,7 @@
     "train_samples": 1600,
     "test_samples": 400,
     "dataset_provenance": "synthetic_simulation",
-    "evaluated_at": "2027-01-02T14:34:55.652259",
+    "evaluated_at": "2027-01-02T14:45:52.992122",
     "model_version": "1.0.0",
     "loss": 0.0015
   },
@@ -41,7 +41,7 @@
     "train_samples": 1600,
     "test_samples": 400,
     "dataset_provenance": "synthetic_simulation",
-    "evaluated_at": "2027-01-02T14:34:56.662464",
+    "evaluated_at": "2027-01-02T14:45:53.883802",
     "model_version": "1.0.0",
     "accuracy": 49.0,
     "loss": 1.1229
@@ -58,7 +58,7 @@
     "train_samples": 1600,
     "test_samples": 400,
     "dataset_provenance": "synthetic_simulation",
-    "evaluated_at": "2027-01-02T14:34:57.807275",
+    "evaluated_at": "2027-01-02T14:45:55.051903",
     "model_version": "1.0.0",
     "accuracy": 38.75,
     "loss": 1.7562
@@ -71,7 +71,7 @@
     "train_samples": 4000,
     "test_samples": 1000,
     "dataset_provenance": "synthetic_simulation",
-    "evaluated_at": "2027-01-02T14:34:59.153641",
+    "evaluated_at": "2027-01-02T14:45:56.406135",
     "model_version": "1.0.0",
     "loss": 0.1161
   },
@@ -85,7 +85,7 @@
     "test_samples": 40,
     "evaluation_method": "disjoint_unseen_queries_zero_leakage",
     "dataset_provenance": "synthetic_simulation",
-    "evaluated_at": "2027-01-02T14:34:59.204097",
+    "evaluated_at": "2027-01-02T14:45:56.440159",
     "model_version": "1.0.0",
     "loss": 1.7876
   },
@@ -98,7 +98,7 @@
     "train_samples": 370,
     "test_samples": 100,
     "dataset_provenance": "synthetic_simulation",
-    "evaluated_at": "2027-01-02T14:34:59.776873",
+    "evaluated_at": "2027-01-02T14:45:56.570643",
     "model_version": "1.0.0",
     "loss": 0.101
   },
@@ -111,7 +111,7 @@
     "train_samples": 400,
     "test_samples": 100,
     "dataset_provenance": "synthetic_simulation",
-    "evaluated_at": "2027-01-02T14:34:59.843664",
+    "evaluated_at": "2027-01-02T14:45:56.585234",
     "model_version": "1.0.0",
     "loss": 1.158
   }
