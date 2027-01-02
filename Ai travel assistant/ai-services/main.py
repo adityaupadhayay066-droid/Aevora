@@ -1886,7 +1886,7 @@ class MemoryRequest(BaseModel):
     preferred_class: str = Field("3A", max_length=16)
     preferred_budget: float = Field(5000.0, ge=0.0, le=10000000.0)
     favorite_foods: list = Field(default_factory=lambda: ["North Indian", "Chhena Poda"], max_length=20)
-    preferred_routes: list = Field(default_factory=lambda: ["NDLS-BBS"], max_length=20)
+    preferred_routes: list = Field(default_factory=list, max_length=20)
 
 # Bounded in-memory personalization store (evicts oldest beyond 5,000 entries)
 MAX_MEMORY_USERS = 5000
@@ -1910,7 +1910,7 @@ def copilot_query(request: CopilotRequest):
             "preferred_class": "3A",
             "preferred_budget": 5000.0,
             "favorite_foods": ["North Indian", "Chhena Poda"],
-            "preferred_routes": ["NDLS-BBS"]
+            "preferred_routes": []
         })
         
         # Parse stations using transit entity extractor if available

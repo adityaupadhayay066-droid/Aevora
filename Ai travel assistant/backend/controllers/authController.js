@@ -395,15 +395,16 @@ const registerUser = async (req, res) => {
             return res.status(400).json({ message: 'An account with this email address already exists.' });
         }
 
+        const requireEmailVerify = process.env.REQUIRE_EMAIL_VERIFICATION_ON_SIGNUP === 'true';
         const user = await User.create({
             name: name.trim(),
             email: email.toLowerCase().trim(),
             password,
             phone_number: phone || null,
-            email_verified: true,
+            email_verified: false,
             phone_verified: false,
             two_factor_enabled: false,
-            account_status: 'active',
+            account_status: requireEmailVerify ? 'pending_verification' : 'active',
             role: 'user',
             admin_role: null
         });

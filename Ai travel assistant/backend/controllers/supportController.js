@@ -7,8 +7,26 @@ const fs = require('fs');
 // User creates a ticket
 exports.createTicket = async (req, res) => {
     try {
-        const { subject, category, message, priority } = req.body;
+        const body = req.body || {};
+        const subject = typeof body.subject === 'string' ? body.subject.trim() : '';
+        const category = typeof body.category === 'string' ? body.category.trim() : '';
+        const message = typeof body.message === 'string' ? body.message.trim() : '';
+        const priority = body.priority || 'Medium';
         const user_id = req.user.id;
+
+        if (!subject || !category || !message) {
+            return res.status(400).json({
+                success: false,
+                message: 'subject, category, and message are required.'
+            });
+        }
+        const allowedPriorities = ['Low', 'Medium', 'High', 'Urgent'];
+        if (!allowedPriorities.includes(priority)) {
+            return res.status(400).json({
+                success: false,
+                message: `Invalid priority. Allowed: ${allowedPriorities.join(', ')}.`
+            });
+        }
 
         const ticket = await SupportTicket.create({
             user_id,

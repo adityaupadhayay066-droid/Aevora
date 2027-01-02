@@ -86,7 +86,26 @@ const updateReport = async (req, res) => {
 // POST /api/admin/reports
 const createReport = async (req, res) => {
     try {
-        const { category, subject, description, priority = 'Medium', user_id, user_name, user_email } = req.body;
+        const body = req.body || {};
+        const category = typeof body.category === 'string' ? body.category.trim() : 'Other';
+        const subject = typeof body.subject === 'string' ? body.subject.trim() : '';
+        const description = typeof body.description === 'string' ? body.description.trim() : '';
+        const priority = body.priority || 'Medium';
+        const { user_id, user_name, user_email } = body;
+
+        if (!subject || !description) {
+            return res.status(400).json({
+                success: false,
+                message: 'subject and description are required.'
+            });
+        }
+        const allowedPriorities = ['Low', 'Medium', 'High', 'Critical'];
+        if (!allowedPriorities.includes(priority)) {
+            return res.status(400).json({
+                success: false,
+                message: `Invalid priority. Allowed: ${allowedPriorities.join(', ')}.`
+            });
+        }
         const report_id = 'REP-' + Date.now().toString().slice(-6);
 
         const newReport = await Report.create({

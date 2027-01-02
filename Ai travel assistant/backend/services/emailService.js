@@ -632,6 +632,7 @@ module.exports = {
     sendPaymentNotification,
     sendHotelInvoiceEmail,
     isBrevoConfigured,
+    isSmtpConfigured: isBrevoConfigured,
     getBrevoConfig,
     verifyBrevoConfig,
     getEmailDiagnostics,

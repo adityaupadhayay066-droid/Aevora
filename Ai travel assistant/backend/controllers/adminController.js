@@ -658,10 +658,20 @@ const deleteTrain = async (req, res) => {
 
 const updateLiveTrainStatus = async (req, res) => {
     try {
-        const { train_number, current_station, current_status, delay_minutes } = req.body;
+        const body = req.body || {};
+        const train_number = body.train_number ? String(body.train_number).trim() : '';
+        if (!train_number) {
+            return res.status(400).json({ success: false, message: 'train_number is required.' });
+        }
+        const { current_station, current_status, delay_minutes } = body;
         const statusVal = current_status || 'On Time';
         const stnVal = (current_station || '').trim().toUpperCase();
-        const delayVal = parseInt(delay_minutes) || 0;
+        const delayVal = delay_minutes !== undefined && delay_minutes !== null && delay_minutes !== ''
+            ? Number(delay_minutes)
+            : 0;
+        if (!Number.isInteger(delayVal) || delayVal < 0) {
+            return res.status(400).json({ success: false, message: 'delay_minutes must be a non-negative integer.' });
+        }
 
         let record = await LiveTrainStatus.findOne({ where: { train_number } });
         if (record) {

@@ -153,23 +153,41 @@ const optimizeTripRoute = async (req, res) => {
 
 const saveUserTrip = async (req, res) => {
     try {
-        const { source, destination, travel_date, budget, travel_mode, predicted_price, predicted_time, ai_recommendation } = req.body;
-        
+        const body = req.body || {};
+        const source = typeof body.source === 'string' ? body.source.trim() : '';
+        const destination = typeof body.destination === 'string' ? body.destination.trim() : '';
+        const rawDate = body.travel_date || body.departure_date;
+        const travel_mode = typeof body.travel_mode === 'string' ? body.travel_mode.trim() : '';
+        const { budget, predicted_price, predicted_time, ai_recommendation } = body;
+
+        if (!source || !destination || !rawDate || !travel_mode) {
+            return res.status(400).json({
+                message: 'source, destination, travel_date, and travel_mode are required.'
+            });
+        }
+        const dateStr = String(rawDate).slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || isNaN(new Date(`${dateStr}T00:00:00Z`).getTime())) {
+            return res.status(400).json({ message: 'Invalid travel_date format. Expected YYYY-MM-DD.' });
+        }
+
         const newTrip = await Trip.create({
             user_id: req.user.id,
             source,
             destination,
-            departure_date: travel_date,
-            budget,
+            departure_date: dateStr,
+            budget: budget !== undefined && budget !== null ? Number(budget) : null,
             travel_mode,
-            predicted_price,
-            predicted_time,
+            predicted_price: predicted_price !== undefined && predicted_price !== null ? Number(predicted_price) : null,
+            predicted_time: predicted_time !== undefined && predicted_time !== null ? Number(predicted_time) : null,
             ai_score: ai_recommendation?.score || null
         });
 
         res.status(201).json({ message: 'Trip saved successfully', trip: newTrip });
     } catch (error) {
         console.error('Error saving trip:', error.message);
+        if (error.name === 'SequelizeValidationError' || error.name === 'SequelizeDatabaseError') {
+            return res.status(400).json({ message: 'Invalid trip data provided.' });
+        }
         res.status(500).json({ message: 'Error saving trip. Please try again later.' });
     }
 };
@@ -286,6 +304,15 @@ const searchRoutes = async (req, res) => {
         // Authoritative Date Normalization: parse any format (YYYY-MM-DD, "23 Nov 2026", "23/11/2026", etc.)
         const dateInfo = parseTravelDate(departureDate);
         departureDate = dateInfo?.travelDate || departureDate;
+        if (departureDate && /^\d{4}-\d{2}-\d{2}$/.test(String(departureDate))) {
+            const todayIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+            if (String(departureDate) < todayIst) {
+                return res.status(400).json({
+                    error: 'INVALID_TRAVEL_DATE',
+                    message: 'Departure date cannot be in the past.'
+                });
+            }
+        }
         
         if (sourceStation) {
             console.log(`[Backend] Resolved Source Station: ${sourceStation.station_name} (${sourceStation.station_code}) Coordinates: [${sourceStation.latitude}, ${sourceStation.longitude}]`);

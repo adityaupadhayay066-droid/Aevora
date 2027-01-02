@@ -573,6 +573,7 @@ function escapeHtml(value) {
 }
 
 const triggerSOS = async (req, res) => {
+    const body = req.body || {};
     const {
         latitude,
         longitude,
@@ -590,7 +591,37 @@ const triggerSOS = async (req, res) => {
         blood_group,
         medical_conditions,
         emergency_contacts
-    } = req.body;
+    } = body;
+
+    const cleanLocName = typeof location_name === 'string' ? location_name.trim() : '';
+    const hasLat = latitude !== undefined && latitude !== null && latitude !== '';
+    const hasLng = longitude !== undefined && longitude !== null && longitude !== '';
+    const latNum = hasLat ? Number(latitude) : null;
+    const lngNum = hasLng ? Number(longitude) : null;
+    const hasValidCoords =
+        hasLat &&
+        hasLng &&
+        Number.isFinite(latNum) &&
+        Number.isFinite(lngNum) &&
+        latNum >= -90 &&
+        latNum <= 90 &&
+        lngNum >= -180 &&
+        lngNum <= 180;
+
+    if ((hasLat || hasLng) && !hasValidCoords) {
+        return res.status(400).json({
+            success: false,
+            message: 'Invalid GPS coordinates. Provide valid latitude (-90..90) and longitude (-180..180).'
+        });
+    }
+
+    if (!cleanLocName && !hasValidCoords) {
+        return res.status(400).json({
+            success: false,
+            message: 'Location (valid latitude/longitude or location_name) is required to dispatch an SOS alert.'
+        });
+    }
+
     try {
         const user = req.user?.id ? await User.findByPk(req.user.id) : null;
         const userSec = user ? await UserSecurity.findOne({ where: { user_id: user.id } }) : null;

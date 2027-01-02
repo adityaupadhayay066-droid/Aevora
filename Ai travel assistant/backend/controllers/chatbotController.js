@@ -363,7 +363,9 @@ ${safeUserInput}
                 botReply = "🏨 AEVORA Stays: Reserve 0% prepay verified hotel rooms, homestays, and futuristic capsule dorms with free cancellation. View your vouchers anytime under 'My Trips'!";
             } else if (/\b(fare|price|cost|ticket|cheap|flight|train|igi|rnc|del|bom)\b/i.test(lowerMsg)) {
                 botReply = "To check verified ticket fares and price trends for flights or trains, search your origin and destination on the AEVORA Route Search tab for verified provider schedules and fares.";
-            } else if (/\b(delay|late|time|status|cancel|reschedule)\b/i.test(lowerMsg)) {
+            } else if (/\b(cancel|cancellation|refund|reschedule)\b/i.test(lowerMsg)) {
+                botReply = "To cancel a ticket or request a refund: 1) Open 'My Trips' in your Aveora Dashboard. 2) Select the confirmed booking and click 'Cancel Booking'. 3) Refunds follow the railway/cancellation tier policy and are credited back to your original payment method or Aveora Wallet.";
+            } else if (/\b(delay|late|time|status)\b/i.test(lowerMsg)) {
                 botReply = "Train delays are monitored using historical weather and route statistics. Enter your train number in our 'Delay Predictor' tab for real-time risk predictions!";
             } else if (/\b(food|eat|meal|thali|restaurant|snacks)\b/i.test(lowerMsg)) {
                 botReply = "Looking for delicious meals on your trip? Explore regional specialties on the 'Food Recommendations' tab for top station treats!";

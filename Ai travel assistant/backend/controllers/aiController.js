@@ -10,6 +10,16 @@ const {
     ModelMetric 
 } = require('../models');
 
+// Helper to forward FastAPI 4xx validation errors instead of masking them as 500
+const sendAiError = (res, error, fallbackMsg) => {
+    const status = error?.response?.status;
+    if (status && status >= 400 && status < 500) {
+        const detail = error.response?.data?.detail || error.response?.data?.message || 'Invalid AI request payload.';
+        return res.status(status).json({ message: typeof detail === 'string' ? detail : 'Invalid AI request parameters.' });
+    }
+    return res.status(500).json({ message: fallbackMsg });
+};
+
 // Helper to log general predictions
 const logPrediction = async (userId, type, input, output, confidence) => {
     try {
@@ -48,7 +58,7 @@ const getDelayPrediction = async (req, res) => {
         res.json(response);
     } catch (error) {
         console.error('Delay prediction error:', error.message);
-        res.status(500).json({ message: 'Error in delay prediction service' });
+        return sendAiError(res, error, 'Error in delay prediction service');
     }
 };
 
@@ -76,7 +86,7 @@ const getFareForecast = async (req, res) => {
         res.json(response);
     } catch (error) {
         console.error('Fare forecast error:', error.message);
-        res.status(500).json({ message: 'Error in fare forecast service' });
+        return sendAiError(res, error, 'Error in fare forecast service');
     }
 };
 
@@ -103,7 +113,7 @@ const getCrowdPrediction = async (req, res) => {
         res.json(response);
     } catch (error) {
         console.error('Crowd prediction error:', error.message);
-        res.status(500).json({ message: 'Error in crowd prediction service' });
+        return sendAiError(res, error, 'Error in crowd prediction service');
     }
 };
 
@@ -130,7 +140,7 @@ const getOccupancyPrediction = async (req, res) => {
         res.json(response);
     } catch (error) {
         console.error('Occupancy prediction error:', error.message);
-        res.status(500).json({ message: 'Error in occupancy prediction service' });
+        return sendAiError(res, error, 'Error in occupancy prediction service');
     }
 };
 
@@ -154,7 +164,7 @@ const getRouteRecommendation = async (req, res) => {
         res.json(response);
     } catch (error) {
         console.error('Route recommendation error:', error.message);
-        res.status(500).json({ message: 'Error in route recommendation service' });
+        return sendAiError(res, error, 'Error in route recommendation service');
     }
 };
 
@@ -178,7 +188,7 @@ const getFoodRecommendation = async (req, res) => {
         res.json(response);
     } catch (error) {
         console.error('Food recommendation error:', error.message);
-        res.status(500).json({ message: 'Error in food recommendation service' });
+        return sendAiError(res, error, 'Error in food recommendation service');
     }
 };
 
@@ -189,7 +199,7 @@ const getUserBehaviorProfile = async (req, res) => {
         res.json(response);
     } catch (error) {
         console.error('User behavior prediction error:', error.message);
-        res.status(500).json({ message: 'Error in behavior profiling service' });
+        return sendAiError(res, error, 'Error in behavior profiling service');
     }
 };
 
@@ -250,11 +260,15 @@ const getModelStatusMetrics = async (req, res) => {
 
 const getCopilotQuery = async (req, res) => {
     try {
-        const response = await aiService.queryCopilot(req.body.query, req.user?.id || 1);
+        const q = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
+        if (!q) {
+            return res.status(400).json({ message: 'query is required.' });
+        }
+        const response = await aiService.queryCopilot(q, req.user?.id || 1);
         res.json(response);
     } catch (error) {
         console.error('Copilot query error:', error.message);
-        res.status(500).json({ message: 'Error in copilot query service' });
+        return sendAiError(res, error, 'Error in copilot query service');
     }
 };
 
@@ -278,7 +292,7 @@ const updateMemoryProfile = async (req, res) => {
         res.json(response);
     } catch (error) {
         console.error('Update memory profile error:', error.message);
-        res.status(500).json({ message: 'Error updating memory profile' });
+        return sendAiError(res, error, 'Error updating memory profile');
     }
 };
 
