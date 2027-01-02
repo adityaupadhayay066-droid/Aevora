@@ -242,7 +242,9 @@ def find_best_route(source, destination, preference='time'):
             'total_time_hours': direct['time'],
             'total_cost_inr': direct['cost'],
             'route_type': 'Direct',
-            'verified': True
+            'verified': False,
+            'verification_status': 'estimated_static',
+            'disclaimer': 'Static corridor estimate; verify live timetable and fares with IRCTC/carrier.'
         }
 
     # 2. Candidate Corridor Hub Retrieval
@@ -339,7 +341,9 @@ def find_best_route(source, destination, preference='time'):
                     'layover_minutes': layover_mins,
                     'total_time_hours': round(total_time, 1),
                     'total_cost_inr': int(total_cost),
-                    'verified': True
+                    'verified': False,
+                    'verification_status': 'estimated_static',
+                    'disclaimer': 'Static corridor estimate; verify live timetable and fares with IRCTC/carrier.'
                 }
         except nx.NetworkXNoPath:
             pass

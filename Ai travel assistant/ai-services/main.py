@@ -257,7 +257,19 @@ def _load_canonical_station_codes() -> set:
     return codes
 
 
-CANONICAL_STATION_CODES = _load_canonical_station_codes()
+STATION_CODE_ALIASES = {
+    "CSMT": "CSTM",
+    "MMCT": "BCT",
+    "MGS": "DDU",
+    "VNS": "BSB",
+    "BLR": "SBC",
+    "DEL": "NDLS",
+    "BOM": "CSTM",
+    "CCU": "HWH",
+    "MAA": "MAS",
+}
+
+CANONICAL_STATION_CODES = _load_canonical_station_codes() | set(STATION_CODE_ALIASES.keys()) | set(STATION_CODE_ALIASES.values())
 
 
 def _strict_encode(encoder_key: str, value: str, field_name: str, case_insensitive: bool = True) -> int:
@@ -284,22 +296,24 @@ def _strict_encode(encoder_key: str, value: str, field_name: str, case_insensiti
 
 def _encode_station_or_400(station_code: str, encoder_key: str, field_name: str) -> tuple[int, bool]:
     """Validate station against canonical station registry + model encoder. Returns (index, is_in_model_vocab)."""
-    code = str(station_code or "").strip().upper()
-    if not code:
+    raw_code = str(station_code or "").strip().upper()
+    if not raw_code:
         raise HTTPException(status_code=400, detail=f"{field_name} is required.")
+    code = STATION_CODE_ALIASES.get(raw_code, raw_code)
     enc = encoders.get(encoder_key) if encoders else None
     known_codes = CANONICAL_STATION_CODES or (set(str(c).upper() for c in enc.classes_) if enc else set())
-    if enc and code in {str(c).upper() for c in enc.classes_}:
-        for cls_val in enc.classes_:
-            if str(cls_val).upper() == code:
-                return int(enc.transform([cls_val])[0]), True
-    if code in known_codes and enc and len(enc.classes_) > 0:
+    if enc:
+        enc_map = {str(c).upper(): c for c in enc.classes_}
+        for candidate in (raw_code, code):
+            if candidate in enc_map:
+                return int(enc.transform([enc_map[candidate]])[0]), True
+    if (raw_code in known_codes or code in known_codes) and enc and len(enc.classes_) > 0:
         # Known station from unified registry but outside the 20-station synthetic encoder
         det_idx = sum(ord(ch) for ch in code) % len(enc.classes_)
         return int(det_idx), False
     raise HTTPException(
         status_code=400,
-        detail=f"Unknown {field_name} '{station_code}'. Please provide a valid station code (e.g. NDLS, HWH, CSTM, BSB).",
+        detail=f"Unknown {field_name} '{station_code}'. Please provide a valid station code (e.g. NDLS, HWH, CSMT, CSTM, BSB).",
     )
 
 # ─── Global PyTorch Model variables & Thread Locks ───
@@ -678,14 +692,35 @@ async def cache_metrics():
         "metrics": get_redis_metrics(),
     }
 
+WEATHER_ALIASES = {
+    "clear": "Sunny",
+    "mostly clear": "Sunny",
+    "sun": "Sunny",
+    "clouds": "Overcast",
+    "cloudy": "Overcast",
+    "rain": "Rainy",
+    "drizzle": "Rainy",
+    "showers": "Rainy",
+    "fog": "Foggy",
+    "mist": "Foggy",
+    "haze": "Foggy",
+}
+
 # 1. Train Delay Prediction
 @app.post("/predict-delay", dependencies=[Depends(verify_service_key)])
 def predict_delay(req: DelayRequest):
     if not model_delay:
         raise HTTPException(status_code=500, detail="Delay prediction model not loaded.")
     t_enc = _strict_encode("delay_train", req.train_number, "train_number", case_insensitive=False)
-    r_enc = _strict_encode("delay_route", req.route, "route", case_insensitive=True)
-    w_enc = _strict_encode("delay_weather", req.weather, "weather", case_insensitive=True)
+    route_raw = str(req.route or "").strip()
+    route_unspecified = route_raw.upper() == "ALL"
+    if route_unspecified:
+        r_enc = 0
+    else:
+        r_enc = _strict_encode("delay_route", route_raw, "route", case_insensitive=True)
+
+    weather_norm = WEATHER_ALIASES.get(str(req.weather or "").strip().lower(), req.weather)
+    w_enc = _strict_encode("delay_weather", weather_norm, "weather", case_insensitive=True)
 
     try:
         t_tensor = torch.tensor([t_enc], dtype=torch.long)
@@ -699,13 +734,11 @@ def predict_delay(req: DelayRequest):
             dep_delay = max(0, int(round(float(preds[0][1].item()))))
             prob = min(1.0, max(0.0, float(preds[0][2].item())))
 
-        if dep_delay > 0 and arr_delay == 0:
-            arr_delay = max(1, int(round(dep_delay * 0.85)))
-
         return {
             "expected_arrival_delay_mins": arr_delay,
             "expected_departure_delay_mins": dep_delay,
             "delay_probability": round(prob * 100, 2),
+            "route_unspecified": route_unspecified,
             "is_estimate": True,
             "dataset_provenance": "synthetic_simulation",
             "disclaimer": "Estimate trained on synthetic data; verify live railway status.",
@@ -737,6 +770,20 @@ def predict_fare(req: FareForecastRequest):
         with torch.no_grad():
             ratio = float(model_fare(src_tensor, dst_tensor, class_tensor, num_feats).item())
 
+        in_vocab = bool(src_in_vocab and dst_in_vocab)
+        if not in_vocab:
+            # Outside the 20-station training vocabulary: differentiate corridors by geodesic distance & demand
+            from routing import _resolve_coords, _calculate_distance
+            src_norm = STATION_CODE_ALIASES.get(req.source.strip().upper(), req.source.strip().upper())
+            dst_norm = STATION_CODE_ALIASES.get(req.destination.strip().upper(), req.destination.strip().upper())
+            lat1, lon1 = _resolve_coords(src_norm)
+            lat2, lon2 = _resolve_coords(dst_norm)
+            dist_km = _calculate_distance(lat1, lon1, lat2, lon2)
+            # Bounded corridor-distance surge factor (0.92x short haul to 1.18x long trunk)
+            dist_factor = 0.92 + min(0.26, (dist_km / 2000.0) * 0.26)
+            demand_adj = 0.95 + (float(req.demand_score) * 0.12)
+            ratio = max(0.80, min(1.50, (ratio * 0.5) + (dist_factor * demand_adj * 0.5)))
+
         forecast_7d = max(100.0, req.current_fare * ratio)
         rec = "Book Now" if forecast_7d > req.current_fare * 1.05 else "Wait"
         demand = "High" if req.demand_score > 0.7 else ("Low" if req.demand_score < 0.3 else "Medium")
@@ -747,7 +794,7 @@ def predict_fare(req: FareForecastRequest):
             "recommendation": rec,
             "demand_level": demand,
             "is_estimate": True,
-            "station_in_training_vocab": bool(src_in_vocab and dst_in_vocab),
+            "station_in_training_vocab": in_vocab,
             "dataset_provenance": "synthetic_simulation",
             "disclaimer": "Estimate trained on synthetic data; verify live railway fares.",
         }
@@ -973,11 +1020,41 @@ CITY_FOOD_CATALOG = {
     "varanasi": ["Banarasi Kachori Sabzi", "Tamatar Chaat", "Malaiyyo", "Lassi"],
     "bhubaneswar": ["Dahibara Aloodum", "Dalma & Steamed Rice", "Chhena Poda"],
     "delhi": ["Chole Bhature", "Paranthe Wali Gali Paranthas", "Aloo Tikki Chaat"],
+    "new delhi": ["Chole Bhature", "Paranthe Wali Gali Paranthas", "Butter Chicken"],
     "mumbai": ["Vada Pav", "Pav Bhaji", "Bombay Sandwich", "Misal Pav"],
     "jaipur": ["Dal Baati Churma", "Pyaaz Kachori", "Ghevar"],
     "manali": ["Himachali Siddu", "Kullu Trout", "Dham Thali"],
     "patna": ["Litti Chokha", "Sattu Paratha", "Khaja"],
     "kolkata": ["Kathi Roll", "Kosha Mangsho", "Mishti Doi"],
+    "chennai": ["Idli Sambar", "Masala Dosa", "Filter Coffee", "Chettinad Curry"],
+    "pune": ["Misal Pav", "Vada Pav", "Mastani", "Puran Poli"],
+    "agra": ["Agra Petha", "Bedai & Jalebi", "Mughlai Paratha", "Dalmoth"],
+    "hyderabad": ["Hyderabadi Dum Biryani", "Haleem", "Irani Chai & Osmania Biscuits"],
+    "bengaluru": ["Benne Masala Dosa", "Bisi Bele Bath", "Ragi Mudde", "Filter Coffee"],
+    "bangalore": ["Benne Masala Dosa", "Bisi Bele Bath", "Ragi Mudde", "Filter Coffee"],
+    "kochi": ["Appam & Stew", "Kerala Sadya", "Malabar Parotta", "Karimeen Pollichathu"],
+    "goa": ["Goan Fish Curry & Rice", "Prawn Balchao", "Bebinca", "Ros Omelette"],
+    "udaipur": ["Dal Baati Churma", "Mirchi Bada", "Gatte ki Sabzi"],
+    "shimla": ["Chana Madra", "Himachali Siddu", "Babru"],
+    "darjeeling": ["Momos & Thukpa", "Darjeeling Tea", "Churpee"],
+    "rishikesh": ["Aloo Puri", "Garhwali Kafuli", "Ayurvedic Herbal Tea"],
+    "ahmedabad": ["Khaman Dhokla", "Fafda Jalebi", "Undhiyu", "Gujarati Thali"],
+    "surat": ["Locho", "Undhiyu", "Ghari"],
+    "lucknow": ["Tunday Kababi", "Awadhi Biryani", "Tokri Chaat", "Malai Gilori"],
+    "chandigarh": ["Chole Bhature", "Rajma Chawal", "Amritsari Kulcha"],
+    "guwahati": ["Assam Laksa", "Khar", "Masor Tenga", "Pitha"],
+    "madurai": ["Jigarthanda", "Kari Dosa", "Parotta & Salna"],
+    "mysuru": ["Mysore Pak", "Mysore Masala Dosa", "Bisi Bele Bath"],
+    "mysore": ["Mysore Pak", "Mysore Masala Dosa", "Bisi Bele Bath"],
+    "pondicherry": ["Creole Fish Curry", "Croissant & French Coffee", "Masala Dosa"],
+    "srinagar": ["Kashmiri Wazwan", "Rogan Josh", "Kahwa"],
+    "leh": ["Thukpa", "Skyu", "Butter Tea"],
+    "jodhpur": ["Mirchi Vada", "Makhaniya Lassi", "Dal Baati Churma"],
+    "haridwar": ["Aloo Puri", "Kachori Sabzi", "Kulhad Lassi"],
+    "indore": ["Poha Jalebi", "Bhutte Ka Kees", "Garadu"],
+    "bhopal": ["Bhopali Gosht Korma", "Poha Jalebi", "Sulaimani Chai"],
+    "nagpur": ["Tarri Poha", "Saoji Curry", "Orange Barfi"],
+    "dehradun": ["Bun Tikki", "Kafuli", "Bal Mithai"],
 }
 
 # 6. Food Recommendations
@@ -1178,7 +1255,20 @@ CITY_ITINERARIES = {
 def generate_expert_traveliq_response(message: str) -> dict:
     """Intelligently processes user queries across all TravelIQ product domains."""
     clean = message.lower().strip()
-    
+
+    # 0. Ticket Cancellation & Refunds
+    if any(k in clean for k in ["cancel", "cancellation", "refund", "reschedule"]):
+        return {
+            "response": (
+                "🎫 **Ticket Cancellation & Refund Guide**:\n\n"
+                "1) Open **My Trips** in your Aveora Dashboard.\n"
+                "2) Select your confirmed booking and click **Cancel Booking**.\n"
+                "3) Refunds follow the railway/carrier cancellation policy and are credited back to your original payment method or Aveora Wallet."
+            ),
+            "intent": "cancellation_refund",
+            "confidence": 96.0
+        }
+
     # 1. Developer API Keys / B2B Portal
     if any(k in clean for k in ["api key", "developer key", "b2b", "x-api-key", "api token", "developer portal", "developer hub", "rate limit", "telemetry", "sdk", "endpoint"]):
         return {
@@ -1448,13 +1538,25 @@ def detect_priority_safety_or_hindi_intent(message: str):
     """Run safety & Hindi keyword rules BEFORE routing/LLM/classifier so emergencies are never misclassified."""
     raw = (message or "").strip()
     clean = raw.lower()
+
+    # Do not treat railway booking/quota queries as SOS emergencies
+    if any(ex in clean for ex in ["emergency quota", "eq quota", "help me book", "help me find", "help me plan", "help me check"]):
+        return None
+
     safety_phrases = [
         "following me", "harass", "harassed", "harassment", "stalking", "stalk",
-        "molest", "assault", "threat", "danger", "unsafe", "help me", "emergency",
+        "molest", "assault", "touching me", "inappropriate touch", "groping", "eve teasing",
+        "fire in coach", "fire in train", "fire in the train", "smoke in coach", "smoke in train",
+        "threat", "danger", "unsafe", "scared", "afraid", "robbery", "snatching",
         "rpf", "police", "sos",
-        "बचाओ", "मदद", "पीछा", "छेड़छाड़", "खतरा", "सुरक्षा", "पुलिस",
+        "peecha", "picha", "follow kar raha", "chhoo raha", "dar lag raha", "darr lag raha", "ghabrahat", "bachao", "madad",
+        "बचाओ", "मदद", "पीछा", "छेड़छाड़", "खतरा", "सुरक्षा", "पुलिस", "डर लग रहा", "छू रहा", "आग लग",
     ]
-    if any(p in clean or p in raw for p in safety_phrases):
+    is_fire_coach = bool(re.search(r"\bfire\b.*\b(coach|train|compartment|bogie)\b", clean))
+    is_standalone_help = bool(re.search(r"\b(help\s*!+|please\s+help|need\s+urgent\s+help|save\s+me)\b", clean))
+    is_emergency_distress = ("emergency" in clean and "quota" not in clean)
+
+    if is_fire_coach or is_standalone_help or is_emergency_distress or any(p in clean or p in raw for p in safety_phrases):
         return {
             "response": (
                 "🛡️ **IMMEDIATE SAFETY & SOS GUIDANCE**:\n\n"
