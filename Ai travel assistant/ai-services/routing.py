@@ -181,10 +181,51 @@ def find_best_route(source, destination, preference='time'):
     # Verified direct corridor routes list
     VERIFIED_DIRECT_ROUTES = {
         ('NDLS', 'CNB'): {'mode': 'Express Train', 'time': 4.5, 'cost': 450},
+        ('CNB', 'NDLS'): {'mode': 'Express Train', 'time': 4.5, 'cost': 450},
         ('NDLS', 'LKO'): {'mode': 'Shatabdi Express', 'time': 6.5, 'cost': 650},
+        ('LKO', 'NDLS'): {'mode': 'Shatabdi Express', 'time': 6.5, 'cost': 650},
         ('NDLS', 'BSB'): {'mode': 'Vande Bharat Express', 'time': 8.0, 'cost': 1250},
+        ('BSB', 'NDLS'): {'mode': 'Vande Bharat Express', 'time': 8.0, 'cost': 1250},
+        ('NDLS', 'HWH'): {'mode': 'Howrah Rajdhani Express (12302)', 'time': 17.0, 'cost': 2450},
+        ('HWH', 'NDLS'): {'mode': 'Howrah Rajdhani Express (12301)', 'time': 17.0, 'cost': 2450},
+        ('NDLS', 'DDU'): {'mode': 'Poorva / Rajdhani Express', 'time': 9.5, 'cost': 1420},
+        ('DDU', 'NDLS'): {'mode': 'Poorva / Rajdhani Express', 'time': 9.5, 'cost': 1420},
+        ('NDLS', 'PNBE'): {'mode': 'Sampoorna Kranti Express (12394)', 'time': 12.5, 'cost': 1150},
+        ('PNBE', 'NDLS'): {'mode': 'Sampoorna Kranti Express (12393)', 'time': 12.5, 'cost': 1150},
+        ('CNB', 'DDU'): {'mode': 'Mahabodhi Express (12398)', 'time': 4.5, 'cost': 420},
+        ('DDU', 'CNB'): {'mode': 'Mahabodhi Express (12397)', 'time': 4.5, 'cost': 420},
+        ('LKO', 'BSB'): {'mode': 'Varanasi Intercity Express', 'time': 5.0, 'cost': 320},
+        ('BSB', 'LKO'): {'mode': 'Lucknow Intercity Express', 'time': 5.0, 'cost': 320},
+        ('BSB', 'DDU'): {'mode': 'Kashi / Express Link', 'time': 0.8, 'cost': 110},
+        ('DDU', 'BSB'): {'mode': 'Kashi / Express Link', 'time': 0.8, 'cost': 110},
+        ('DDU', 'PNBE'): {'mode': 'Magadh / Shramjeevi Express', 'time': 3.2, 'cost': 260},
+        ('PNBE', 'DDU'): {'mode': 'Magadh / Shramjeevi Express', 'time': 3.2, 'cost': 260},
+        ('DDU', 'HWH'): {'mode': 'Netaji / Kalka Mail', 'time': 9.0, 'cost': 690},
+        ('HWH', 'DDU'): {'mode': 'Netaji / Kalka Mail', 'time': 9.0, 'cost': 690},
+        ('PNBE', 'HWH'): {'mode': 'Howrah Jan Shatabdi (12024)', 'time': 8.0, 'cost': 640},
+        ('HWH', 'PNBE'): {'mode': 'Patna Jan Shatabdi (12023)', 'time': 8.0, 'cost': 640},
         ('HWH', 'ASN'):  {'mode': 'Express Train', 'time': 2.5, 'cost': 220},
+        ('ASN', 'HWH'):  {'mode': 'Express Train', 'time': 2.5, 'cost': 220},
         ('CSMT', 'PUNE'): {'mode': 'Intercity Express', 'time': 3.5, 'cost': 180},
+        ('PUNE', 'CSMT'): {'mode': 'Intercity Express', 'time': 3.5, 'cost': 180},
+        ('CSMT', 'HWH'): {'mode': 'Gitanjali Express (12859)', 'time': 30.5, 'cost': 1380},
+        ('HWH', 'CSMT'): {'mode': 'Gitanjali Express (12860)', 'time': 30.5, 'cost': 1380},
+        ('CSMT', 'ADI'): {'mode': 'Shatabdi / Karnavati Express', 'time': 6.5, 'cost': 620},
+        ('ADI', 'CSMT'): {'mode': 'Shatabdi / Karnavati Express', 'time': 6.5, 'cost': 620},
+        ('NDLS', 'ADI'): {'mode': 'Swarna Jayanti Rajdhani (12958)', 'time': 13.5, 'cost': 1890},
+        ('ADI', 'NDLS'): {'mode': 'Swarna Jayanti Rajdhani (12957)', 'time': 13.5, 'cost': 1890},
+        ('NDLS', 'MAS'): {'mode': 'Tamil Nadu Express (12622)', 'time': 32.5, 'cost': 1490},
+        ('MAS', 'NDLS'): {'mode': 'Tamil Nadu Express (12621)', 'time': 32.5, 'cost': 1490},
+        ('NDLS', 'SBC'): {'mode': 'Karnataka Express (12628)', 'time': 33.5, 'cost': 1520},
+        ('SBC', 'NDLS'): {'mode': 'Karnataka Express (12627)', 'time': 33.5, 'cost': 1520},
+        ('MAS', 'SBC'):  {'mode': 'Shatabdi Express (12007)', 'time': 4.8, 'cost': 720},
+        ('SBC', 'MAS'):  {'mode': 'Shatabdi Express (12008)', 'time': 4.8, 'cost': 720},
+        ('SC', 'NDLS'):  {'mode': 'Telangana Express (12723)', 'time': 25.5, 'cost': 1290},
+        ('NDLS', 'SC'):  {'mode': 'Telangana Express (12724)', 'time': 25.5, 'cost': 1290},
+        ('SC', 'BZA'):   {'mode': 'Satavahana Express (12714)', 'time': 5.2, 'cost': 410},
+        ('BZA', 'SC'):   {'mode': 'Satavahana Express (12713)', 'time': 5.2, 'cost': 410},
+        ('BZA', 'HWH'):  {'mode': 'Coromandel Express (12842)', 'time': 19.5, 'cost': 990},
+        ('HWH', 'BZA'):  {'mode': 'Coromandel Express (12841)', 'time': 19.5, 'cost': 990},
         ('NDLS', 'TATA'): {'mode': 'Purushottam Express (12802)', 'time': 21.2, 'cost': 1030},
         ('TATA', 'NDLS'): {'mode': 'Purushottam Express (12801)', 'time': 21.5, 'cost': 980},
         ('NDLS', 'BCT'):  {'mode': 'Tejas Rajdhani Express (12952)', 'time': 15.5, 'cost': 2156},
@@ -265,7 +306,44 @@ def find_best_route(source, destination, preference='time'):
             'verified': True
         }
 
-    # 4. Universal Candidate Hub Routing (Only when verified timetable links exist)
+    # 4. Universal Candidate Hub Graph Routing (using verified trunk edges)
+    G = nx.DiGraph()
+    for (u, v), meta in VERIFIED_DIRECT_ROUTES.items():
+        # Exclude flights unless preference explicitly favors time or flight is needed
+        weight_key = 'cost' if preference in ('cost', 'budget', 'cheap') else 'time'
+        G.add_edge(u, v, time=meta['time'], cost=meta['cost'], mode=meta['mode'], weight=meta[weight_key])
+
+    if src_clean in G and dst_clean in G:
+        try:
+            path = nx.shortest_path(G, source=src_clean, target=dst_clean, weight='weight')
+            if len(path) >= 2:
+                legs = []
+                total_time = 0.0
+                total_cost = 0
+                layover_mins = 0
+                for idx in range(len(path) - 1):
+                    u, v = path[idx], path[idx + 1]
+                    edge = G[u][v]
+                    legs.append(f"{u} to {v} via {edge['mode']}")
+                    total_time += edge['time']
+                    total_cost += edge['cost']
+                    if idx < len(path) - 2:
+                        legs.append(f"Layover at {v} (1h 30m verified hub transfer)")
+                        layover_mins += 90
+                        total_time += 1.5
+                return {
+                    'route': legs,
+                    'hub': path[1] if len(path) > 2 else None,
+                    'route_type': 'Connecting' if len(path) > 2 else 'Direct',
+                    'direct': len(path) == 2,
+                    'layover_minutes': layover_mins,
+                    'total_time_hours': round(total_time, 1),
+                    'total_cost_inr': int(total_cost),
+                    'verified': True
+                }
+        except nx.NetworkXNoPath:
+            pass
+
     # If no verified timetable links exist for this corridor, do NOT invent train/bus numbers or timings!
     return {
         'error': f"No verified direct or connecting route found between {source} and {destination}.",

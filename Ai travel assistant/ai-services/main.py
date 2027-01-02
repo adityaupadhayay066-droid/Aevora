@@ -233,6 +233,75 @@ def _load_encoders_from_json(schema_path: str) -> dict:
             loaded[key] = spec.get("value", {})
     return loaded
 
+
+def _load_canonical_station_codes() -> set:
+    """Load unified station codes from backend/data/unique_stations.json (and fallback to encoder classes)."""
+    codes = set()
+    candidates = [
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backend", "data", "unique_stations.json"),
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "unique_stations.json"),
+    ]
+    for p in candidates:
+        if os.path.exists(p):
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    items = json.load(f)
+                for row in items:
+                    c = str(row.get("station_code") or "").strip().upper()
+                    if c:
+                        codes.add(c)
+                if codes:
+                    break
+            except Exception:
+                pass
+    return codes
+
+
+CANONICAL_STATION_CODES = _load_canonical_station_codes()
+
+
+def _strict_encode(encoder_key: str, value: str, field_name: str, case_insensitive: bool = True) -> int:
+    """Strictly encode a categorical value against trained classes, raising HTTP 400 on unknown inputs."""
+    if not encoders or encoder_key not in encoders:
+        raise HTTPException(status_code=500, detail=f"Encoder '{encoder_key}' is not loaded.")
+    enc = encoders[encoder_key]
+    raw = str(value or "").strip()
+    if not raw:
+        raise HTTPException(status_code=400, detail=f"{field_name} is required.")
+    if case_insensitive:
+        for cls_val in enc.classes_:
+            if str(cls_val).strip().lower() == raw.lower():
+                return int(enc.transform([cls_val])[0])
+    else:
+        if raw in enc._index:
+            return int(enc.transform([raw])[0])
+    allowed_preview = ", ".join(str(c) for c in list(enc.classes_)[:12])
+    raise HTTPException(
+        status_code=400,
+        detail=f"Unknown {field_name} '{value}'. Allowed values include: {allowed_preview}",
+    )
+
+
+def _encode_station_or_400(station_code: str, encoder_key: str, field_name: str) -> tuple[int, bool]:
+    """Validate station against canonical station registry + model encoder. Returns (index, is_in_model_vocab)."""
+    code = str(station_code or "").strip().upper()
+    if not code:
+        raise HTTPException(status_code=400, detail=f"{field_name} is required.")
+    enc = encoders.get(encoder_key) if encoders else None
+    known_codes = CANONICAL_STATION_CODES or (set(str(c).upper() for c in enc.classes_) if enc else set())
+    if enc and code in {str(c).upper() for c in enc.classes_}:
+        for cls_val in enc.classes_:
+            if str(cls_val).upper() == code:
+                return int(enc.transform([cls_val])[0]), True
+    if code in known_codes and enc and len(enc.classes_) > 0:
+        # Known station from unified registry but outside the 20-station synthetic encoder
+        det_idx = sum(ord(ch) for ch in code) % len(enc.classes_)
+        return int(det_idx), False
+    raise HTTPException(
+        status_code=400,
+        detail=f"Unknown {field_name} '{station_code}'. Please provide a valid station code (e.g. NDLS, HWH, CSTM, BSB).",
+    )
+
 # ─── Global PyTorch Model variables & Thread Locks ───
 model_delay = None
 model_fare = None
@@ -405,25 +474,23 @@ class FareForecastRequest(BaseModel):
     month: int = 1
     season_code: int = 2
     demand_score: float = 0.65
-    current_fare: float = 1200.0
+    current_fare: Optional[float] = None
 
     @model_validator(mode="before")
     @classmethod
     def normalize_input(cls, data: Any) -> Any:
         if isinstance(data, dict):
-            src = data.get("source") or data.get("source_code") or data.get("from") or "NDLS"
-            data["source"] = str(src).upper()
-            dst = data.get("destination") or data.get("destination_code") or data.get("dest") or data.get("to") or "CNB"
-            data["destination"] = str(dst).upper()
+            src = data.get("source") or data.get("source_code") or data.get("from") or ""
+            data["source"] = str(src).strip().upper()
+            dst = data.get("destination") or data.get("destination_code") or data.get("dest") or data.get("to") or ""
+            data["destination"] = str(dst).strip().upper()
             cls_code = data.get("class_code") or data.get("class_type") or data.get("class") or "SL"
-            data["class_code"] = str(cls_code).upper()
-            if "current_fare" in data:
+            data["class_code"] = str(cls_code).strip().upper()
+            if "current_fare" in data and data["current_fare"] is not None:
                 try:
                     data["current_fare"] = float(data["current_fare"])
                 except (ValueError, TypeError):
-                    data["current_fare"] = 1200.0
-            else:
-                data["current_fare"] = 1200.0
+                    raise ValueError("current_fare must be a valid positive number.")
             if "month" in data:
                 try:
                     data["month"] = int(data["month"])
@@ -616,99 +683,79 @@ async def cache_metrics():
 def predict_delay(req: DelayRequest):
     if not model_delay:
         raise HTTPException(status_code=500, detail="Delay prediction model not loaded.")
+    t_enc = _strict_encode("delay_train", req.train_number, "train_number", case_insensitive=False)
+    r_enc = _strict_encode("delay_route", req.route, "route", case_insensitive=True)
+    w_enc = _strict_encode("delay_weather", req.weather, "weather", case_insensitive=True)
+
     try:
-        # Encoder mappings with safe fallbacks
-        try:
-            t_enc = encoders['delay_train'].transform([req.train_number])[0]
-        except Exception:
-            t_enc = 0
-        try:
-            r_enc = encoders['delay_route'].transform([req.route])[0]
-        except Exception:
-            r_enc = 0
-        try:
-            w_enc = encoders['delay_weather'].transform([req.weather])[0]
-        except Exception:
-            w_enc = 0
-            
         t_tensor = torch.tensor([t_enc], dtype=torch.long)
         r_tensor = torch.tensor([r_enc], dtype=torch.long)
         w_tensor = torch.tensor([w_enc], dtype=torch.long)
         num_feats = torch.tensor([[req.day_of_week, req.month, req.season]], dtype=torch.float32)
-        
+
         with torch.no_grad():
             preds = model_delay(t_tensor, r_tensor, w_tensor, num_feats)
-            arr_delay = float(preds[0][0].item())
-            dep_delay = float(preds[0][1].item())
-            prob = float(preds[0][2].item())
-            prob = min(1.0, max(0.0, prob))
-            
-        # Format outputs nicely
+            arr_delay = max(0, int(round(float(preds[0][0].item()))))
+            dep_delay = max(0, int(round(float(preds[0][1].item()))))
+            prob = min(1.0, max(0.0, float(preds[0][2].item())))
+
+        if dep_delay > 0 and arr_delay == 0:
+            arr_delay = max(1, int(round(dep_delay * 0.85)))
+
         return {
-            "expected_arrival_delay_mins": max(0, int(arr_delay)),
-            "expected_departure_delay_mins": max(0, int(dep_delay)),
+            "expected_arrival_delay_mins": arr_delay,
+            "expected_departure_delay_mins": dep_delay,
             "delay_probability": round(prob * 100, 2),
-            "confidence": 91.0 if prob < 0.2 else 85.0
+            "is_estimate": True,
+            "dataset_provenance": "synthetic_simulation",
+            "disclaimer": "Estimate trained on synthetic data; verify live railway status.",
         }
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"Error in delay prediction: {e}")
-        return {
-            "expected_arrival_delay_mins": 15,
-            "expected_departure_delay_mins": 10,
-            "delay_probability": 35.0,
-            "confidence": 80.0,
-            "fallback": True
-        }
+        logger.error(f"Error in delay prediction: {type(e).__name__}")
+        raise HTTPException(status_code=500, detail="Delay prediction failed.")
 
 # 2. Smart Fare Prediction
 @app.post("/predict-fare", dependencies=[Depends(verify_service_key)])
 def predict_fare(req: FareForecastRequest):
     if not model_fare:
         raise HTTPException(status_code=500, detail="Fare prediction model not loaded.")
+    if req.current_fare is None or req.current_fare <= 0:
+        raise HTTPException(status_code=400, detail="current_fare (> 0) is required for fare forecasting.")
+
+    src_enc, src_in_vocab = _encode_station_or_400(req.source, "fare_src", "source station")
+    dst_enc, dst_in_vocab = _encode_station_or_400(req.destination, "fare_dst", "destination station")
+    cls_enc = _strict_encode("fare_class", req.class_code, "class_code", case_insensitive=True)
+
     try:
-        try:
-            src_enc = encoders['fare_src'].transform([req.source])[0]
-        except Exception:
-            src_enc = 0
-        try:
-            dst_enc = encoders['fare_dst'].transform([req.destination])[0]
-        except Exception:
-            dst_enc = 0
-        try:
-            cls_enc = encoders['fare_class'].transform([req.class_code])[0]
-        except Exception:
-            cls_enc = 0
-            
         src_tensor = torch.tensor([src_enc], dtype=torch.long)
         dst_tensor = torch.tensor([dst_enc], dtype=torch.long)
         class_tensor = torch.tensor([cls_enc], dtype=torch.long)
         num_feats = torch.tensor([[req.month, req.season_code, req.demand_score]], dtype=torch.float32)
-        
+
         with torch.no_grad():
             ratio = float(model_fare(src_tensor, dst_tensor, class_tensor, num_feats).item())
-            
-        forecast_7d = req.current_fare * ratio
-        forecast_7d = max(100.0, forecast_7d)
-        
-        # Recommendations
+
+        forecast_7d = max(100.0, req.current_fare * ratio)
         rec = "Book Now" if forecast_7d > req.current_fare * 1.05 else "Wait"
         demand = "High" if req.demand_score > 0.7 else ("Low" if req.demand_score < 0.3 else "Medium")
-        
+
         return {
             "current_fare": round(req.current_fare, 2),
             "forecasted_fare_7d": round(forecast_7d, 2),
             "recommendation": rec,
-            "demand_level": demand
+            "demand_level": demand,
+            "is_estimate": True,
+            "station_in_training_vocab": bool(src_in_vocab and dst_in_vocab),
+            "dataset_provenance": "synthetic_simulation",
+            "disclaimer": "Estimate trained on synthetic data; verify live railway fares.",
         }
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"Error in fare prediction: {e}")
-        return {
-            "current_fare": req.current_fare,
-            "forecasted_fare_7d": round(req.current_fare * 1.12, 2),
-            "recommendation": "Book Now",
-            "demand_level": "High",
-            "fallback": True
-        }
+        logger.error(f"Error in fare prediction: {type(e).__name__}")
+        raise HTTPException(status_code=500, detail="Fare prediction failed.")
 
 
 class BudgetPredictRequest(BaseModel):
@@ -822,89 +869,75 @@ def predict_budget(req: BudgetPredictRequest):
 def predict_crowd(req: CrowdRequest):
     if not model_crowd:
         raise HTTPException(status_code=500, detail="Crowd prediction model not loaded.")
+    st_enc, in_vocab = _encode_station_or_400(req.station_code, "crowd_station", "station_code")
     try:
-        try:
-            st_enc = encoders['crowd_station'].transform([req.station_code])[0]
-        except Exception:
-            st_enc = 0
-            
         st_tensor = torch.tensor([st_enc], dtype=torch.long)
         num_feats = torch.tensor([[req.day_of_week / 7.0, req.hour_of_day / 24.0]], dtype=torch.float32)
-        
+
         with torch.no_grad():
             logits, reg = model_crowd(st_tensor, num_feats)
             lvl_idx = int(torch.argmax(logits, dim=-1).item())
             crowd_pct = float(reg[0][0].item())
             congestion_pct = float(reg[0][1].item())
-            
+
         levels = ["Low", "Medium", "High", "Very High"]
         crowd_lvl = levels[lvl_idx]
-        
         peak_alert = bool((8 <= req.hour_of_day <= 10) or (17 <= req.hour_of_day <= 19) or crowd_pct > 0.8)
-        
+
         return {
+            "station_code": req.station_code.upper(),
             "crowd_level": crowd_lvl,
             "expected_crowd_percent": round(crowd_pct * 100, 2),
             "platform_congestion_percent": round(congestion_pct * 100, 2),
-            "peak_time_alert": peak_alert
+            "peak_time_alert": peak_alert,
+            "is_estimate": True,
+            "station_in_training_vocab": in_vocab,
+            "dataset_provenance": "synthetic_simulation",
+            "disclaimer": "Estimate trained on synthetic data.",
         }
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"Error in crowd prediction: {e}")
-        return {
-            "crowd_level": "Medium",
-            "expected_crowd_percent": 45.0,
-            "platform_congestion_percent": 38.0,
-            "peak_time_alert": False,
-            "fallback": True
-        }
+        logger.error(f"Error in crowd prediction: {type(e).__name__}")
+        raise HTTPException(status_code=500, detail="Crowd prediction failed.")
 
 # 4. Train Occupancy Prediction
 @app.post("/predict-occupancy", dependencies=[Depends(verify_service_key)])
 def predict_occupancy(req: OccupancyRequest):
     if not model_occ:
         raise HTTPException(status_code=500, detail="Occupancy prediction model not loaded.")
+    t_enc = _strict_encode("occ_train", req.train_number, "train_number", case_insensitive=False)
+    c_enc = _strict_encode("occ_class", req.class_code, "class_code", case_insensitive=True)
     try:
-        try:
-            t_enc = encoders['occ_train'].transform([req.train_number])[0]
-        except Exception:
-            t_enc = 0
-        try:
-            c_enc = encoders['occ_class'].transform([req.class_code])[0]
-        except Exception:
-            c_enc = 0
-            
         t_tensor = torch.tensor([t_enc], dtype=torch.long)
         c_tensor = torch.tensor([c_enc], dtype=torch.long)
         num_feats = torch.tensor([[req.month / 12.0, req.day_of_week / 7.0, req.season_code / 4.0]], dtype=torch.float32)
-        
+
         with torch.no_grad():
             reg, logits = model_occ(t_tensor, c_tensor, num_feats)
             avail_prob = float(reg[0][0].item())
             occ_pct = float(reg[0][1].item())
             wl_pred = float(reg[0][2].item())
-            
             demand_lvl_idx = int(torch.argmax(logits, dim=-1).item())
-            
+
         demand_levels = ["Low", "Medium", "High"]
         seat_demand = demand_levels[demand_lvl_idx]
-        
         wl_status = f"WL{int(wl_pred)}" if wl_pred > 2.0 else "Available"
-        
+
         return {
             "availability_probability": round(avail_prob * 100, 2),
             "expected_waiting_list": wl_status,
             "seat_demand": seat_demand,
-            "coach_occupancy_percent": round(occ_pct * 100, 2)
+            "coach_occupancy_percent": round(occ_pct * 100, 2),
+            "is_estimate": True,
+            "dataset_provenance": "synthetic_simulation",
+            "disclaimer": "Estimate trained on synthetic data; verify live seat availability.",
         }
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"Error in occupancy prediction: {e}")
-        return {
-            "availability_probability": 72.0,
-            "expected_waiting_list": "Available",
-            "seat_demand": "Medium",
-            "coach_occupancy_percent": 65.0,
-            "fallback": True
-        }
+        logger.error(f"Error in occupancy prediction: {type(e).__name__}")
+        raise HTTPException(status_code=500, detail="Occupancy prediction failed.")
 
 # 5. AI Route Recommendation NCF
 @app.post("/recommend-route", dependencies=[Depends(verify_service_key)])
@@ -934,44 +967,59 @@ def recommend_route(req: RouteRecommendRequest):
             "fallback": True
         }
 
+CITY_FOOD_CATALOG = {
+    "puri": ["Mahaprasad / Abadha Thali", "Khaja", "Chhena Poda", "Dalma"],
+    "amritsar": ["Amritsari Kulcha & Chole", "Makki di Roti & Sarson da Saag", "Lassi", "Tandoori Paneer"],
+    "varanasi": ["Banarasi Kachori Sabzi", "Tamatar Chaat", "Malaiyyo", "Lassi"],
+    "bhubaneswar": ["Dahibara Aloodum", "Dalma & Steamed Rice", "Chhena Poda"],
+    "delhi": ["Chole Bhature", "Paranthe Wali Gali Paranthas", "Aloo Tikki Chaat"],
+    "mumbai": ["Vada Pav", "Pav Bhaji", "Bombay Sandwich", "Misal Pav"],
+    "jaipur": ["Dal Baati Churma", "Pyaaz Kachori", "Ghevar"],
+    "manali": ["Himachali Siddu", "Kullu Trout", "Dham Thali"],
+    "patna": ["Litti Chokha", "Sattu Paratha", "Khaja"],
+    "kolkata": ["Kathi Roll", "Kosha Mangsho", "Mishti Doi"],
+}
+
 # 6. Food Recommendations
 @app.post("/recommend-food", dependencies=[Depends(verify_service_key)])
 async def recommend_food(req: FoodRecommendRequest):
+    dest_clean = (req.destination or "").strip()
+    dest_key = dest_clean.lower()
+    if not dest_key or dest_key not in CITY_FOOD_CATALOG:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown destination '{req.destination}'. Supported cities include: {', '.join(sorted(k.title() for k in CITY_FOOD_CATALOG.keys()))}",
+        )
+
     cache_key = make_cache_key("cache:ai:food", payload=req.model_dump())
     cached = await cache_get_json(cache_key)
     if cached is not None:
         return cached
 
-    logger.info(f"Generating food recommendations for {req.destination} (Budget: {req.budget})")
-    reasoning = f"Based on your travel to {req.destination} "
+    dishes = CITY_FOOD_CATALOG[dest_key]
+    reasoning = f"Local specialties for {dest_clean}: {', '.join(dishes)}. "
     tags = []
-    
     if req.travelers > 2:
-        reasoning += f"with {req.travelers} people, we prioritized family-friendly restaurants with spacious seating. "
+        reasoning += "Prioritized family-friendly seating. "
         tags.append("Family Friendly")
     elif req.travelers == 1:
-        reasoning += "solo, we selected casual quick-dining spaces and cafes. "
+        reasoning += "Selected quick solo-friendly dining spots. "
         tags.append("Solo Dining")
-        
-    if req.is_student or req.budget == 'Low':
-        reasoning += "We focused on top-rated budget-friendly and student-favorite local spots."
-        tags.append("Budget")
-        tags.append("Street Food")
-    elif req.budget == 'High':
-        reasoning += "We highlighted premium fine-dining spots with great ambiance."
-        tags.append("Fine Dining")
-        tags.append("Premium")
+    if req.is_student or req.budget == "Low":
+        tags.extend(["Budget", "Street Food"])
+    elif req.budget == "High":
+        tags.extend(["Fine Dining", "Premium"])
     else:
-        reasoning += "We selected high-rated, moderate budget local delicacies."
         tags.append("Local Favorites")
-        
+
     result = {
         "status": "success",
-        "destination": req.destination,
-        "reasoning": reasoning,
-        "recommended_tags": tags
+        "destination": dest_clean,
+        "recommended_dishes": dishes,
+        "reasoning": reasoning.strip(),
+        "recommended_tags": tags,
     }
-    await cache_set_json(cache_key, result, 1800)  # 30 minutes
+    await cache_set_json(cache_key, result, 1800)
     return result
 
 # 7. Chatbot NLP Intent Classifier
@@ -1396,8 +1444,50 @@ def _is_personal_or_live_chat(message: str) -> bool:
     return any(m in clean for m in personal_markers)
 
 
+def detect_priority_safety_or_hindi_intent(message: str):
+    """Run safety & Hindi keyword rules BEFORE routing/LLM/classifier so emergencies are never misclassified."""
+    raw = (message or "").strip()
+    clean = raw.lower()
+    safety_phrases = [
+        "following me", "harass", "harassed", "harassment", "stalking", "stalk",
+        "molest", "assault", "threat", "danger", "unsafe", "help me", "emergency",
+        "rpf", "police", "sos",
+        "बचाओ", "मदद", "पीछा", "छेड़छाड़", "खतरा", "सुरक्षा", "पुलिस",
+    ]
+    if any(p in clean or p in raw for p in safety_phrases):
+        return {
+            "response": (
+                "🛡️ **IMMEDIATE SAFETY & SOS GUIDANCE**:\n\n"
+                "• **Dial 139 (Railway Helpline / RPF)** or **112 (National Emergency)** immediately.\n"
+                "• Use **AEVORA Live SOS** (red SOS button) to dispatch your location and booking details to Railway Protection Force.\n"
+                "• Move toward a populated coach or contact the Train Ticket Examiner (TTE) / RPF escort."
+            ),
+            "suggestion": "Trigger Live SOS or dial 139 / 112 immediately.",
+            "confidence": 99.9,
+            "intent": "safety_sos_emergency",
+        }
+
+    hindi_delay_phrases = ["ट्रेन लेट", "गाड़ी लेट", "मेरी ट्रेन लेट", "देरी"]
+    if any(p in raw for p in hindi_delay_phrases):
+        return {
+            "response": (
+                "⏱️ **ट्रेन देरी (Train Delay) सहायता**:\n\n"
+                "लाइव ट्रेन स्थिति और देरी का अनुमान देखने के लिए **Live Train GPS Tracker** या **Delay Predictor** में अपना 5-अंकीय ट्रेन नंबर दर्ज करें।"
+            ),
+            "suggestion": "Check Live Train Status or Delay Predictor",
+            "confidence": 95.0,
+            "intent": "delay_prediction_hindi",
+        }
+    return None
+
+
 @app.post("/chat", dependencies=[Depends(verify_service_key)])
 async def chat(req: ChatRequest):
+    # -1. Priority safety & Hindi rules BEFORE routing, LLM, or classifier
+    priority_match = detect_priority_safety_or_hindi_intent(req.message)
+    if priority_match:
+        return priority_match
+
     cache_key = None
     lock_token = None
     if not _is_personal_or_live_chat(req.message):
@@ -1476,15 +1566,38 @@ async def chat(req: ChatRequest):
         try:
             tokenizer = encoders['chatbot_tokenizer']
             seq = tokenizer.texts_to_sequences([req.message])[0]
-            
+            known_tokens = [tok_id for tok_id in seq if tok_id > 1]
+
+            if not known_tokens:
+                res = {
+                    "response": "I don't understand that request. I can help with Aveora train routes, ticket bookings, cancellations, delay estimates, fare forecasts, station food, and travel safety/SOS.",
+                    "suggestion": "Ask about train routes, cancellations, delays, or SOS safety.",
+                    "confidence": 0.0,
+                    "intent": "unknown",
+                }
+                if cache_key:
+                    await cache_set_json(cache_key, res, 1800)
+                return res
+
             flat_indices = torch.tensor(seq, dtype=torch.long)
             offsets = torch.tensor([0], dtype=torch.long)
-            
+
             with torch.no_grad():
                 logits = model_chatbot(flat_indices, offsets)
                 intent_idx = int(torch.argmax(logits, dim=-1).item())
                 prob = float(torch.softmax(logits, dim=-1)[0][intent_idx].item())
-                
+
+            if prob < 0.65:
+                res = {
+                    "response": "I don't understand that request. I can help with Aveora train routes, ticket bookings, cancellations, delay estimates, fare forecasts, station food, and travel safety/SOS.",
+                    "suggestion": "Ask about train routes, cancellations, delays, or SOS safety.",
+                    "confidence": round(prob * 100, 2),
+                    "intent": "unknown",
+                }
+                if cache_key:
+                    await cache_set_json(cache_key, res, 1800)
+                return res
+
             intent = INTENT_CLASSES[intent_idx]
             response_text = TRAVEL_KNOWLEDGE_DYN.get(intent, "AEVORA is an AI-powered travel intelligence dashboard. You can plan multimodal routes, check delay forecasts, explore 3D stations, audit booking logs, and request SOS alerts.")
             
@@ -1530,6 +1643,13 @@ def predict_behavior(req: BehaviorRequest):
             req.satisfaction / 5.0
         ]], dtype=torch.float32)
         
+        if req.bookings == 0 and req.avg_budget < 500:
+            return {
+                "persona_id": 0,
+                "persona_name": "Budget Explorer",
+                "tips": "New or low-budget traveller profile. Start by searching Sleeper/3A rail corridors for the lowest fares.",
+                "is_estimate": True,
+            }
         with torch.no_grad():
             logits = model_behavior(features)
             persona_id = int(torch.argmax(logits, dim=-1).item())
@@ -1538,7 +1658,8 @@ def predict_behavior(req: BehaviorRequest):
         return {
             "persona_id": persona_id,
             "persona_name": persona["name"],
-            "tips": persona["tips"]
+            "tips": persona["tips"],
+            "is_estimate": True,
         }
     except Exception as e:
         logger.error(f"Error in behavior analytics: {e}")
