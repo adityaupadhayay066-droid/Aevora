@@ -40,15 +40,22 @@ const rejectInProduction = (req, res, next) => {
 };
 
 // POST /api/payments/mock/create
-paymentsRouter.post('/mock/create', protect, paymentLimiter, rejectInProduction, async (req, res) => {
+paymentsRouter.post('/mock/create', protect, paymentLimiter, rejectInProduction, rejectSensitivePaymentInputs, async (req, res) => {
   try {
-    const bookingId = req.body?.booking_id || req.body?.reservation_id;
-    if (!bookingId) {
-      return res.status(400).json({ success: false, message: 'booking_id is required.' });
+    const bookingId = req.body?.booking_id || req.body?.reservation_id || null;
+    const hotelReservationId = req.body?.hotel_reservation_id || null;
+    const transportBookingId = req.body?.transport_booking_id || null;
+    if (!bookingId && !hotelReservationId && !transportBookingId) {
+      return res.status(400).json({
+        success: false,
+        message: 'booking_id, hotel_reservation_id, or transport_booking_id is required.',
+      });
     }
     const idempotencyKey = req.headers['idempotency-key'] || req.headers['x-idempotency-key'] || req.body?.idempotency_key;
     const session = await createMockPaymentSession({
       bookingId,
+      hotelReservationId,
+      transportBookingId,
       user: req.user,
       paymentMethod: req.body?.payment_method || 'MOCK_CARD',
       idempotencyKey,

@@ -18,6 +18,7 @@ import { useAuth } from '../../context/AuthContext';
 import { dashboardApi } from '../../services/api/dashboardApi';
 import { addLocalDaysISO, getTodayLocalISO } from '../../data/destinationBookingMeta';
 import { openHotelInvoicePrint } from '../../utils/hotelInvoice';
+import MockPaymentGateway from './MockPaymentGateway';
 
 function openDatePicker(e) {
   try {
@@ -69,6 +70,7 @@ export default function StayReservationModal({
 
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingPaymentReservation, setPendingPaymentReservation] = useState(null);
   const [confirmedReservation, setConfirmedReservation] = useState(null);
   const [invoiceEmailSent, setInvoiceEmailSent] = useState(false);
   const [availableCoupons, setAvailableCoupons] = useState([]);
@@ -111,6 +113,7 @@ export default function StayReservationModal({
     setGovIdNumber('');
     setPaymentMethod('Pay at Property');
     setErrorMsg('');
+    setPendingPaymentReservation(null);
     setConfirmedReservation(null);
     setInvoiceEmailSent(false);
   }, [isOpen, stay?.id, initialRoomId, defaultCheckIn, defaultCheckOut, defaultGuests, todayISO, user, roomOptions]);
@@ -243,10 +246,15 @@ export default function StayReservationModal({
       });
 
       const created = res?.reservation || res;
-      setInvoiceEmailSent(Boolean(res?.invoiceEmailSent));
-      setConfirmedReservation(created);
-      onReservationCreated?.(created);
-      window.dispatchEvent(new CustomEvent('aveora:data-changed'));
+      if (paymentMethod !== 'Pay at Property' && String(created?.status || '').toUpperCase() === 'PENDING') {
+        setPendingPaymentReservation(created);
+        window.dispatchEvent(new CustomEvent('aveora:data-changed'));
+      } else {
+        setInvoiceEmailSent(Boolean(res?.invoiceEmailSent));
+        setConfirmedReservation(created);
+        onReservationCreated?.(created);
+        window.dispatchEvent(new CustomEvent('aveora:data-changed'));
+      }
     } catch (err) {
       setErrorMsg(
         err?.response?.data?.message ||
@@ -410,6 +418,50 @@ export default function StayReservationModal({
               </div>
             </div>
           </div>
+          ) : pendingPaymentReservation ? (
+            <div className="p-6 overflow-y-auto aveora-scroll space-y-5">
+              <div className="p-4 rounded-lg bg-[#060A10] border border-[#C8AD80]/40 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div>
+                  <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#C8AD80] block">
+                    Payment Pending &bull; {pendingPaymentReservation.bookingReference || pendingPaymentReservation.id}
+                  </span>
+                  <p className="text-[#C7D0C7] mt-0.5">
+                    Complete simulated payment to confirm {pendingPaymentReservation.hotelName || stay.name} ({pendingPaymentReservation.checkInDate} &rarr; {pendingPaymentReservation.checkOutDate}).
+                  </p>
+                </div>
+                <span className="font-mono text-base font-semibold text-[#C8AD80] tabular-nums">
+                  ₹{Number(pendingPaymentReservation.pricing?.grandTotal ?? pricingEstimate.grandTotal).toLocaleString('en-IN')}
+                </span>
+              </div>
+
+              <MockPaymentGateway
+                hotelReservation={pendingPaymentReservation}
+                payableAmount={pendingPaymentReservation.pricing?.grandTotal ?? pricingEstimate.grandTotal}
+                onPaymentSuccess={(data) => {
+                  const settled = {
+                    ...pendingPaymentReservation,
+                    status: 'CONFIRMED',
+                    paymentStatus: 'PAID',
+                    paymentMethod: data?.payment_method || 'Online Simulated Checkout',
+                    paymentTransactionId: data?.payment_id || data?.gateway_ref || '',
+                  };
+                  setPendingPaymentReservation(null);
+                  setConfirmedReservation(settled);
+                  onReservationCreated?.(settled);
+                  window.dispatchEvent(new CustomEvent('aveora:data-changed'));
+                }}
+              />
+
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-full bg-[#060A10] border border-white/[0.14] text-xs text-[#9BA3B2] hover:text-white cursor-pointer"
+                >
+                  Save Pending Reservation &amp; Close
+                </button>
+              </div>
+            </div>
           ) : (
             <form onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 min-h-0">
               <div className="p-6 overflow-y-auto aveora-scroll space-y-5 flex-1">
@@ -708,7 +760,7 @@ export default function StayReservationModal({
                     className="w-full h-10 px-2.5 rounded-md bg-[#060A10] border border-white/[0.14] focus:border-[#C8AD80] focus:outline-none text-xs text-white"
                   >
                     <option value="Pay at Property">Pay at Property (Instant Confirm)</option>
-                    <option value="Online Payment (UPI/Cards)">Online Payment (UPI / Cards)</option>
+                    <option value="Online Payment (UPI/Cards)">Online Simulated Payment (Card OTP / UPI / Wallet)</option>
                   </select>
                 </div>
               </div>

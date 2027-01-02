@@ -4,6 +4,8 @@ const crypto = require('crypto');
 const PDFDocument = require('pdfkit');
 const {
   Booking,
+  HotelReservation,
+  TransportBooking,
   Transaction,
   PaymentLog,
   User,
@@ -26,6 +28,10 @@ const MockAuthOtpService = require('./MockAuthOtpService');
 
 const SESSION_TTL_MS = 5 * 60 * 1000; // 5-minute simulated checkout window
 
+// Stores non-rail entity sessions (HotelReservation / TransportBooking) whose FKs live in their own tables
+const entityMockSessions = new Map();
+const entityIdempotencyIndex = new Map();
+
 function generateMockId(prefix) {
   return `${prefix}-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
 }
@@ -41,13 +47,228 @@ function isSessionExpired(txn) {
   return Date.now() - createdMs > SESSION_TTL_MS;
 }
 
+async function recordMockPaymentLog({ userId, eventType, paymentMethod, detailsObj, transaction }) {
+  try {
+    await PaymentLog.create(
+      {
+        user_id: Number(userId),
+        event_type: String(eventType),
+        payment_method: paymentMethod ? String(paymentMethod) : null,
+        details: JSON.stringify(detailsObj || {}),
+      },
+      transaction ? { transaction } : undefined
+    );
+  } catch (err) {
+    console.warn('[MockPaymentService] PaymentLog write warning:', err.message);
+  }
+}
+
+async function resolveHotelOrTransportTarget({ hotelReservationId, transportBookingId, user }) {
+  const isAdmin = user?.role === 'admin' || user?.admin_role === 'super_admin';
+
+  if (hotelReservationId) {
+    const raw = String(hotelReservationId).trim();
+    const isInt = Number.isInteger(Number(raw)) && Number(raw) > 0;
+    const hr = await HotelReservation.findOne({
+      where: isInt ? { id: Number(raw) } : { reservation_code: raw },
+    });
+    if (!hr) {
+      const err = new Error('Hotel reservation not found.');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (!isAdmin && Number(hr.user_id) !== Number(user?.id)) {
+      const err = new Error('Forbidden: You do not own this hotel reservation.');
+      err.statusCode = 403;
+      throw err;
+    }
+    const statusUpper = String(hr.status || '').toUpperCase();
+    if (statusUpper === 'CANCELLED') {
+      const err = new Error('Cannot initiate payment for a cancelled hotel reservation.');
+      err.statusCode = 400;
+      throw err;
+    }
+    if (String(hr.payment_status || '').toUpperCase() === 'PAID') {
+      const err = new Error('This hotel reservation has already been paid.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const amount = Number(Number(hr.grand_total || 0).toFixed(2));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      const err = new Error('Invalid authoritative hotel reservation total.');
+      err.statusCode = 400;
+      throw err;
+    }
+    return {
+      entityType: 'HOTEL',
+      entityId: hr.id,
+      entityRef: hr.reservation_code,
+      amount,
+      record: hr,
+    };
+  }
+
+  if (transportBookingId) {
+    const tb = await TransportBooking.findByPk(Number(transportBookingId));
+    if (!tb) {
+      const err = new Error('Transport booking not found.');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (!isAdmin && Number(tb.user_id) !== Number(user?.id)) {
+      const err = new Error('Forbidden: You do not own this transport booking.');
+      err.statusCode = 403;
+      throw err;
+    }
+    if (tb.booking_status === 'Cancelled') {
+      const err = new Error('Cannot pay for a cancelled transport booking.');
+      err.statusCode = 400;
+      throw err;
+    }
+    if (tb.payment_status === 'Paid') {
+      const err = new Error('This transport booking has already been paid.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const amount = Number(Number(tb.total_amount || 0).toFixed(2));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      const err = new Error('Invalid authoritative transport fare.');
+      err.statusCode = 400;
+      throw err;
+    }
+    return {
+      entityType: 'TRANSPORT',
+      entityId: tb.id,
+      entityRef: tb.booking_reference,
+      amount,
+      record: tb,
+    };
+  }
+
+  return null;
+}
+
+function buildEntitySessionPayload(sess, reused = false) {
+  return {
+    payment_id: sess.paymentId,
+    order_id: sess.orderId,
+    gateway_payment_id: sess.gatewayPaymentId,
+    booking_id: sess.entityType === 'BOOKING' ? sess.entityId : null,
+    hotel_reservation_id: sess.entityType === 'HOTEL' ? sess.entityId : null,
+    transport_booking_id: sess.entityType === 'TRANSPORT' ? sess.entityId : null,
+    entity_type: sess.entityType,
+    booking_reference: sess.entityRef,
+    amount: Number(sess.amount),
+    currency: 'INR',
+    payment_method: sess.paymentMethod,
+    status: deriveMockStatus(
+      sess.entityType === 'HOTEL'
+        ? {
+            booking_status: sess.status === 'Success' ? 'Confirmed' : 'Pending',
+            payment_status: sess.status === 'Success' ? 'Paid' : 'Unpaid',
+          }
+        : null,
+      { status: sess.status }
+    ),
+    mock_status: deriveMockStatus(null, { status: sess.status }),
+    expires_at: new Date(sess.createdAt + SESSION_TTL_MS).toISOString(),
+    demo_mode: true,
+    reused,
+    demo_qr_payload: `aveora-demo://simulated-upi?ref=${encodeURIComponent(sess.paymentId)}&amount=${Number(sess.amount)}`,
+  };
+}
+
 /**
  * Create (or idempotently reuse) a backend-authoritative mock payment session.
  */
-async function createMockPaymentSession({ bookingId, user, paymentMethod, idempotencyKey }) {
+async function createMockPaymentSession({
+  bookingId = null,
+  hotelReservationId = null,
+  transportBookingId = null,
+  user,
+  paymentMethod,
+  idempotencyKey = null,
+}) {
   assertMockGatewayAllowed();
   const normalizedMethod = validateMockMethod(paymentMethod || 'MOCK_CARD');
 
+  // Non-rail entities (HotelReservation or TransportBooking)
+  if (!bookingId && (hotelReservationId || transportBookingId)) {
+    const target = await resolveHotelOrTransportTarget({
+      hotelReservationId,
+      transportBookingId,
+      user,
+    });
+
+    if (idempotencyKey) {
+      const existingPid = entityIdempotencyIndex.get(`${user.id}:${String(idempotencyKey)}`);
+      const existingSess = existingPid ? entityMockSessions.get(existingPid) : null;
+      if (existingSess && Date.now() - existingSess.createdAt <= SESSION_TTL_MS) {
+        return buildEntitySessionPayload(existingSess, true);
+      }
+    }
+
+    for (const s of entityMockSessions.values()) {
+      if (
+        s.entityType === target.entityType &&
+        Number(s.entityId) === Number(target.entityId) &&
+        Number(s.userId) === Number(user.id) &&
+        ['Pending', 'Authentication Required', 'Authenticated'].includes(s.status)
+      ) {
+        if (Date.now() - s.createdAt <= SESSION_TTL_MS) {
+          if (s.paymentMethod !== normalizedMethod) {
+            MockAuthOtpService.consumeChallenge(s.paymentId);
+            s.paymentMethod = normalizedMethod;
+            s.status = 'Pending';
+            s.signature = null;
+          }
+          return buildEntitySessionPayload(s, true);
+        }
+        MockAuthOtpService.consumeChallenge(s.paymentId);
+        s.status = 'Expired';
+      }
+    }
+
+    const paymentId = generateMockId(target.entityType === 'HOTEL' ? 'AVM-HTL' : 'AVM-TRN');
+    const orderId = generateMockId('AVM-ORD');
+    const sess = {
+      paymentId,
+      orderId,
+      gatewayPaymentId: null,
+      entityType: target.entityType,
+      entityId: target.entityId,
+      entityRef: target.entityRef,
+      userId: Number(user.id),
+      amount: target.amount,
+      paymentMethod: normalizedMethod,
+      status: 'Pending',
+      signature: null,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    entityMockSessions.set(paymentId, sess);
+    if (idempotencyKey) {
+      entityIdempotencyIndex.set(`${user.id}:${String(idempotencyKey)}`, paymentId);
+    }
+
+    await recordMockPaymentLog({
+      userId: user.id,
+      eventType: 'MOCK_SESSION_CREATED',
+      paymentMethod: normalizedMethod,
+      detailsObj: {
+        mode: 'DEMO_SIMULATION',
+        entity_type: target.entityType,
+        entity_id: target.entityId,
+        payment_id: paymentId,
+        order_id: orderId,
+        amount: target.amount,
+      },
+    });
+
+    return buildEntitySessionPayload(sess, false);
+  }
+
+  // Default Booking path (rail bookings persisted in `transactions` + `bookings`)
   const result = await sequelize.transaction(async (t) => {
     const booking = await Booking.findByPk(bookingId, {
       lock: t.LOCK.UPDATE,
@@ -106,22 +327,19 @@ async function createMockPaymentSession({ bookingId, user, paymentMethod, idempo
       { transaction: t }
     );
 
-    await PaymentLog.create(
-      {
+    await recordMockPaymentLog({
+      userId: user.id,
+      eventType: 'MOCK_SESSION_CREATED',
+      paymentMethod: normalizedMethod,
+      detailsObj: {
+        mode: 'DEMO_SIMULATION',
         booking_id: booking.id,
-        user_id: user.id,
-        event_type: 'MOCK_SESSION_CREATED',
-        status: 'Pending',
+        payment_id: txn.transaction_id,
+        order_id: txn.order_id,
         amount: authoritativeAmount,
-        gateway_ref: txn.transaction_id,
-        details: {
-          mode: 'DEMO_SIMULATION',
-          payment_method: normalizedMethod,
-          order_id: txn.order_id,
-        },
       },
-      { transaction: t }
-    ).catch(() => {});
+      transaction: t,
+    });
 
     return { booking, transaction: txn, reused: false };
   });
@@ -147,6 +365,21 @@ async function createMockPaymentSession({ bookingId, user, paymentMethod, idempo
  */
 async function getMockPaymentStatus({ paymentId, user }) {
   assertMockGatewayAllowed();
+  const isAdmin = user?.role === 'admin' || user?.admin_role === 'super_admin';
+
+  if (entityMockSessions.has(String(paymentId))) {
+    const sess = entityMockSessions.get(String(paymentId));
+    if (!isAdmin && Number(sess.userId) !== Number(user?.id)) {
+      const err = new Error('Forbidden: You do not own this payment session.');
+      err.statusCode = 403;
+      throw err;
+    }
+    if (['Pending', 'Authentication Required', 'Authenticated'].includes(sess.status) && Date.now() - sess.createdAt > SESSION_TTL_MS) {
+      MockAuthOtpService.consumeChallenge(sess.paymentId);
+      sess.status = 'Expired';
+    }
+    return buildEntitySessionPayload(sess, false);
+  }
 
   const txn = await Transaction.findOne({ where: { transaction_id: String(paymentId) } });
   if (!txn) {
@@ -155,7 +388,6 @@ async function getMockPaymentStatus({ paymentId, user }) {
     throw err;
   }
 
-  const isAdmin = user?.role === 'admin' || user?.admin_role === 'super_admin';
   if (!isAdmin && Number(txn.user_id) !== Number(user?.id)) {
     const err = new Error('Forbidden: You do not own this payment session.');
     err.statusCode = 403;
@@ -200,6 +432,64 @@ async function initiateMockPaymentAuth({
   customTestCode,
 }) {
   assertMockGatewayAllowed();
+  const isAdmin = user?.role === 'admin' || user?.admin_role === 'super_admin';
+
+  // Entity session path (Hotel / Transport)
+  if (entityMockSessions.has(String(paymentId))) {
+    const sess = entityMockSessions.get(String(paymentId));
+    if (!isAdmin && Number(sess.userId) !== Number(user?.id)) {
+      const err = new Error('Forbidden: You do not own this payment session.');
+      err.statusCode = 403;
+      throw err;
+    }
+    if (sess.status === 'Success') {
+      const err = new Error('This reservation has already been paid.');
+      err.statusCode = 409;
+      throw err;
+    }
+    if (Date.now() - sess.createdAt > SESSION_TTL_MS || sess.status === 'Expired') {
+      sess.status = 'Expired';
+      const err = new Error('Payment session expired. Please start a new payment attempt.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const nextMethod = paymentMethod ? validateMockMethod(paymentMethod) : sess.paymentMethod;
+    if (nextMethod === 'TRAVEL_WALLET') {
+      const err = new Error('Internal Aveora Wallet spending does not require bank OTP authentication.');
+      err.statusCode = 400;
+      throw err;
+    }
+    sess.paymentMethod = nextMethod;
+    sess.status = 'Authentication Required';
+    sess.signature = null;
+    sess.updatedAt = Date.now();
+
+    const challenge = MockAuthOtpService.initiateChallenge({
+      sessionId: sess.paymentId,
+      userId: sess.userId,
+      method: nextMethod,
+      amount: sess.amount,
+      targetLabel,
+      ttlMs,
+      cooldownMs,
+      maxAttempts,
+      customTestCode,
+    });
+
+    await recordMockPaymentLog({
+      userId: user.id,
+      eventType: 'MOCK_AUTH_INITIATED',
+      paymentMethod: nextMethod,
+      detailsObj: { mode: 'DEMO_SIMULATION', entity_type: sess.entityType, entity_id: sess.entityId, payment_id: sess.paymentId, challenge_id: challenge.challenge_id },
+    });
+
+    return {
+      payment_id: sess.paymentId,
+      order_id: sess.orderId,
+      mock_status: MOCK_STATUSES.AUTHENTICATION_REQUIRED,
+      challenge,
+    };
+  }
 
   const txn = await Transaction.findOne({ where: { transaction_id: String(paymentId) } });
   if (!txn) {
@@ -208,7 +498,6 @@ async function initiateMockPaymentAuth({
     throw err;
   }
 
-  const isAdmin = user?.role === 'admin' || user?.admin_role === 'super_admin';
   if (!isAdmin && Number(txn.user_id) !== Number(user?.id)) {
     const err = new Error('Forbidden: You do not own this payment session.');
     err.statusCode = 403;
@@ -256,15 +545,12 @@ async function initiateMockPaymentAuth({
     customTestCode,
   });
 
-  await PaymentLog.create({
-    booking_id: booking.id,
-    user_id: user.id,
-    event_type: 'MOCK_AUTH_INITIATED',
-    status: 'Authentication Required',
-    amount: txn.amount,
-    gateway_ref: txn.transaction_id,
-    details: { mode: 'DEMO_SIMULATION', payment_method: nextMethod, challenge_id: challenge.challenge_id },
-  }).catch(() => {});
+  await recordMockPaymentLog({
+    userId: user.id,
+    eventType: 'MOCK_AUTH_INITIATED',
+    paymentMethod: nextMethod,
+    detailsObj: { mode: 'DEMO_SIMULATION', booking_id: booking.id, payment_id: txn.transaction_id, challenge_id: challenge.challenge_id },
+  });
 
   return {
     payment_id: txn.transaction_id,
@@ -280,6 +566,38 @@ async function initiateMockPaymentAuth({
  */
 async function resendMockPaymentAuth({ paymentId, user, ttlMs, cooldownMs, maxAttempts, customTestCode }) {
   assertMockGatewayAllowed();
+  const isAdmin = user?.role === 'admin' || user?.admin_role === 'super_admin';
+
+  if (entityMockSessions.has(String(paymentId))) {
+    const sess = entityMockSessions.get(String(paymentId));
+    if (!isAdmin && Number(sess.userId) !== Number(user?.id)) {
+      const err = new Error('Forbidden: You do not own this payment session.');
+      err.statusCode = 403;
+      throw err;
+    }
+    if (sess.status === 'Success') {
+      const err = new Error('This payment has already completed.');
+      err.statusCode = 409;
+      throw err;
+    }
+    if (Date.now() - sess.createdAt > SESSION_TTL_MS || sess.status === 'Expired') {
+      sess.status = 'Expired';
+      const err = new Error('Payment session expired. Please start a new payment attempt.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const challenge = MockAuthOtpService.resendChallenge({
+      sessionId: sess.paymentId,
+      userId: sess.userId,
+      ttlMs,
+      cooldownMs,
+      maxAttempts,
+      customTestCode,
+    });
+    sess.status = 'Authentication Required';
+    sess.signature = null;
+    return { payment_id: sess.paymentId, mock_status: MOCK_STATUSES.AUTHENTICATION_REQUIRED, challenge };
+  }
 
   const txn = await Transaction.findOne({ where: { transaction_id: String(paymentId) } });
   if (!txn) {
@@ -288,7 +606,6 @@ async function resendMockPaymentAuth({ paymentId, user, ttlMs, cooldownMs, maxAt
     throw err;
   }
 
-  const isAdmin = user?.role === 'admin' || user?.admin_role === 'super_admin';
   if (!isAdmin && Number(txn.user_id) !== Number(user?.id)) {
     const err = new Error('Forbidden: You do not own this payment session.');
     err.statusCode = 403;
@@ -331,6 +648,61 @@ async function resendMockPaymentAuth({ paymentId, user, ttlMs, cooldownMs, maxAt
  */
 async function verifyMockPaymentAuth({ paymentId, user, challengeId = null, code }) {
   assertMockGatewayAllowed();
+  const isAdmin = user?.role === 'admin' || user?.admin_role === 'super_admin';
+
+  if (entityMockSessions.has(String(paymentId))) {
+    const sess = entityMockSessions.get(String(paymentId));
+    if (!isAdmin && Number(sess.userId) !== Number(user?.id)) {
+      const err = new Error('Forbidden: You do not own this payment session.');
+      err.statusCode = 403;
+      throw err;
+    }
+    if (sess.status === 'Success') {
+      const err = new Error('Payment session has already been settled.');
+      err.statusCode = 409;
+      throw err;
+    }
+    if (Date.now() - sess.createdAt > SESSION_TTL_MS || sess.status === 'Expired') {
+      sess.status = 'Expired';
+      const err = new Error('Payment session expired. Please start a new payment attempt.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    let authResult;
+    try {
+      authResult = MockAuthOtpService.verifyChallenge({
+        sessionId: sess.paymentId,
+        challengeId,
+        userId: sess.userId,
+        code,
+      });
+    } catch (err) {
+      if (err.code === 'OTP_EXPIRED') sess.status = 'Expired';
+      else if (err.code === 'OTP_MAX_ATTEMPTS') sess.status = 'Failed';
+      throw err;
+    }
+
+    sess.status = 'Authenticated';
+    sess.signature = crypto.createHash('sha256').update(authResult.verification_token).digest('hex');
+    sess.updatedAt = Date.now();
+
+    await recordMockPaymentLog({
+      userId: user.id,
+      eventType: 'MOCK_AUTH_SUCCESS',
+      paymentMethod: sess.paymentMethod,
+      detailsObj: { mode: 'DEMO_SIMULATION', entity_type: sess.entityType, entity_id: sess.entityId, payment_id: sess.paymentId, challenge_id: authResult.challenge_id },
+    });
+
+    return {
+      success: true,
+      payment_id: sess.paymentId,
+      mock_status: MOCK_STATUSES.AUTHENTICATION_SUCCESS,
+      challenge_id: authResult.challenge_id,
+      verification_token: authResult.verification_token,
+      demo_mode: true,
+    };
+  }
 
   const txn = await Transaction.findOne({ where: { transaction_id: String(paymentId) } });
   if (!txn) {
@@ -339,7 +711,6 @@ async function verifyMockPaymentAuth({ paymentId, user, challengeId = null, code
     throw err;
   }
 
-  const isAdmin = user?.role === 'admin' || user?.admin_role === 'super_admin';
   if (!isAdmin && Number(txn.user_id) !== Number(user?.id)) {
     const err = new Error('Forbidden: You do not own this payment session.');
     err.statusCode = 403;
@@ -382,15 +753,12 @@ async function verifyMockPaymentAuth({ paymentId, user, challengeId = null, code
     signature: tokenDigest,
   });
 
-  await PaymentLog.create({
-    booking_id: txn.booking_id,
-    user_id: user.id,
-    event_type: 'MOCK_AUTH_SUCCESS',
-    status: 'Authenticated',
-    amount: txn.amount,
-    gateway_ref: txn.transaction_id,
-    details: { mode: 'DEMO_SIMULATION', challenge_id: authResult.challenge_id },
-  }).catch(() => {});
+  await recordMockPaymentLog({
+    userId: user.id,
+    eventType: 'MOCK_AUTH_SUCCESS',
+    paymentMethod: txn.payment_method,
+    detailsObj: { mode: 'DEMO_SIMULATION', booking_id: txn.booking_id, payment_id: txn.transaction_id, challenge_id: authResult.challenge_id },
+  });
 
   return {
     success: true,
@@ -410,7 +778,170 @@ async function simulateMockPaymentOutcome({ paymentId, user, scenario, methodMet
 
   const scenarioUpper = String(scenario || 'SUCCESS').trim().toUpperCase();
   const isSuccessScenario = scenarioUpper === 'SUCCESS' || scenarioUpper === 'DELAYED_SUCCESS';
+  const isAdmin = user?.role === 'admin' || user?.admin_role === 'super_admin';
 
+  // Entity path (Hotel / Transport)
+  if (entityMockSessions.has(String(paymentId))) {
+    const sess = entityMockSessions.get(String(paymentId));
+    if (!isAdmin && Number(sess.userId) !== Number(user?.id)) {
+      const err = new Error('Forbidden: You do not own this payment session.');
+      err.statusCode = 403;
+      throw err;
+    }
+    if (sess.status === 'Success') {
+      const err = new Error('Duplicate payment attempt: This reservation has already been paid.');
+      err.statusCode = 409;
+      throw err;
+    }
+    if (Date.now() - sess.createdAt > SESSION_TTL_MS || sess.status === 'Expired') {
+      MockAuthOtpService.consumeChallenge(sess.paymentId);
+      sess.status = 'Expired';
+      const err = new Error('Payment session expired. Please start a new payment attempt.');
+      err.statusCode = 400;
+      throw err;
+    }
+    if (isSuccessScenario && sess.paymentMethod !== 'TRAVEL_WALLET') {
+      const isAuthed = MockAuthOtpService.hasVerifiedChallenge({
+        sessionId: sess.paymentId,
+        userId: sess.userId,
+        verificationToken,
+      });
+      if (!isAuthed || !sess.signature) {
+        const err = new Error('Authentication required before payment capture. Complete simulated OTP/PIN verification first.');
+        err.statusCode = 403;
+        throw err;
+      }
+      if (verificationToken) {
+        const digest = crypto.createHash('sha256').update(String(verificationToken)).digest('hex');
+        if (digest !== sess.signature) {
+          const err = new Error('Invalid authentication verification token for this payment session.');
+          err.statusCode = 403;
+          throw err;
+        }
+      }
+    }
+
+    sess.status = 'Processing';
+    const simResult = await executeScenario(scenario);
+
+    const entityOutcome = await sequelize.transaction(async (t) => {
+      if (sess.entityType === 'HOTEL') {
+        const hr = await HotelReservation.findByPk(sess.entityId, { lock: t.LOCK.UPDATE, transaction: t });
+        if (!hr) {
+          const err = new Error('Hotel reservation not found.');
+          err.statusCode = 404;
+          throw err;
+        }
+        if (String(hr.payment_status || '').toUpperCase() === 'PAID') {
+          const err = new Error('Duplicate payment attempt: Hotel reservation has already been paid.');
+          err.statusCode = 409;
+          throw err;
+        }
+        if (simResult.outcome === 'SUCCESS') {
+          sess.gatewayPaymentId = generateMockId('AVM-PAY');
+          sess.status = 'Success';
+          await hr.update(
+            {
+              payment_status: 'PAID',
+              status: 'CONFIRMED',
+              payment_method: `${sess.paymentMethod} (SIMULATED)`,
+            },
+            { transaction: t }
+          );
+          MockAuthOtpService.consumeChallenge(sess.paymentId);
+        } else {
+          MockAuthOtpService.consumeChallenge(sess.paymentId);
+          sess.status = simResult.txStatus;
+          await hr.update(
+            {
+              payment_status: simResult.txStatus === 'Cancelled' ? 'CANCELLED' : 'FAILED',
+              status: 'PENDING',
+            },
+            { transaction: t }
+          );
+        }
+        await recordMockPaymentLog({
+          userId: user.id,
+          eventType: `MOCK_PAYMENT_${simResult.outcome}`,
+          paymentMethod: sess.paymentMethod,
+          detailsObj: {
+            mode: 'DEMO_SIMULATION',
+            entity_type: 'HOTEL',
+            hotel_reservation_id: hr.id,
+            reservation_code: hr.reservation_code,
+            payment_id: sess.paymentId,
+            gateway_payment_id: sess.gatewayPaymentId,
+            scenario,
+            ...methodMeta,
+          },
+          transaction: t,
+        });
+        return { entityStatus: hr.status, paymentStatus: hr.payment_status };
+      }
+
+      // TransportBooking
+      const tb = await TransportBooking.findByPk(sess.entityId, { lock: t.LOCK.UPDATE, transaction: t });
+      if (!tb) {
+        const err = new Error('Transport booking not found.');
+        err.statusCode = 404;
+        throw err;
+      }
+      if (tb.payment_status === 'Paid') {
+        const err = new Error('Duplicate payment attempt: Transport booking has already been paid.');
+        err.statusCode = 409;
+        throw err;
+      }
+      if (simResult.outcome === 'SUCCESS') {
+        sess.gatewayPaymentId = generateMockId('AVM-PAY');
+        sess.status = 'Success';
+        await tb.update({ payment_status: 'Paid', booking_status: 'Confirmed' }, { transaction: t });
+        MockAuthOtpService.consumeChallenge(sess.paymentId);
+      } else {
+        MockAuthOtpService.consumeChallenge(sess.paymentId);
+        sess.status = simResult.txStatus;
+        await tb.update({ payment_status: simResult.txStatus === 'Cancelled' ? 'Cancelled' : 'Failed' }, { transaction: t });
+      }
+      await recordMockPaymentLog({
+        userId: user.id,
+        eventType: `MOCK_PAYMENT_${simResult.outcome}`,
+        paymentMethod: sess.paymentMethod,
+        detailsObj: {
+          mode: 'DEMO_SIMULATION',
+          entity_type: 'TRANSPORT',
+          transport_booking_id: tb.id,
+          booking_reference: tb.booking_reference,
+          payment_id: sess.paymentId,
+          gateway_payment_id: sess.gatewayPaymentId,
+          scenario,
+          ...methodMeta,
+        },
+        transaction: t,
+      });
+      return { entityStatus: tb.booking_status, paymentStatus: tb.payment_status };
+    });
+
+    sess.updatedAt = Date.now();
+    return {
+      success: simResult.outcome === 'SUCCESS',
+      payment_id: sess.paymentId,
+      gateway_payment_id: sess.gatewayPaymentId,
+      order_id: sess.orderId,
+      hotel_reservation_id: sess.entityType === 'HOTEL' ? sess.entityId : null,
+      transport_booking_id: sess.entityType === 'TRANSPORT' ? sess.entityId : null,
+      entity_type: sess.entityType,
+      booking_reference: sess.entityRef,
+      amount: Number(sess.amount),
+      currency: 'INR',
+      payment_method: sess.paymentMethod,
+      mock_status: simResult.outcome === 'SUCCESS' ? MOCK_STATUSES.CONFIRMED : deriveMockStatus(null, { status: sess.status }),
+      booking_status: entityOutcome.entityStatus,
+      payment_status: entityOutcome.paymentStatus,
+      message: simResult.reason,
+      demo_mode: true,
+    };
+  }
+
+  // Booking path
   const preCheckTxn = await Transaction.findOne({ where: { transaction_id: String(paymentId) } });
   if (preCheckTxn && Number(preCheckTxn.user_id) === Number(user?.id) && preCheckTxn.status !== 'Success') {
     const canProceedProcessing =
@@ -443,7 +974,6 @@ async function simulateMockPaymentOutcome({ paymentId, user, scenario, methodMet
       throw err;
     }
 
-    const isAdmin = user?.role === 'admin' || user?.admin_role === 'super_admin';
     if (!isAdmin && Number(txn.user_id) !== Number(user?.id)) {
       const err = new Error('Forbidden: You do not own this payment session.');
       err.statusCode = 403;
@@ -519,23 +1049,21 @@ async function simulateMockPaymentOutcome({ paymentId, user, scenario, methodMet
 
       await booking.update({ payment_method: txn.payment_method }, { transaction: t });
 
-      await PaymentLog.create(
-        {
+      await recordMockPaymentLog({
+        userId: user.id,
+        eventType: 'MOCK_PAYMENT_SUCCESS',
+        paymentMethod: txn.payment_method,
+        detailsObj: {
+          mode: 'DEMO_SIMULATION',
           booking_id: booking.id,
-          user_id: user.id,
-          event_type: 'MOCK_PAYMENT_SUCCESS',
-          status: 'Success',
-          amount: txn.amount,
-          gateway_ref: mockGatewayPayId,
-          details: {
-            mode: 'DEMO_SIMULATION',
-            scenario,
-            payment_method: txn.payment_method,
-            ...methodMeta,
-          },
+          payment_id: txn.transaction_id,
+          gateway_payment_id: mockGatewayPayId,
+          scenario,
+          amount: Number(txn.amount),
+          ...methodMeta,
         },
-        { transaction: t }
-      ).catch(() => {});
+        transaction: t,
+      });
 
       const refreshedBooking = await Booking.findByPk(booking.id, { transaction: t });
       MockAuthOtpService.consumeChallenge(txn.transaction_id);
@@ -556,18 +1084,13 @@ async function simulateMockPaymentOutcome({ paymentId, user, scenario, methodMet
       }).catch(() => {});
     }
 
-    await PaymentLog.create(
-      {
-        booking_id: booking.id,
-        user_id: user.id,
-        event_type: `MOCK_PAYMENT_${simResult.outcome}`,
-        status: simResult.txStatus,
-        amount: txn.amount,
-        gateway_ref: txn.transaction_id,
-        details: { mode: 'DEMO_SIMULATION', scenario, reason: simResult.reason },
-      },
-      { transaction: t }
-    ).catch(() => {});
+    await recordMockPaymentLog({
+      userId: user.id,
+      eventType: `MOCK_PAYMENT_${simResult.outcome}`,
+      paymentMethod: txn.payment_method,
+      detailsObj: { mode: 'DEMO_SIMULATION', booking_id: booking.id, payment_id: txn.transaction_id, scenario, reason: simResult.reason },
+      transaction: t,
+    });
 
     const refreshedBooking = await Booking.findByPk(booking.id, { transaction: t });
     return { booking: refreshedBooking, txn, mockStatus: deriveMockStatus(refreshedBooking, txn) };
@@ -639,29 +1162,62 @@ async function getReservationPayments({ reservationId, user }) {
  * Generate a clearly labeled DEMO / SIMULATED PAYMENT receipt PDF.
  */
 async function generateMockReceiptPdfBuffer({ paymentId, user }) {
-  const txn = await Transaction.findOne({ where: { transaction_id: String(paymentId) } });
-  if (!txn) {
-    const err = new Error('Payment transaction not found.');
-    err.statusCode = 404;
-    throw err;
-  }
-
   const isAdmin = user?.role === 'admin' || user?.admin_role === 'super_admin';
-  if (!isAdmin && Number(txn.user_id) !== Number(user?.id)) {
-    const err = new Error('Forbidden: You are not authorized to view this receipt.');
-    err.statusCode = 403;
-    throw err;
-  }
 
-  if (txn.status !== 'Success') {
-    const err = new Error('Payment receipt PDF is only available after a successful simulated payment.');
-    err.statusCode = 403;
-    throw err;
+  let receiptMeta = null;
+  if (entityMockSessions.has(String(paymentId))) {
+    const sess = entityMockSessions.get(String(paymentId));
+    if (!isAdmin && Number(sess.userId) !== Number(user?.id)) {
+      const err = new Error('Forbidden: You are not authorized to view this receipt.');
+      err.statusCode = 403;
+      throw err;
+    }
+    if (sess.status !== 'Success') {
+      const err = new Error('Payment receipt PDF is only available after a successful simulated payment.');
+      err.statusCode = 403;
+      throw err;
+    }
+    receiptMeta = {
+      paymentId: sess.paymentId,
+      orderId: sess.orderId,
+      ref: sess.entityRef,
+      userName: user?.name || 'Member',
+      method: sess.paymentMethod,
+      amount: sess.amount,
+      reservationStatus: 'CONFIRMED',
+      updatedAt: sess.updatedAt || sess.createdAt,
+    };
+  } else {
+    const txn = await Transaction.findOne({ where: { transaction_id: String(paymentId) } });
+    if (!txn) {
+      const err = new Error('Payment transaction not found.');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (!isAdmin && Number(txn.user_id) !== Number(user?.id)) {
+      const err = new Error('Forbidden: You are not authorized to view this receipt.');
+      err.statusCode = 403;
+      throw err;
+    }
+    if (txn.status !== 'Success') {
+      const err = new Error('Payment receipt PDF is only available after a successful simulated payment.');
+      err.statusCode = 403;
+      throw err;
+    }
+    const booking = await Booking.findByPk(txn.booking_id, {
+      include: [{ model: User, attributes: ['name', 'email'] }],
+    });
+    receiptMeta = {
+      paymentId: txn.transaction_id,
+      orderId: txn.order_id,
+      ref: booking?.booking_reference || `#${txn.booking_id}`,
+      userName: booking?.User?.name || user?.name || 'Member',
+      method: txn.payment_method,
+      amount: txn.amount,
+      reservationStatus: booking?.booking_status || 'Confirmed',
+      updatedAt: txn.updated_at || txn.created_at,
+    };
   }
-
-  const booking = await Booking.findByPk(txn.booking_id, {
-    include: [{ model: User, attributes: ['name', 'email'] }],
-  });
 
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ margin: 48, size: 'A4' });
@@ -679,15 +1235,15 @@ async function generateMockReceiptPdfBuffer({ paymentId, user }) {
     doc.moveDown(0.8);
 
     const rows = [
-      ['Transaction ID', txn.transaction_id],
-      ['Order Reference', txn.order_id || 'N/A'],
-      ['Reservation Reference', booking?.booking_reference || `#${txn.booking_id}`],
-      ['Passenger / Account', booking?.User?.name || user?.name || 'Member'],
-      ['Payment Method', `${txn.payment_method} (Simulated)`],
-      ['Amount Paid', `INR ${Number(txn.amount).toFixed(2)}`],
+      ['Transaction ID', receiptMeta.paymentId],
+      ['Order Reference', receiptMeta.orderId || 'N/A'],
+      ['Reservation Reference', receiptMeta.ref],
+      ['Passenger / Account', receiptMeta.userName],
+      ['Payment Method', `${receiptMeta.method} (Simulated)`],
+      ['Amount Paid', `INR ${Number(receiptMeta.amount).toFixed(2)}`],
       ['Payment Status', 'PAYMENT_SUCCESS (DEMO)'],
-      ['Reservation Status', booking?.booking_status || 'Confirmed'],
-      ['Payment Date', new Date(txn.updated_at || txn.created_at).toISOString()],
+      ['Reservation Status', receiptMeta.reservationStatus],
+      ['Payment Date', new Date(receiptMeta.updatedAt).toISOString()],
     ];
 
     doc.fontSize(11);

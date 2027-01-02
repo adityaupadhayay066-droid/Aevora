@@ -307,10 +307,16 @@ export const bookingApi = {
 };
 
 export const mockPaymentApi = {
-  createSession: async ({ booking_id, payment_method, idempotency_key }) =>
+  createSession: async ({
+    booking_id,
+    hotel_reservation_id,
+    transport_booking_id,
+    payment_method,
+    idempotency_key,
+  }) =>
     api.post(
       '/payments/mock/create',
-      { booking_id, payment_method, idempotency_key },
+      { booking_id, hotel_reservation_id, transport_booking_id, payment_method, idempotency_key },
       { headers: idempotency_key ? { 'Idempotency-Key': idempotency_key } : undefined }
     ),
   getStatus: async (paymentId) =>

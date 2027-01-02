@@ -167,18 +167,23 @@ exports.reserveStay = async (req, res) => {
             await reservation._persistPromise;
         }
 
-        let invoiceEmailSent = false;
-        try {
-            const mailRes = await emailService.sendHotelInvoiceEmail({ user: req.user, reservation });
-            invoiceEmailSent = Boolean(mailRes?.sent);
-        } catch (mailErr) {
-            console.warn('[HotelController] Invoice email dispatch warning:', mailErr.message);
+        const isImmediateConfirm = String(reservation.status || '').toUpperCase() === 'CONFIRMED';
+        let invoiceEmailQueued = false;
+        if (isImmediateConfirm) {
+            invoiceEmailQueued = true;
+            setImmediate(() => {
+                emailService.sendHotelInvoiceEmail({ user: req.user, reservation }).catch((mailErr) => {
+                    console.warn('[HotelController] Invoice email dispatch warning:', mailErr.message);
+                });
+            });
         }
 
         res.status(201).json({
             success: true,
-            message: 'Reservation confirmed successfully!',
-            invoiceEmailSent,
+            message: isImmediateConfirm
+                ? 'Reservation confirmed successfully!'
+                : 'Reservation created and awaiting payment.',
+            invoiceEmailSent: invoiceEmailQueued,
             reservation
         });
     } catch (err) {

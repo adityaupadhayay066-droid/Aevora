@@ -6,19 +6,18 @@ import {
   ArrowRight,
   Calendar,
   CheckCircle2,
-  CreditCard,
   ExternalLink,
   Ticket,
   Users,
-  Wallet,
 } from 'lucide-react';
-import { transportApi, walletApi } from '../services/api';
+import { transportApi } from '../services/api';
 import { getSafeExternalUrl } from '../utils/safeUrl';
 import { useAuth } from '../context/AuthContext';
 import { SkeletonBlock } from '../components/ui/Skeleton';
 import TransportOverview from '../components/transport/detail/TransportOverview';
 import JourneyTimeline from '../components/transport/detail/JourneyTimeline';
 import BookingSummaryBar from '../components/transport/detail/BookingSummaryBar';
+import MockPaymentGateway from '../components/booking/MockPaymentGateway';
 
 function DetailPageSkeleton() {
   return (
@@ -83,8 +82,6 @@ export default function TransportServiceDetailPage() {
   const [isBooking, setIsBooking] = useState(false);
   const [bookingError, setBookingError] = useState('');
   const [createdBooking, setCreatedBooking] = useState(null);
-  const [walletBalance, setWalletBalance] = useState(null);
-  const [paymentBusy, setPaymentBusy] = useState(false);
   const [paymentMessage, setPaymentMessage] = useState('');
 
   useEffect(() => {
@@ -113,14 +110,6 @@ export default function TransportServiceDetailPage() {
       active = false;
     };
   }, [serviceId]);
-
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    walletApi
-      .getWallet()
-      .then((res) => setWalletBalance(res?.data?.wallet?.balance ?? null))
-      .catch(() => {});
-  }, [isAuthenticated]);
 
   const handlePaxCountChange = (count) => {
     const n = Math.max(1, Math.min(8, Number(count) || 1));
@@ -194,40 +183,6 @@ export default function TransportServiceDetailPage() {
       setBookingError(err?.response?.data?.message || 'Unable to create transport booking.');
     } finally {
       setIsBooking(false);
-    }
-  };
-
-  const handleWalletPay = async () => {
-    if (!createdBooking?.id) return;
-    setPaymentBusy(true);
-    setBookingError('');
-    try {
-      const res = await transportApi.payBookingWithWallet(createdBooking.id);
-      setCreatedBooking(res?.booking || createdBooking);
-      if (res?.wallet?.balance !== undefined) setWalletBalance(res.wallet.balance);
-      setPaymentMessage(res?.message || 'Booking confirmed & paid via Aveora Wallet.');
-      window.dispatchEvent(new CustomEvent('aveora:data-changed'));
-    } catch (err) {
-      setBookingError(err?.response?.data?.message || 'Wallet payment failed.');
-    } finally {
-      setPaymentBusy(false);
-    }
-  };
-
-  const handleDemoGatewayConfirm = async () => {
-    if (!createdBooking?.id) return;
-    setPaymentBusy(true);
-    setBookingError('');
-    try {
-      const ref = `PG-${Date.now()}`;
-      const res = await transportApi.confirmBookingPayment(createdBooking.id, ref);
-      setCreatedBooking(res?.booking || createdBooking);
-      setPaymentMessage(res?.message || 'Payment verified & booking confirmed.');
-      window.dispatchEvent(new CustomEvent('aveora:data-changed'));
-    } catch (err) {
-      setBookingError(err?.response?.data?.message || 'Payment verification failed.');
-    } finally {
-      setPaymentBusy(false);
     }
   };
 
@@ -355,33 +310,25 @@ export default function TransportServiceDetailPage() {
 
                 {createdBooking.payment_status !== 'Paid' && (
                   <div className="space-y-3">
-                    <h3 className="text-sm font-medium text-white">Complete Payment</h3>
-                    <button
-                      type="button"
-                      disabled={paymentBusy}
-                      onClick={handleWalletPay}
-                      className="w-full h-11 rounded bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
-                    >
-                      <Wallet className="w-4 h-4" />
-                      <span>
-                        {paymentBusy
-                          ? 'Processing...'
-                          : `Pay via Aveora Wallet${
-                              walletBalance !== null
-                                ? ` (Balance: ₹${Number(walletBalance).toLocaleString('en-IN')})`
-                                : ''
-                            }`}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={paymentBusy}
-                      onClick={handleDemoGatewayConfirm}
-                      className="w-full h-10 rounded bg-[#070B11] hover:border-[#C7AD85]/60 border border-white/[0.14] text-xs text-white inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
-                    >
-                      <CreditCard className="w-4 h-4 text-[#C7AD85]" />
-                      <span>Verify Gateway Payment</span>
-                    </button>
+                    <h3 className="text-sm font-medium text-white">Complete Simulated Payment</h3>
+                    <MockPaymentGateway
+                      transportBooking={createdBooking}
+                      payableAmount={Number(createdBooking.total_amount)}
+                      onPaymentSuccess={(data) => {
+                        setCreatedBooking((prev) => ({
+                          ...(prev || createdBooking),
+                          payment_status: 'Paid',
+                          booking_status: 'Confirmed',
+                          payment_method: data?.payment_method || prev?.payment_method,
+                          transaction_reference: data?.payment_id || data?.gateway_ref || prev?.transaction_reference,
+                        }));
+                        setPaymentMessage(
+                          data?.message ||
+                            `Booking confirmed & paid (${data?.payment_method || 'Simulated Gateway'}).`
+                        );
+                        window.dispatchEvent(new CustomEvent('aveora:data-changed'));
+                      }}
+                    />
                   </div>
                 )}
 

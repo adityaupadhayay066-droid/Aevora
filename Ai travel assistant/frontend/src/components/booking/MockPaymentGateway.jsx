@@ -16,7 +16,7 @@ import {
   ShieldCheck,
   Wallet,
 } from 'lucide-react';
-import { bookingApi, mockPaymentApi, walletApi } from '../../services/api';
+import { bookingApi, mockPaymentApi, transportApi, walletApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 
 const TEST_CARDS = [
@@ -105,12 +105,15 @@ const STATUS_BADGE_MAP = {
 };
 
 export default function MockPaymentGateway({
-  booking,
+  booking = null,
+  hotelReservation = null,
+  transportBooking = null,
   route,
   journeyDate,
   travelClass,
   passengers,
   payableAmount,
+  onPaymentSuccess,
 }) {
   const { user, isAdmin } = useAuth();
   const baseId = useId();
@@ -153,7 +156,26 @@ export default function MockPaymentGateway({
   const [emailNotice, setEmailNotice] = useState(null);
 
   const showDevControls = import.meta.env.DEV || isAdmin;
-  const bookingId = booking?.id;
+
+  const railBookingId = booking?.id || null;
+  const hotelResId = hotelReservation?.dbId || (typeof hotelReservation?.id === 'number' ? hotelReservation.id : null) || hotelReservation?.bookingReference || hotelReservation?.id || null;
+  const transportBookingId = transportBooking?.id || null;
+  const entityRef =
+    booking?.booking_reference ||
+    hotelReservation?.bookingReference ||
+    hotelReservation?.reservation_code ||
+    hotelReservation?.id ||
+    transportBooking?.booking_reference ||
+    '';
+
+  const resolvedAmount = Number(
+    payableAmount ??
+      booking?.ticket_fare ??
+      hotelReservation?.pricing?.grandTotal ??
+      hotelReservation?.grand_total ??
+      transportBooking?.total_amount ??
+      0
+  );
 
   useEffect(() => {
     setWalletLoading(true);
@@ -162,14 +184,17 @@ export default function MockPaymentGateway({
       .then((res) => setWalletInfo(res?.data?.wallet || null))
       .catch(() => setWalletInfo(null))
       .finally(() => setWalletLoading(false));
-  }, [bookingId]);
+  }, [railBookingId, hotelResId, transportBookingId]);
 
   useEffect(() => {
-    if (booking?.payment_status === 'Paid' && booking?.booking_status === 'Confirmed') {
+    const isRailPaid = booking?.payment_status === 'Paid' && booking?.booking_status === 'Confirmed';
+    const isHotelPaid = String(hotelReservation?.paymentStatus || hotelReservation?.payment_status || '').toUpperCase() === 'PAID';
+    const isTransportPaid = transportBooking?.payment_status === 'Paid';
+    if (isRailPaid || isHotelPaid || isTransportPaid) {
       setScreen('SUCCESS');
       setPaymentState('CONFIRMED');
     }
-  }, [booking?.payment_status, booking?.booking_status]);
+  }, [booking?.payment_status, booking?.booking_status, hotelReservation?.paymentStatus, hotelReservation?.payment_status, transportBooking?.payment_status]);
 
   useEffect(() => {
     const expiryIso = authChallenge?.expires_at || session?.expires_at;
@@ -201,12 +226,15 @@ export default function MockPaymentGateway({
 
   const walletBalance = Number(walletInfo?.balance || 0);
   const walletActive = walletInfo?.status === 'ACTIVE';
-  const walletSufficient = Boolean(walletInfo) && walletActive && walletBalance >= payableAmount;
+  const walletSufficient = Boolean(walletInfo) && walletActive && walletBalance >= resolvedAmount;
 
   const ensureMockSession = async (method) => {
-    const idempotencyKey = `avm_${bookingId}_${method}_${Date.now()}`;
+    const targetKey = railBookingId || hotelResId || transportBookingId;
+    const idempotencyKey = `avm_${targetKey}_${method}_${Date.now()}`;
     const res = await mockPaymentApi.createSession({
-      booking_id: bookingId,
+      booking_id: railBookingId || undefined,
+      hotel_reservation_id: !railBookingId ? hotelResId || undefined : undefined,
+      transport_booking_id: !railBookingId && !hotelResId ? transportBookingId || undefined : undefined,
       payment_method: method,
       idempotency_key: idempotencyKey,
     });
@@ -217,7 +245,7 @@ export default function MockPaymentGateway({
   };
 
   const handleStartSelectedMethod = async () => {
-    if (!bookingId || busy) return;
+    if ((!railBookingId && !hotelResId && !transportBookingId) || busy) return;
     setErrorMsg('');
     setAuthCodeInput('');
     setRemainingAttempts(null);
@@ -231,19 +259,33 @@ export default function MockPaymentGateway({
       setScreen('PROCESSING');
       setPaymentState('PAYMENT_PROCESSING');
       try {
-        const res = await walletApi.payBooking({ booking_id: bookingId });
+        let res;
+        if (railBookingId) {
+          res = await walletApi.payBooking({ booking_id: railBookingId });
+        } else if (hotelResId) {
+          res = await walletApi.payBooking({ hotel_reservation_id: hotelResId });
+        } else {
+          res = { data: await transportApi.payBookingWithWallet(transportBookingId) };
+        }
         setWalletInfo(res.data?.wallet || null);
-        setResultData({
-          payment_id: res.data?.transaction?.reference || `AVW-${bookingId}`,
+        const finalData = {
+          payment_id: res.data?.transaction?.reference || `AVW-${entityRef || railBookingId}`,
           payment_method: 'TRAVEL_WALLET',
-          amount: payableAmount,
-          booking_reference: booking?.booking_reference,
+          amount: resolvedAmount,
+          booking_reference: entityRef,
           mock_status: 'CONFIRMED',
+          booking_status: 'Confirmed',
+          payment_status: 'Paid',
+          wallet: res.data?.wallet,
+          reservation: res.data?.reservation,
+          booking: res.data?.booking,
           message: res.data?.message || 'Paid & confirmed via Aveora Wallet.',
-        });
+        };
+        setResultData(finalData);
         setPaymentState('CONFIRMED');
         setScreen('SUCCESS');
         window.dispatchEvent(new CustomEvent('aveora:data-changed'));
+        onPaymentSuccess?.(finalData);
       } catch (err) {
         setErrorMsg(err?.response?.data?.message || 'Wallet payment failed.');
         setPaymentState('PAYMENT_FAILED');
@@ -256,10 +298,23 @@ export default function MockPaymentGateway({
 
     setBusy(true);
     try {
-      await ensureMockSession(selectedMethod);
-      if (selectedMethod === 'MOCK_CARD') setScreen('CARD_DETAILS');
-      else if (selectedMethod === 'MOCK_UPI') setScreen('UPI_QR');
-      else if (selectedMethod === 'MOCK_NETBANKING') setScreen('NETBANKING_DETAILS');
+      const sess = await ensureMockSession(selectedMethod);
+      if (selectedMethod === 'MOCK_CARD') {
+        // Move immediately from Card Details or directly create + initiate Bank OTP
+        const authRes = await mockPaymentApi.initiateAuth(sess.payment_id, {
+          payment_method: 'MOCK_CARD',
+          test_card_label: testCardId,
+        });
+        const payload = authRes?.data?.data || authRes?.data;
+        setAuthChallenge(payload?.challenge || null);
+        setRemainingAttempts(payload?.challenge?.remaining_attempts ?? 3);
+        setPaymentState('AUTHENTICATION_REQUIRED');
+        setScreen('CARD_OTP');
+      } else if (selectedMethod === 'MOCK_UPI') {
+        setScreen('UPI_QR');
+      } else if (selectedMethod === 'MOCK_NETBANKING') {
+        setScreen('NETBANKING_DETAILS');
+      }
     } catch (err) {
       setErrorMsg(err?.response?.data?.message || 'Unable to start simulated payment session.');
       setPaymentState('PAYMENT_FAILED');
@@ -348,6 +403,7 @@ export default function MockPaymentGateway({
       setPaymentState(data?.mock_status || 'CONFIRMED');
       setScreen('SUCCESS');
       window.dispatchEvent(new CustomEvent('aveora:data-changed'));
+      onPaymentSuccess?.(data);
     } catch (err) {
       const data = err?.response?.data;
       const msg = data?.message || 'Simulated authentication failed.';
@@ -390,6 +446,7 @@ export default function MockPaymentGateway({
       if (data?.mock_status === 'CONFIRMED' || data?.success) {
         setScreen('SUCCESS');
         window.dispatchEvent(new CustomEvent('aveora:data-changed'));
+        onPaymentSuccess?.(data);
       } else if (data?.mock_status === 'PAYMENT_CANCELLED') {
         setErrorMsg(data?.message || 'Simulated payment was cancelled.');
         setScreen('CANCELLED');
@@ -434,16 +491,16 @@ export default function MockPaymentGateway({
   };
 
   const handleDownloadTicketPdf = async () => {
-    if (!bookingId || ticketBusy) return;
+    if (!railBookingId || ticketBusy) return;
     setTicketBusy(true);
     setErrorMsg('');
     try {
-      const res = await bookingApi.getTicketPdf(bookingId);
+      const res = await bookingApi.getTicketPdf(railBookingId);
       const blob = new Blob([res.data], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `Aveora-Ticket-${booking?.booking_reference || bookingId}.pdf`;
+      a.download = `Aveora-Ticket-${entityRef || railBookingId}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -456,11 +513,11 @@ export default function MockPaymentGateway({
   };
 
   const handleResendTicketEmail = async () => {
-    if (!bookingId || emailBusy) return;
+    if (!railBookingId || emailBusy) return;
     setEmailBusy(true);
     setEmailNotice(null);
     try {
-      const res = await bookingApi.resendTicketEmail(bookingId);
+      const res = await bookingApi.resendTicketEmail(railBookingId);
       setEmailNotice({ ok: true, message: res?.data?.message || 'Confirmed ticket sent to your registered email.' });
     } catch (err) {
       setEmailNotice({
@@ -500,15 +557,21 @@ export default function MockPaymentGateway({
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
           <div>
             <p className="text-white font-medium">
-              {route?.origin?.name || route?.origin?.code} &rarr; {route?.destination?.name || route?.destination?.code}
+              {hotelReservation
+                ? `${hotelReservation.hotelName || hotelReservation.hotel_name} (${hotelReservation.city || 'Stay'})`
+                : transportBooking
+                  ? `Transport Reservation ${entityRef}`
+                  : `${route?.origin?.name || route?.origin?.code} → ${route?.destination?.name || route?.destination?.code}`}
             </p>
             <p className="font-mono text-[11px] text-[#C7AD85]">
-              Ref: {booking?.booking_reference} &bull; {journeyDate} &bull; {travelClass}
+              Ref: {entityRef}
+              {journeyDate ? ` • ${journeyDate}` : ''}
+              {travelClass ? ` • ${travelClass}` : ''}
             </p>
           </div>
           <div className="text-right">
             <span className="font-mono text-lg text-[#C7AD85] font-semibold block">
-              ₹{Number(payableAmount).toLocaleString('en-IN')}
+              ₹{resolvedAmount.toLocaleString('en-IN')}
             </span>
             <span className="font-mono text-[10px] uppercase tracking-wider text-[#E5D3B3]">
               {STATUS_BADGE_MAP[paymentState] || paymentState}
@@ -520,17 +583,19 @@ export default function MockPaymentGateway({
             Your reservation has been created and is awaiting payment.
           </p>
         )}
-        <p className="text-[11px] text-[#B8BEC7]">
-          Travellers ({passengers?.length || 1}): {passengers?.map((p) => p.name).filter(Boolean).join(', ')}
-        </p>
+        {Array.isArray(passengers) && passengers.length > 0 && (
+          <p className="text-[11px] text-[#B8BEC7]">
+            Travellers ({passengers.length}): {passengers.map((p) => p.name).filter(Boolean).join(', ')}
+          </p>
+        )}
       </div>
 
-      {/* SCREEN 1: Payment Method Selection */}
+      {/* SCREEN 1: Payment Method Selection + Inline Fictional Card Token */}
       {screen === 'SELECT' && (
         <div className="p-4 rounded-lg bg-[#060A10] border border-white/[0.12] space-y-3.5">
           <div className="flex items-center justify-between text-xs">
             <span className="font-mono uppercase tracking-[0.16em] text-[#C7AD85]">
-              Select Simulated Payment Method
+              Select Payment Method
             </span>
           </div>
 
@@ -576,7 +641,10 @@ export default function MockPaymentGateway({
                   key={opt.id}
                   type="button"
                   disabled={opt.disabled}
-                  onClick={() => setSelectedMethod(opt.id)}
+                  onClick={() => {
+                    setSelectedMethod(opt.id);
+                    setErrorMsg('');
+                  }}
                   className={`p-3 rounded-md border text-left transition-colors flex items-start gap-2.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                     isSelected
                       ? 'bg-[#C7AD85]/12 border-[#C7AD85] text-white'
@@ -593,9 +661,54 @@ export default function MockPaymentGateway({
             })}
           </div>
 
+          {selectedMethod === 'MOCK_CARD' && (
+            <div className="p-3 rounded bg-[#0B111A] border border-white/[0.08] grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <div>
+                <label htmlFor={`${baseId}-card-holder`} className="block text-[10px] font-mono uppercase text-[#858D99] mb-1">
+                  Cardholder Name
+                </label>
+                <input
+                  id={`${baseId}-card-holder`}
+                  type="text"
+                  value={cardholderName}
+                  onChange={(e) => setCardholderName(e.target.value)}
+                  className="w-full h-10 px-2.5 rounded bg-[#060A10] border border-white/[0.14] text-white focus:border-[#C7AD85] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor={`${baseId}-test-card`} className="block text-[10px] font-mono uppercase text-[#858D99] mb-1">
+                  Test Card Token (No real PAN)
+                </label>
+                <select
+                  id={`${baseId}-test-card`}
+                  value={testCardId}
+                  onChange={(e) => setTestCardId(e.target.value)}
+                  className="w-full h-10 px-2 rounded bg-[#060A10] border border-white/[0.14] text-white font-mono focus:border-[#C7AD85] focus:outline-none"
+                >
+                  {TEST_CARDS.map((c) => (
+                    <option key={c.id} value={c.id}>{c.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor={`${baseId}-test-exp`} className="block text-[10px] font-mono uppercase text-[#858D99] mb-1">
+                  Test Expiry
+                </label>
+                <input
+                  id={`${baseId}-test-exp`}
+                  type="text"
+                  value={testExpiry}
+                  onChange={(e) => setTestExpiry(e.target.value)}
+                  placeholder="MM/YY"
+                  className="w-full h-10 px-2.5 rounded bg-[#060A10] border border-white/[0.14] text-white font-mono focus:border-[#C7AD85] focus:outline-none"
+                />
+              </div>
+            </div>
+          )}
+
           {selectedMethod === 'TRAVEL_WALLET' && walletInfo && !walletSufficient && (
             <div className="p-2.5 rounded bg-[#19150B] border border-[#C7AD85]/40 text-[11px] text-[#E5D3B3]">
-              Insufficient wallet balance (need ₹{(payableAmount - walletBalance).toLocaleString('en-IN')} more). Choose Card, UPI, or Net Banking.
+              Insufficient wallet balance (need ₹{(resolvedAmount - walletBalance).toLocaleString('en-IN')} more). Choose Card, UPI, or Net Banking.
             </div>
           )}
 
@@ -612,101 +725,17 @@ export default function MockPaymentGateway({
               onClick={handleStartSelectedMethod}
               className="px-5 py-2.5 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Proceed to Payment</span>
+              {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
+              <span>
+                {selectedMethod === 'MOCK_CARD'
+                  ? 'Continue to Bank OTP'
+                  : selectedMethod === 'TRAVEL_WALLET'
+                    ? `Pay ₹${resolvedAmount.toLocaleString('en-IN')} via Wallet`
+                    : 'Proceed to Payment'}
+              </span>
             </button>
           </div>
         </div>
-      )}
-
-      {/* SCREEN 2A: Fictional Card Details */}
-      {screen === 'CARD_DETAILS' && (
-        <form
-          method="POST"
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleInitiateAuth(testCardId, 'CARD_OTP');
-          }}
-          className="p-4 rounded-lg bg-[#060A10] border border-white/[0.12] space-y-3.5 text-xs"
-        >
-          <div className="flex items-center justify-between">
-            <span className="font-mono uppercase tracking-[0.16em] text-[#C7AD85]">
-              Simulated Card Details (Test Tokens Only)
-            </span>
-            <button type="button" onClick={resetForRetry} className="text-[#858D99] hover:text-white cursor-pointer">
-              Change Method
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div className="sm:col-span-2">
-              <label htmlFor={`${baseId}-card-holder`} className="block text-[10px] font-mono uppercase text-[#858D99] mb-1">
-                Cardholder Name
-              </label>
-              <input
-                id={`${baseId}-card-holder`}
-                name="cardholder_name"
-                type="text"
-                required
-                value={cardholderName}
-                onChange={(e) => setCardholderName(e.target.value)}
-                className="w-full h-11 px-3 rounded bg-[#0B111A] border border-white/[0.14] text-white text-base sm:text-xs focus:border-[#C7AD85] focus:outline-none"
-              />
-            </div>
-            <div>
-              <label htmlFor={`${baseId}-test-card`} className="block text-[10px] font-mono uppercase text-[#858D99] mb-1">
-                Fictional Test Card Token
-              </label>
-              <select
-                id={`${baseId}-test-card`}
-                name="test_card_label"
-                value={testCardId}
-                onChange={(e) => setTestCardId(e.target.value)}
-                className="w-full h-11 px-2.5 rounded bg-[#0B111A] border border-white/[0.14] text-white focus:border-[#C7AD85] focus:outline-none font-mono"
-              >
-                {TEST_CARDS.map((c) => (
-                  <option key={c.id} value={c.id}>{c.label}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor={`${baseId}-test-exp`} className="block text-[10px] font-mono uppercase text-[#858D99] mb-1">
-                Test Expiry
-              </label>
-              <input
-                id={`${baseId}-test-exp`}
-                name="test_expiry"
-                type="text"
-                required
-                value={testExpiry}
-                onChange={(e) => setTestExpiry(e.target.value)}
-                placeholder="MM/YY"
-                className="w-full h-11 px-3 rounded bg-[#0B111A] border border-white/[0.14] text-white font-mono focus:border-[#C7AD85] focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="p-2.5 rounded bg-[#0B111A] border border-white/[0.08] text-[11px] text-[#B8BEC7]">
-            Simulated Card Gateway: Never enter real card numbers or CVV. Continuing opens simulated bank OTP authentication.
-          </div>
-
-          <div className="flex flex-wrap justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => handleRunScenario('CANCELLED')}
-              className="px-4 py-2 rounded-full bg-[#0B111A] border border-white/[0.16] text-[#B8BEC7] hover:text-white cursor-pointer"
-            >
-              Cancel Payment
-            </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="px-5 py-2.5 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] font-semibold uppercase tracking-[0.12em] cursor-pointer disabled:opacity-50"
-            >
-              {busy ? 'Starting Bank Auth...' : `Continue to Bank Auth`}
-            </button>
-          </div>
-        </form>
       )}
 
       {/* SCREEN 2B: Simulated Card Bank OTP Authentication */}
@@ -731,7 +760,7 @@ export default function MockPaymentGateway({
             <p className="text-white font-medium">Your bank requires additional authentication.</p>
             <p className="text-[11px] text-[#B8BEC7]">
               Card: <span className="font-mono text-[#E5D3B3]">{authChallenge?.masked_target || testCardId}</span> &bull; Amount:{' '}
-              <span className="font-mono text-[#C7AD85]">₹{Number(payableAmount).toLocaleString('en-IN')}</span>
+              <span className="font-mono text-[#C7AD85]">₹{resolvedAmount.toLocaleString('en-IN')}</span>
             </p>
             <p className="text-[10.5px] font-mono text-[#C7AD85]">
               DEMO OTP (Test Mode Only): Enter <strong>123456</strong> &bull; Never sent via email or SMS.
@@ -796,11 +825,19 @@ export default function MockPaymentGateway({
                 Cancel
               </button>
               <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleRunScenario('FAILURE')}
+                className="px-3.5 py-2 rounded-full bg-[#1D0B0E] border border-red-500/45 text-red-200 cursor-pointer"
+              >
+                Simulate Fail
+              </button>
+              <button
                 type="submit"
                 disabled={busy}
                 className="px-5 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] font-semibold uppercase tracking-[0.12em] cursor-pointer disabled:opacity-50"
               >
-                Verify OTP &amp; Pay ₹{Number(payableAmount).toLocaleString('en-IN')}
+                Verify OTP &amp; Pay ₹{resolvedAmount.toLocaleString('en-IN')}
               </button>
             </div>
           </div>
@@ -824,7 +861,7 @@ export default function MockPaymentGateway({
 
           <div className="space-y-1">
             <p className="font-mono text-white">
-              Amount: ₹{Number(payableAmount).toLocaleString('en-IN')} &bull; Ref: {session?.payment_id}
+              Amount: ₹{resolvedAmount.toLocaleString('en-IN')} &bull; Ref: {session?.payment_id}
             </p>
             <p className="text-[11px] text-[#858D99]">
               SIMULATED QR — Never scan or pay with real money. Proceed below to enter the fictional Demo UPI PIN.
@@ -891,7 +928,7 @@ export default function MockPaymentGateway({
           <div className="p-3 rounded bg-[#0B111A] border border-white/[0.08] space-y-1">
             <p className="text-white font-medium">Enter your fictional Demo UPI PIN to authorize.</p>
             <p className="text-[11px] text-[#B8BEC7]">
-              UPI Handle: <span className="font-mono text-[#E5D3B3]">{authChallenge?.masked_target || demoUpiId}</span> &bull; ₹{Number(payableAmount).toLocaleString('en-IN')}
+              UPI Handle: <span className="font-mono text-[#E5D3B3]">{authChallenge?.masked_target || demoUpiId}</span> &bull; ₹{resolvedAmount.toLocaleString('en-IN')}
             </p>
             <p className="text-[10.5px] font-mono text-[#C7AD85]">
               DEMO UPI PIN: <strong>1234</strong> &bull; Never enter your real bank UPI PIN.
@@ -1055,7 +1092,7 @@ export default function MockPaymentGateway({
               {DEMO_BANKS.find((b) => b.code === selectedBank)?.name || selectedBank} — Simulated Authorization
             </p>
             <p className="text-[11px] text-[#B8BEC7]">
-              Demo Customer: <span className="font-mono text-[#E5D3B3]">{demoBankUser}</span> &bull; ₹{Number(payableAmount).toLocaleString('en-IN')}
+              Demo Customer: <span className="font-mono text-[#E5D3B3]">{demoBankUser}</span> &bull; ₹{resolvedAmount.toLocaleString('en-IN')}
             </p>
             <p className="text-[10.5px] font-mono text-[#C7AD85]">
               DEMO BANK AUTH CODE: <strong>123456</strong> &bull; Never enter real internet banking credentials.
@@ -1187,25 +1224,29 @@ export default function MockPaymentGateway({
               </button>
             )}
 
-            <button
-              type="button"
-              disabled={ticketBusy}
-              onClick={handleDownloadTicketPdf}
-              className="px-4 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] font-semibold text-[10.5px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              {ticketBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-              <span>Download PDF Ticket</span>
-            </button>
+            {railBookingId && (
+              <>
+                <button
+                  type="button"
+                  disabled={ticketBusy}
+                  onClick={handleDownloadTicketPdf}
+                  className="px-4 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] font-semibold text-[10.5px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {ticketBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                  <span>Download PDF Ticket</span>
+                </button>
 
-            <button
-              type="button"
-              disabled={emailBusy}
-              onClick={handleResendTicketEmail}
-              className="px-4 py-2 rounded-full bg-[#0B111A] border border-white/[0.16] hover:border-[#C7AD85] text-white font-mono text-[10.5px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              {emailBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
-              <span>{emailNotice?.ok ? 'Resend Ticket Email' : 'Send Ticket Email'}</span>
-            </button>
+                <button
+                  type="button"
+                  disabled={emailBusy}
+                  onClick={handleResendTicketEmail}
+                  className="px-4 py-2 rounded-full bg-[#0B111A] border border-white/[0.16] hover:border-[#C7AD85] text-white font-mono text-[10.5px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {emailBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
+                  <span>{emailNotice?.ok ? 'Resend Ticket Email' : 'Send Ticket Email'}</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}

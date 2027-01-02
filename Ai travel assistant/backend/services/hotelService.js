@@ -1357,6 +1357,11 @@ function createReservation(userId, data) {
       taxes: pricing.taxes,
       grand_total: pricing.grandTotal,
       qr_checkin_code: reservation.qrCheckInCode
+    }).then((createdRow) => {
+      if (createdRow?.id) {
+        reservation.dbId = createdRow.id;
+      }
+      return createdRow;
     }).catch(err => {
       console.error('[HotelService] Error persisting reservation to DB:', err.message);
       throw err;

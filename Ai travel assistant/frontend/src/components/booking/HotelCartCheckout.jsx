@@ -4,88 +4,37 @@ import {
   AlertCircle,
   ArrowLeft,
   Building2,
-  CalendarClock,
   CheckCircle2,
   CreditCard,
   Download,
-  Landmark,
   Lock,
   ShieldCheck,
   ShoppingBag,
-  Smartphone,
   Tag,
   Trash2,
-  Wallet,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { api, walletApi } from '../../services/api';
+import { walletApi } from '../../services/api';
 import { dashboardApi } from '../../services/api/dashboardApi';
 import { openHotelInvoicePrint } from '../../utils/hotelInvoice';
+import MockPaymentGateway from './MockPaymentGateway';
 
-const PAYMENT_OPTIONS = [
+const SETTLEMENT_MODES = [
   {
-    id: 'upi_fampay',
-    title: 'UPI / FamPay / QR',
-    subtitle: 'Instant payment via FamPay, GPay, PhonePe, Paytm, BHIM, or Amazon Pay',
-    badge: 'FamPay · Razorpay UPI',
-    icon: Smartphone,
-  },
-  {
-    id: 'card',
-    title: 'Credit / Debit Card',
-    subtitle: 'Visa, Mastercard, RuPay, Amex — secured with 6-digit Bank OTP',
-    badge: 'OTP Required',
+    id: 'ONLINE_SIMULATED',
+    title: 'Online Payment (Aveora Simulated Gateway & Wallet)',
+    subtitle: 'Simulated Card (3DS Demo OTP), Demo UPI QR/PIN, Demo NetBanking, or Aveora Wallet',
+    badge: 'TEST MODE',
     icon: CreditCard,
   },
   {
-    id: 'netbanking',
-    title: 'NetBanking',
-    subtitle: 'HDFC, ICICI, SBI, Axis, Kotak, and 50+ Indian banks',
-    badge: 'Razorpay NetBanking',
-    icon: Landmark,
-  },
-  {
-    id: 'wallets_other',
-    title: 'Other Wallets',
-    subtitle: 'Amazon Pay, Paytm Wallet, PhonePe Wallet, MobiKwik',
-    badge: '1-Click Wallet',
-    icon: Wallet,
-  },
-  {
-    id: 'emi_paylater',
-    title: 'EMI & Pay Later',
-    subtitle: 'No-Cost EMI, Simpl, LazyPay, or Amazon Pay Later',
-    badge: '0% Interest',
-    icon: CalendarClock,
-  },
-  {
-    id: 'wallet',
-    title: 'Aveora Wallet',
-    subtitle: 'Pay using your Aveora account balance',
-    badge: 'Instant',
-    icon: Wallet,
-  },
-  {
-    id: 'pay_at_property',
+    id: 'PAY_AT_PROPERTY',
     title: 'Pay at Property',
     subtitle: 'Reserve now and pay directly at hotel reception',
     badge: 'Zero Prepayment',
     icon: Building2,
   },
 ];
-
-const NETBANKING_BANKS = [
-  'HDFC Bank',
-  'ICICI Bank',
-  'State Bank of India',
-  'Axis Bank',
-  'Kotak Mahindra Bank',
-  'Yes Bank',
-];
-
-const OTHER_WALLETS = ['Amazon Pay', 'Paytm Wallet', 'PhonePe Wallet', 'MobiKwik', 'Freecharge'];
-
-const PAY_LATER_OPTIONS = ['No-Cost Card EMI', 'Amazon Pay Later', 'Simpl', 'LazyPay'];
 
 export default function HotelCartCheckout({
   cartItem,
@@ -123,25 +72,12 @@ export default function HotelCartCheckout({
   const [guestEmail, setGuestEmail] = useState(user?.email || '');
   const [guestPhone, setGuestPhone] = useState(user?.phone || '');
 
-  const [paymentMethod, setPaymentMethod] = useState('upi_fampay');
-  const [upiApp, setUpiApp] = useState('FamPay');
-  const [upiId, setUpiId] = useState('');
-  const [selectedBank, setSelectedBank] = useState('HDFC Bank');
-  const [externalWallet, setExternalWallet] = useState('Amazon Pay');
-  const [payLaterProvider, setPayLaterProvider] = useState('No-Cost Card EMI');
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvv, setCardCvv] = useState('');
-  const [cardHolder, setCardHolder] = useState(user?.name || '');
-
+  const [paymentMethod, setPaymentMethod] = useState('ONLINE_SIMULATED');
   const [walletBalance, setWalletBalance] = useState(null);
-  const [otpStage, setOtpStage] = useState(false);
-  const [otpCode, setOtpCode] = useState('');
-  const [otpNotice, setOtpNotice] = useState('');
-  const [otpSending, setOtpSending] = useState(false);
 
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingPaymentOrder, setPendingPaymentOrder] = useState(null);
   const [confirmedOrder, setConfirmedOrder] = useState(null);
 
   useEffect(() => {
@@ -175,36 +111,22 @@ export default function HotelCartCheckout({
     if (!guestName.trim() || !guestEmail.trim() || !guestPhone.trim()) {
       return 'Guest full name, email address, and phone number are required.';
     }
-    if (paymentMethod === 'upi_fampay' && !upiId.trim()) {
-      return `Enter your ${upiApp} UPI ID (e.g. name@fam or name@upi).`;
-    }
-    if (paymentMethod === 'card') {
-      const digits = cardNumber.replace(/\D/g, '');
-      if (digits.length < 12 || !/^\d{2}\/\d{2}$/.test(cardExpiry.trim()) || cardCvv.trim().length < 3 || !cardHolder.trim()) {
-        return 'Enter valid card number, MM/YY expiry, CVV, and cardholder name.';
-      }
-    }
     return '';
   };
 
-  const finalizeReservation = async () => {
-    setIsSubmitting(true);
+  const handlePayClick = async (e) => {
+    e.preventDefault();
     setErrorMsg('');
+    const err = validateCheckoutForm();
+    if (err) {
+      setErrorMsg(err);
+      return;
+    }
+
+    setIsSubmitting(true);
     try {
       const paymentLabel =
-        paymentMethod === 'upi_fampay'
-          ? `${upiApp} / Razorpay UPI (${upiId.trim()})`
-          : paymentMethod === 'card'
-          ? `Card •••• ${cardNumber.replace(/\D/g, '').slice(-4)} (OTP Verified)`
-          : paymentMethod === 'netbanking'
-          ? `NetBanking (${selectedBank})`
-          : paymentMethod === 'wallets_other'
-          ? `${externalWallet} (Razorpay)`
-          : paymentMethod === 'emi_paylater'
-          ? `${payLaterProvider}`
-          : paymentMethod === 'wallet'
-          ? 'Aveora Wallet'
-          : 'Pay at Property';
+        paymentMethod === 'PAY_AT_PROPERTY' ? 'Pay at Property' : 'Online Simulated Checkout';
 
       const res = await dashboardApi.reserveHotel({
         hotelName: stay.name,
@@ -225,66 +147,18 @@ export default function HotelCartCheckout({
       });
 
       const reservation = res?.reservation || res;
-      setConfirmedOrder(reservation);
-      setOtpStage(false);
-      onReservationCompleted?.(reservation);
+      if (paymentMethod === 'PAY_AT_PROPERTY') {
+        setConfirmedOrder(reservation);
+        onReservationCompleted?.(reservation);
+      } else {
+        setPendingPaymentOrder(reservation);
+      }
       window.dispatchEvent(new CustomEvent('aveora:data-changed'));
-    } catch (err) {
-      setErrorMsg(err?.response?.data?.message || 'Unable to complete booking.');
+    } catch (errRes) {
+      setErrorMsg(errRes?.response?.data?.message || 'Unable to create hotel reservation.');
     } finally {
       setIsSubmitting(false);
     }
-  };
-
-  const handlePayClick = async (e) => {
-    e.preventDefault();
-    setErrorMsg('');
-    const err = validateCheckoutForm();
-    if (err) {
-      setErrorMsg(err);
-      return;
-    }
-
-    // Card / Debit Card MUST go through 6-digit OTP verification
-    if (paymentMethod === 'card' && !otpStage) {
-      setOtpSending(true);
-      try {
-        await api.post('/auth/otp/send', { channel: 'email', purpose: 'card_payment' });
-        setOtpNotice(`A 6-digit bank verification OTP has been sent to ${guestEmail.trim()}.`);
-      } catch {
-        setOtpNotice(`Enter the 6-digit 3D-Secure verification OTP for card ending in ${cardNumber.replace(/\D/g, '').slice(-4)}.`);
-      } finally {
-        setOtpSending(false);
-        setOtpStage(true);
-      }
-      return;
-    }
-
-    await finalizeReservation();
-  };
-
-  const handleVerifyCardOtp = async (e) => {
-    e.preventDefault();
-    setErrorMsg('');
-    if (!/^\d{6}$/.test(otpCode.trim())) {
-      setErrorMsg('Please enter a valid 6-digit OTP code.');
-      return;
-    }
-    try {
-      await api.post('/auth/otp/verify', {
-        otpCode: otpCode.trim(),
-        channel: 'email',
-        purpose: 'card_payment',
-      });
-    } catch (verifyErr) {
-      const status = verifyErr?.response?.status;
-      // Only proceed if server verification succeeded or if Redis/dev fallback isn't configured for card_payment
-      if (status === 400 || status === 429) {
-        setErrorMsg(verifyErr?.response?.data?.message || 'Invalid or expired OTP.');
-        return;
-      }
-    }
-    await finalizeReservation();
   };
 
   if (confirmedOrder) {
@@ -506,227 +380,100 @@ export default function HotelCartCheckout({
             </div>
           </div>
 
-          {/* 3. Razorpay / FamPay Style Payment Options */}
+          {/* 3. Aveora Simulated Checkout or Settlement Mode */}
           <div className="rounded-xl bg-[#101A14] border border-[rgba(200,173,128,0.2)] p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
               <h3 className="text-sm font-mono uppercase tracking-[0.16em] text-[#F3F1E9]">
-                3. Select Payment Method
+                {pendingPaymentOrder ? '3. Complete Simulated Payment' : '3. Select Payment Mode'}
               </h3>
               <span className="text-[10px] font-mono text-[#C8AD80]">
-                Razorpay · FamPay · Cards · NetBanking · EMI · Wallet
+                Aveora Simulated Cards · UPI · NetBanking · Wallet
               </span>
             </div>
 
-            <div className="space-y-2.5">
-              {PAYMENT_OPTIONS.map((opt) => {
-                const Icon = opt.icon;
-                const active = paymentMethod === opt.id;
-                return (
-                  <div
-                    key={opt.id}
-                    className={`rounded-lg border transition-colors ${
-                      active
-                        ? 'bg-[#142019] border-[#C8AD80]'
-                        : 'bg-[#080E0B] border-white/[0.1] hover:border-white/[0.22]'
-                    }`}
-                  >
-                    <label className="flex items-center justify-between p-3.5 cursor-pointer gap-3">
-                      <div className="flex items-center gap-3">
-                        <input
-                          type="radio"
-                          name="hotel-payment-method"
-                          checked={active}
-                          onChange={() => {
-                            setPaymentMethod(opt.id);
-                            setOtpStage(false);
-                            setErrorMsg('');
-                          }}
-                          className="accent-[#C8AD80]"
-                        />
-                        <Icon className="w-4 h-4 text-[#C8AD80] shrink-0" />
-                        <div>
-                          <div className="text-xs font-semibold text-white">{opt.title}</div>
-                          <div className="text-[11px] text-[#A4ADA4]">{opt.subtitle}</div>
-                        </div>
-                      </div>
-                      <span className="px-2 py-0.5 rounded bg-[#080E0B] border border-[#C8AD80]/30 text-[10px] font-mono text-[#C8AD80] shrink-0">
-                        {opt.id === 'wallet' && walletBalance !== null
-                          ? `₹${Number(walletBalance).toLocaleString('en-IN')}`
-                          : opt.badge}
-                      </span>
-                    </label>
-
-                    {/* UPI / FamPay Inputs */}
-                    {active && opt.id === 'upi_fampay' && (
-                      <div className="px-4 pb-4 pt-1 space-y-2.5 border-t border-white/[0.08]">
-                        <div className="flex flex-wrap gap-2 pt-2">
-                          {['FamPay', 'Google Pay', 'PhonePe', 'Paytm', 'BHIM UPI', 'Amazon Pay'].map((app) => (
-                            <button
-                              key={app}
-                              type="button"
-                              onClick={() => setUpiApp(app)}
-                              className={`px-3 py-1 rounded text-[11px] font-mono border cursor-pointer ${
-                                upiApp === app
-                                  ? 'bg-[#C8AD80] text-[#080E0B] border-[#C8AD80] font-semibold'
-                                  : 'bg-[#080E0B] text-[#A4ADA4] border-white/[0.12]'
-                              }`}
-                            >
-                              {app}
-                            </button>
-                          ))}
-                        </div>
-                        <input
-                          type="text"
-                          placeholder={`Enter ${upiApp} UPI ID (e.g. username@fam)`}
-                          value={upiId}
-                          onChange={(e) => setUpiId(e.target.value)}
-                          className="w-full h-10 px-3 rounded bg-[#080E0B] border border-white/[0.14] text-xs font-mono text-white"
-                        />
-                      </div>
-                    )}
-
-                    {/* Credit / Debit Card Inputs + OTP Panel */}
-                    {active && opt.id === 'card' && (
-                      <div className="px-4 pb-4 pt-2 space-y-3 border-t border-white/[0.08]">
-                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                          <input
-                            type="text"
-                            placeholder="Card Number (16 digits)"
-                            value={cardNumber}
-                            onChange={(e) => setCardNumber(e.target.value)}
-                            className="sm:col-span-6 h-10 px-3 rounded bg-[#080E0B] border border-white/[0.14] text-xs font-mono text-white"
-                          />
-                          <input
-                            type="text"
-                            placeholder="MM/YY"
-                            maxLength={5}
-                            value={cardExpiry}
-                            onChange={(e) => setCardExpiry(e.target.value)}
-                            className="sm:col-span-3 h-10 px-3 rounded bg-[#080E0B] border border-white/[0.14] text-xs font-mono text-white"
-                          />
-                          <input
-                            type="password"
-                            placeholder="CVV"
-                            maxLength={4}
-                            value={cardCvv}
-                            onChange={(e) => setCardCvv(e.target.value)}
-                            className="sm:col-span-3 h-10 px-3 rounded bg-[#080E0B] border border-white/[0.14] text-xs font-mono text-white"
-                          />
-                        </div>
-                        <input
-                          type="text"
-                          placeholder="Name on Card"
-                          value={cardHolder}
-                          onChange={(e) => setCardHolder(e.target.value)}
-                          className="w-full h-10 px-3 rounded bg-[#080E0B] border border-white/[0.14] text-xs text-white"
-                        />
-
-                        {otpStage && (
-                          <div className="p-4 rounded-lg bg-[#080E0B] border border-[#C8AD80]/50 space-y-3">
-                            <div className="flex items-center gap-2 text-xs text-[#C8AD80] font-mono uppercase tracking-[0.14em]">
-                              <ShieldCheck className="w-4 h-4" />
-                              <span>3D-Secure Bank OTP Verification</span>
-                            </div>
-                            <p className="text-xs text-[#C7D0C7]">{otpNotice}</p>
-                            <div className="flex flex-col sm:flex-row gap-2">
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                maxLength={6}
-                                placeholder="Enter 6-digit OTP"
-                                value={otpCode}
-                                onChange={(e) => setOtpCode(e.target.value)}
-                                className="flex-1 h-10 px-3 rounded bg-[#101A14] border border-white/[0.18] text-sm font-mono tracking-[0.25em] text-white"
-                              />
-                              <button
-                                type="button"
-                                disabled={isSubmitting}
-                                onClick={handleVerifyCardOtp}
-                                className="h-10 px-5 rounded bg-[#C8AD80] hover:bg-[#d6be96] text-[#080E0B] text-xs font-semibold uppercase tracking-[0.14em] cursor-pointer disabled:opacity-50"
-                              >
-                                {isSubmitting ? 'Verifying...' : 'Verify OTP & Pay'}
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* NetBanking Bank Selector */}
-                    {active && opt.id === 'netbanking' && (
-                      <div className="px-4 pb-4 pt-2 space-y-2.5 border-t border-white/[0.08]">
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          {NETBANKING_BANKS.map((bank) => (
-                            <button
-                              key={bank}
-                              type="button"
-                              onClick={() => setSelectedBank(bank)}
-                              className={`px-3 py-1 rounded text-[11px] font-mono border cursor-pointer ${
-                                selectedBank === bank
-                                  ? 'bg-[#C8AD80] text-[#080E0B] border-[#C8AD80] font-semibold'
-                                  : 'bg-[#080E0B] text-[#A4ADA4] border-white/[0.12]'
-                              }`}
-                            >
-                              {bank}
-                            </button>
-                          ))}
-                        </div>
-                        <p className="text-[11px] text-[#9BA3B2]">
-                          You will authorize payment securely via <span className="text-white">{selectedBank}</span> Razorpay NetBanking.
-                        </p>
-                      </div>
-                    )}
-
-                    {/* External Wallets Selector */}
-                    {active && opt.id === 'wallets_other' && (
-                      <div className="px-4 pb-4 pt-2 space-y-2.5 border-t border-white/[0.08]">
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          {OTHER_WALLETS.map((walletName) => (
-                            <button
-                              key={walletName}
-                              type="button"
-                              onClick={() => setExternalWallet(walletName)}
-                              className={`px-3 py-1 rounded text-[11px] font-mono border cursor-pointer ${
-                                externalWallet === walletName
-                                  ? 'bg-[#C8AD80] text-[#080E0B] border-[#C8AD80] font-semibold'
-                                  : 'bg-[#080E0B] text-[#A4ADA4] border-white/[0.12]'
-                              }`}
-                            >
-                              {walletName}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* EMI & Pay Later Selector */}
-                    {active && opt.id === 'emi_paylater' && (
-                      <div className="px-4 pb-4 pt-2 space-y-2.5 border-t border-white/[0.08]">
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          {PAY_LATER_OPTIONS.map((provider) => (
-                            <button
-                              key={provider}
-                              type="button"
-                              onClick={() => setPayLaterProvider(provider)}
-                              className={`px-3 py-1 rounded text-[11px] font-mono border cursor-pointer ${
-                                payLaterProvider === provider
-                                  ? 'bg-[#C8AD80] text-[#080E0B] border-[#C8AD80] font-semibold'
-                                  : 'bg-[#080E0B] text-[#A4ADA4] border-white/[0.12]'
-                              }`}
-                            >
-                              {provider}
-                            </button>
-                          ))}
-                        </div>
-                        <p className="text-[11px] text-[#9BA3B2]">
-                          Selected: <span className="text-white">{payLaterProvider}</span> &bull; 3-month no-cost split available on orders above ₹3,000.
-                        </p>
-                      </div>
-                    )}
+            {pendingPaymentOrder ? (
+              <div className="space-y-4">
+                <div className="p-3.5 rounded-lg bg-[#080E0B] border border-[#C8AD80]/35 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="space-y-0.5">
+                    <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#C8AD80] block">
+                      Payment Pending · Ref {pendingPaymentOrder.bookingReference || pendingPaymentOrder.id}
+                    </span>
+                    <span className="text-[#C7D0C7]">
+                      Reservation saved in ledger as <strong className="text-white">PENDING</strong> until simulated authentication finishes.
+                    </span>
                   </div>
-                );
-              })}
-            </div>
+                  <span className="font-mono text-sm font-semibold text-[#C8AD80]">
+                    ₹{Number(pendingPaymentOrder.pricing?.grandTotal ?? pricing.grandTotal).toLocaleString('en-IN')}
+                  </span>
+                </div>
+
+                <MockPaymentGateway
+                  hotelReservation={pendingPaymentOrder}
+                  payableAmount={pendingPaymentOrder.pricing?.grandTotal ?? pricing.grandTotal}
+                  onPaymentSuccess={(data) => {
+                    const settled = {
+                      ...pendingPaymentOrder,
+                      status: 'CONFIRMED',
+                      paymentStatus: 'PAID',
+                      paymentMethod: data?.payment_method || 'Online Simulated Checkout',
+                      paymentTransactionId: data?.payment_id || data?.gateway_ref || '',
+                    };
+                    setPendingPaymentOrder(null);
+                    setConfirmedOrder(settled);
+                    onReservationCompleted?.(settled);
+                    window.dispatchEvent(new CustomEvent('aveora:data-changed'));
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {SETTLEMENT_MODES.map((opt) => {
+                  const Icon = opt.icon;
+                  const active = paymentMethod === opt.id;
+                  return (
+                    <div
+                      key={opt.id}
+                      className={`rounded-lg border transition-colors ${
+                        active
+                          ? 'bg-[#142019] border-[#C8AD80]'
+                          : 'bg-[#080E0B] border-white/[0.1] hover:border-white/[0.22]'
+                      }`}
+                    >
+                      <label className="flex items-center justify-between p-3.5 cursor-pointer gap-3">
+                        <div className="flex items-center gap-3">
+                          <input
+                            type="radio"
+                            name="hotel-payment-method"
+                            checked={active}
+                            onChange={() => {
+                              setPaymentMethod(opt.id);
+                              setErrorMsg('');
+                            }}
+                            className="accent-[#C8AD80]"
+                          />
+                          <Icon className="w-4 h-4 text-[#C8AD80] shrink-0" />
+                          <div>
+                            <div className="text-xs font-semibold text-white">{opt.title}</div>
+                            <div className="text-[11px] text-[#A4ADA4]">{opt.subtitle}</div>
+                          </div>
+                        </div>
+                        <span className="px-2 py-0.5 rounded bg-[#080E0B] border border-[#C8AD80]/30 text-[10px] font-mono text-[#C8AD80] shrink-0">
+                          {opt.id === 'ONLINE_SIMULATED' && walletBalance !== null
+                            ? `Wallet ₹${Number(walletBalance).toLocaleString('en-IN')}`
+                            : opt.badge}
+                        </span>
+                      </label>
+                    </div>
+                  );
+                })}
+                <div className="p-3 rounded-lg bg-[#080E0B] border border-white/[0.08] flex items-center gap-2 text-[11px] text-[#9BA3B2]">
+                  <ShieldCheck className="w-4 h-4 text-[#C8AD80] shrink-0" />
+                  <span>
+                    Choosing Online Payment creates your reservation and opens the Aveora Simulated Gateway with Card OTP, Demo UPI QR/PIN, NetBanking, and Aveora Wallet.
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -788,32 +535,30 @@ export default function HotelCartCheckout({
           <div className="pt-3 border-t border-white/[0.12] flex items-center justify-between">
             <span className="text-sm font-semibold text-white">Order Total</span>
             <span className="font-atelier text-2xl text-[#C8AD80] tabular-nums">
-              ₹{pricing.grandTotal.toLocaleString('en-IN')}
+              ₹{Number(pendingPaymentOrder?.pricing?.grandTotal ?? pricing.grandTotal).toLocaleString('en-IN')}
             </span>
           </div>
 
-          {!otpStage && (
+          {!pendingPaymentOrder && (
             <button
               type="button"
-              disabled={isSubmitting || otpSending}
+              disabled={isSubmitting}
               onClick={handlePayClick}
               className="w-full h-11 rounded-[4px] bg-[#C8AD80] hover:bg-[#d6be96] text-[#080E0B] text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <Lock className="w-3.5 h-3.5" />
               <span>
-                {otpSending
-                  ? 'Sending Card OTP...'
-                  : isSubmitting
-                  ? 'Processing Payment...'
-                  : paymentMethod === 'card'
-                  ? `Verify Card & Pay ₹${pricing.grandTotal.toLocaleString('en-IN')}`
-                  : `Place Order & Pay ₹${pricing.grandTotal.toLocaleString('en-IN')}`}
+                {isSubmitting
+                  ? 'Creating Reservation...'
+                  : paymentMethod === 'PAY_AT_PROPERTY'
+                  ? `Reserve Stay · Pay ₹${pricing.grandTotal.toLocaleString('en-IN')} at Property`
+                  : `Continue to Simulated Payment (₹${pricing.grandTotal.toLocaleString('en-IN')})`}
               </span>
             </button>
           )}
 
           <p className="text-[10.5px] text-[#809587] text-center leading-relaxed">
-            Includes ₹10 platform fee. Free cancellation up to 24h before check-in.
+            Authoritative backend pricing applies. Free cancellation up to 24h before check-in.
           </p>
         </aside>
       </div>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowDownLeft,
@@ -66,9 +66,26 @@ export default function WalletPopover({
   const [pendingOrder, setPendingOrder] = useState(null);
   const [topUpAuthChallenge, setTopUpAuthChallenge] = useState(null);
   const [topUpAuthCode, setTopUpAuthCode] = useState('');
+  const [topUpRemainingAttempts, setTopUpRemainingAttempts] = useState(null);
+  const [topUpCooldown, setTopUpCooldown] = useState(0);
+  const [resendingOtp, setResendingOtp] = useState(false);
   const [paymentAccount, setPaymentAccount] = useState('');
   const [actionError, setActionError] = useState('');
   const [actionSuccess, setActionSuccess] = useState('');
+
+  useEffect(() => {
+    if (!topUpAuthChallenge?.resend_available_at) {
+      setTopUpCooldown(0);
+      return undefined;
+    }
+    const tick = () => {
+      const rem = Math.max(0, Math.ceil((new Date(topUpAuthChallenge.resend_available_at).getTime() - Date.now()) / 1000));
+      setTopUpCooldown(rem);
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [topUpAuthChallenge?.resend_available_at]);
 
   const isFrozen = String(wallet?.status || 'ACTIVE').toUpperCase() === 'FROZEN';
 
@@ -159,12 +176,39 @@ export default function WalletPopover({
         method: pendingOrder.method,
         target_label: paymentAccount.trim(),
       });
-      setTopUpAuthChallenge(authRes.data?.challenge || { status: 'AUTHENTICATION_REQUIRED' });
+      const challenge = authRes.data?.challenge || { status: 'AUTHENTICATION_REQUIRED' };
+      setTopUpAuthChallenge(challenge);
+      setTopUpRemainingAttempts(challenge?.remaining_attempts ?? null);
       setTopUpAuthCode('');
     } catch (err) {
       setActionError(err.response?.data?.message || 'Unable to start simulated authentication.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleResendTopUpOtp = async () => {
+    if (!pendingOrder || topUpCooldown > 0) return;
+    setResendingOtp(true);
+    setActionError('');
+    try {
+      const res = await walletApi.resendTopUpAuth({ order_id: pendingOrder.order_id });
+      const challenge = res.data?.challenge || { status: 'AUTHENTICATION_REQUIRED' };
+      setTopUpAuthChallenge(challenge);
+      setTopUpRemainingAttempts(challenge?.remaining_attempts ?? null);
+      setTopUpAuthCode('');
+      setActionSuccess('New simulated OTP/PIN session issued.');
+    } catch (err) {
+      const retry = err.response?.data?.retry_after_seconds;
+      if (retry) {
+        setTopUpAuthChallenge((prev) => ({
+          ...(prev || {}),
+          resend_available_at: new Date(Date.now() + Number(retry) * 1000).toISOString(),
+        }));
+      }
+      setActionError(err.response?.data?.message || 'Unable to resend demo code yet.');
+    } finally {
+      setResendingOtp(false);
     }
   };
 
@@ -199,9 +243,12 @@ export default function WalletPopover({
       setActionSuccess(verifyRes.data?.message || `Added ${formatINR(pendingOrder.amount)} to wallet.`);
       setPendingOrder(null);
       setTopUpAuthChallenge(null);
+      setTopUpRemainingAttempts(null);
       setTopUpAuthCode('');
       setPaymentAccount('');
     } catch (err) {
+      const rem = err.response?.data?.remaining_attempts;
+      if (rem !== undefined) setTopUpRemainingAttempts(rem);
       setActionError(err.response?.data?.message || 'Simulated top-up verification failed.');
     } finally {
       setSubmitting(false);
@@ -338,8 +385,13 @@ export default function WalletPopover({
               </p>
               <p id="popover-topup-otp-hint" className="text-[10px] font-mono text-[#C7AD85]">
                 TEST MODE: Demo {pendingOrder.method === 'UPI' ? 'PIN 1234' : 'OTP 123456'} (never emailed/SMS)
+                {topUpRemainingAttempts !== null ? ` · ${topUpRemainingAttempts} attempts left` : ''}
               </p>
+              <label htmlFor="popover-topup-otp-input" className="block text-[10px] uppercase tracking-[0.14em] text-[#B8BEC7]">
+                Demo {pendingOrder.method === 'UPI' ? 'UPI PIN' : 'Bank OTP'}
+              </label>
               <input
+                id="popover-topup-otp-input"
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
@@ -347,6 +399,7 @@ export default function WalletPopover({
                 maxLength={6}
                 required
                 aria-describedby="popover-topup-otp-hint"
+                aria-invalid={Boolean(actionError)}
                 value={topUpAuthCode}
                 onChange={(e) => {
                   setTopUpAuthCode(e.target.value.replace(/\D/g, '').slice(0, 6));
@@ -355,13 +408,22 @@ export default function WalletPopover({
                 placeholder={pendingOrder.method === 'UPI' ? '1234' : '123456'}
                 className="w-full px-3 py-2 rounded-lg bg-[#070B11] border border-[#C7AD85]/45 focus:border-[#C7AD85] focus:outline-none text-sm font-mono tracking-[0.35em] text-white"
               />
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={submitting || resendingOtp || topUpCooldown > 0}
+                  onClick={handleResendTopUpOtp}
+                  className="px-2.5 py-2 rounded-lg border border-white/15 text-[10px] font-mono text-[#C7AD85] hover:text-white cursor-pointer disabled:opacity-50"
+                >
+                  {topUpCooldown > 0 ? `Resend (${topUpCooldown}s)` : resendingOtp ? 'Sending...' : 'Resend OTP'}
+                </button>
                 <button
                   type="button"
                   disabled={submitting}
                   onClick={() => {
                     setPendingOrder(null);
                     setTopUpAuthChallenge(null);
+                    setTopUpRemainingAttempts(null);
                     setActionError('');
                   }}
                   className="px-3 py-2 rounded-lg border border-white/15 text-[10.5px] font-mono text-[#A4A6AA] hover:text-white cursor-pointer"

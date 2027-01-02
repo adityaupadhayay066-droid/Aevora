@@ -8,7 +8,8 @@ const cookieParser = require('cookie-parser');
 const jwt = require('jsonwebtoken');
 
 const {
-  sequelize, User, Trip, Booking, Wallet, WalletTransaction, Transaction, PaymentLog, Session
+  sequelize, User, Trip, Booking, Wallet, WalletTransaction, Transaction, PaymentLog, Session,
+  HotelReservation, TransportBooking, TransportService,
 } = require('../models');
 const { paymentsRouter, reservationsRouter } = require('../routes/mockPaymentRoutes');
 const paymentRoutes = require('../routes/paymentRoutes');
@@ -94,6 +95,8 @@ async function run() {
 
   const createdUserIds = [];
   const createdBookingIds = [];
+  const createdHotelIds = [];
+  const createdTransportBookingIds = [];
   let passed = 0;
   let failed = 0;
 
@@ -547,14 +550,218 @@ async function run() {
       assert.strictEqual(wOk.status, 200);
       assert.strictEqual(wOk.body.wallet.balance, 700);
     });
+
+    await test('10. Failed card wallet top-up does NOT credit wallet balance', async () => {
+      const wBefore = await Wallet.findOne({ where: { user_id: userA.id } });
+      const failOrd = await reqJson(server, 'POST', '/api/wallet/topup/order', {
+        body: { amount: 900, method: 'CARD', simulated: true },
+        headers: authA,
+      });
+      assert.strictEqual(failOrd.status, 201);
+      const ordId = failOrd.body.order_id;
+
+      const initFail = await reqJson(server, 'POST', '/api/wallet/topup/auth/initiate', {
+        body: { order_id: ordId, method: 'CARD', target_label: 'TEST-VISA-4242' },
+        headers: authA,
+      });
+      assert.strictEqual(initFail.status, 200);
+
+      const badOtp = await reqJson(server, 'POST', '/api/wallet/topup/auth/verify', {
+        body: { order_id: ordId, challenge_id: initFail.body.challenge.challenge_id, code: '000000' },
+        headers: authA,
+      });
+      assert.strictEqual(badOtp.status, 400);
+
+      const rejectVerify = await reqJson(server, 'POST', '/api/wallet/topup/verify', {
+        body: { order_id: ordId, amount: 900, method: 'CARD', simulated: true },
+        headers: authA,
+      });
+      assert.strictEqual(rejectVerify.status, 403);
+
+      const wAfter = await Wallet.findOne({ where: { user_id: userA.id } });
+      assert.strictEqual(Number(wAfter.balance), Number(wBefore.balance));
+    });
+
+    await test('11. Hotel reservation Card OTP 123456 & atomic Wallet payment update PostgreSQL & PaymentLog', async () => {
+      const checkOutDate = new Date(Date.now() + 8 * 86400000).toISOString().slice(0, 10);
+      const h1 = await HotelReservation.create({
+        reservation_code: `TIQ-STAY-TEST1-${ts}`,
+        user_id: userA.id,
+        hotel_name: 'Aveora Palace Test',
+        city: 'Varanasi',
+        category: 'Luxury',
+        room_type: 'Suite',
+        units_count: 1,
+        guests_count: 2,
+        guest_name: 'Mock Tester A',
+        guest_email: userA.email,
+        guest_phone: '9999999999',
+        gov_id_type: 'Aadhaar Card',
+        gov_id_number: 'XXXX-XXXX-1234',
+        check_in_date: futureDate,
+        check_out_date: checkOutDate,
+        nights: 2,
+        meal_plan: 'Room Only',
+        payment_method: 'Online Simulated Checkout',
+        payment_status: 'PENDING',
+        status: 'PENDING',
+        rate_per_night: 1250,
+        base_total: 2500,
+        taxes: 0,
+        grand_total: 2500,
+      });
+      createdHotelIds.push(h1.id);
+
+      const hSess = (await reqJson(server, 'POST', '/api/payments/mock/create', {
+        body: { hotel_reservation_id: h1.id, payment_method: 'MOCK_CARD' },
+        headers: authA,
+      })).body.data;
+      assert.strictEqual(hSess.amount, 2500);
+
+      // Bypass without OTP must fail 403
+      const hBypass = await reqJson(server, 'POST', `/api/payments/mock/${hSess.payment_id}/simulate`, {
+        body: { scenario: 'SUCCESS' },
+        headers: authA,
+      });
+      assert.strictEqual(hBypass.status, 403);
+
+      await reqJson(server, 'POST', `/api/payments/mock/${hSess.payment_id}/auth/initiate`, {
+        body: { payment_method: 'MOCK_CARD', test_card_label: 'TEST-VISA-4242' },
+        headers: authA,
+      });
+      const hVerify = await reqJson(server, 'POST', `/api/payments/mock/${hSess.payment_id}/auth/verify`, {
+        body: { code: '123456' },
+        headers: authA,
+      });
+      assert.strictEqual(hVerify.status, 200);
+
+      const hOk = await reqJson(server, 'POST', `/api/payments/mock/${hSess.payment_id}/simulate`, {
+        body: { scenario: 'SUCCESS', verification_token: hVerify.body.verification_token },
+        headers: authA,
+      });
+      assert.strictEqual(hOk.status, 200);
+      assert.strictEqual(hOk.body.mock_status, 'CONFIRMED');
+
+      await h1.reload();
+      assert.strictEqual(h1.status, 'CONFIRMED');
+      assert.strictEqual(h1.payment_status, 'PAID');
+
+      // Hotel atomic wallet payment using remaining balance (700 -> 400)
+      const h2 = await HotelReservation.create({
+        reservation_code: `TIQ-STAY-TEST2-${ts}`,
+        user_id: userA.id,
+        hotel_name: 'Aveora Guesthouse Test',
+        city: 'Varanasi',
+        category: 'Budget',
+        room_type: 'Standard',
+        units_count: 1,
+        guests_count: 1,
+        guest_name: 'Mock Tester A',
+        guest_email: userA.email,
+        guest_phone: '9999999999',
+        gov_id_type: 'Aadhaar Card',
+        gov_id_number: 'XXXX-XXXX-1234',
+        check_in_date: futureDate,
+        check_out_date: checkOutDate,
+        nights: 1,
+        meal_plan: 'Room Only',
+        payment_method: 'Online Simulated Checkout',
+        payment_status: 'PENDING',
+        status: 'PENDING',
+        rate_per_night: 300,
+        base_total: 300,
+        taxes: 0,
+        grand_total: 300,
+      });
+      createdHotelIds.push(h2.id);
+
+      const hWalletPay = await reqJson(server, 'POST', '/api/wallet/pay-booking', {
+        body: { hotel_reservation_id: h2.id },
+        headers: authA,
+      });
+      assert.strictEqual(hWalletPay.status, 200);
+      assert.strictEqual(hWalletPay.body.wallet.balance, 400);
+
+      // Duplicate hotel wallet payment must not double deduct
+      const hWalletDup = await reqJson(server, 'POST', '/api/wallet/pay-booking', {
+        body: { hotel_reservation_id: h2.id },
+        headers: authA,
+      });
+      assert.strictEqual(hWalletDup.status, 400);
+
+      await h2.reload();
+      assert.strictEqual(h2.status, 'CONFIRMED');
+      assert.strictEqual(h2.payment_status, 'PAID');
+    });
+
+    await test('12. Transport booking Card OTP 123456 updates transport_bookings & writes real PaymentLog rows', async () => {
+      const svc = await TransportService.findOne();
+      assert.ok(svc, 'Seeded TransportService required to test transport booking flow');
+
+      const tb = await TransportBooking.create({
+        user_id: userA.id,
+        service_id: svc.id,
+        booking_reference: `TRN-TEST-${ts}`,
+        travel_date: futureDate,
+        seat_class: 'Standard',
+        passenger_count: 1,
+        passenger_details: [{ name: 'Mock Tester A', age: 29, gender: 'Other' }],
+        total_amount: 850,
+        booking_status: 'Pending',
+        payment_status: 'Unpaid',
+      });
+      createdTransportBookingIds.push(tb.id);
+
+      const tSess = (await reqJson(server, 'POST', '/api/payments/mock/create', {
+        body: { transport_booking_id: tb.id, payment_method: 'MOCK_CARD' },
+        headers: authA,
+      })).body.data;
+      assert.strictEqual(tSess.amount, 850);
+
+      await reqJson(server, 'POST', `/api/payments/mock/${tSess.payment_id}/auth/initiate`, {
+        body: { payment_method: 'MOCK_CARD', test_card_label: 'TEST-VISA-4242' },
+        headers: authA,
+      });
+      const tVerify = await reqJson(server, 'POST', `/api/payments/mock/${tSess.payment_id}/auth/verify`, {
+        body: { code: '123456' },
+        headers: authA,
+      });
+      assert.strictEqual(tVerify.status, 200);
+
+      const tOk = await reqJson(server, 'POST', `/api/payments/mock/${tSess.payment_id}/simulate`, {
+        body: { scenario: 'SUCCESS', verification_token: tVerify.body.verification_token },
+        headers: authA,
+      });
+      assert.strictEqual(tOk.status, 200);
+      assert.strictEqual(tOk.body.mock_status, 'CONFIRMED');
+
+      await tb.reload();
+      assert.strictEqual(tb.payment_status, 'Paid');
+      assert.strictEqual(tb.booking_status, 'Confirmed');
+
+      const logs = await PaymentLog.findAll({ where: { user_id: userA.id } });
+      const eventTypes = new Set(logs.map((l) => l.event_type));
+      assert.ok(eventTypes.has('MOCK_SESSION_CREATED'), 'PaymentLog must record MOCK_SESSION_CREATED');
+      assert.ok(eventTypes.has('MOCK_AUTH_INITIATED'), 'PaymentLog must record MOCK_AUTH_INITIATED');
+      assert.ok(eventTypes.has('MOCK_AUTH_SUCCESS'), 'PaymentLog must record MOCK_AUTH_SUCCESS');
+      assert.ok(eventTypes.has('MOCK_PAYMENT_SUCCESS'), 'PaymentLog must record MOCK_PAYMENT_SUCCESS');
+      assert.ok(eventTypes.has('MOCK_WALLET_TOPUP_SUCCESS'), 'PaymentLog must record MOCK_WALLET_TOPUP_SUCCESS');
+      assert.ok(eventTypes.has('WALLET_HOTEL_DEBIT'), 'PaymentLog must record WALLET_HOTEL_DEBIT');
+    });
   } finally {
     server.close();
+    if (createdHotelIds.length) {
+      await HotelReservation.destroy({ where: { id: createdHotelIds } });
+    }
+    if (createdTransportBookingIds.length) {
+      await TransportBooking.destroy({ where: { id: createdTransportBookingIds } });
+    }
     if (createdBookingIds.length) {
-      await PaymentLog.destroy({ where: { booking_id: createdBookingIds } }).catch(() => {});
       await Transaction.destroy({ where: { booking_id: createdBookingIds } });
       await Booking.destroy({ where: { id: createdBookingIds } });
     }
     if (createdUserIds.length) {
+      await PaymentLog.destroy({ where: { user_id: createdUserIds } });
       await WalletTransaction.destroy({ where: { user_id: createdUserIds } });
       await Wallet.destroy({ where: { user_id: createdUserIds } });
       await Session.destroy({ where: { user_id: createdUserIds } });

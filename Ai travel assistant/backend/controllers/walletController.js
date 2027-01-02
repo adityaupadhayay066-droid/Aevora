@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const axios = require('axios');
-const { sequelize, Wallet, WalletTransaction, Booking, HotelReservation } = require('../models');
+const { Op } = require('sequelize');
+const { sequelize, Wallet, WalletTransaction, Booking, HotelReservation, PaymentLog } = require('../models');
 const MockAuthOtpService = require('../services/payment/MockAuthOtpService');
 
 const ALLOWED_TOPUP_METHODS = new Set(['INSTANT_TOPUP', 'UPI', 'CARD', 'NETBANKING']);
@@ -252,7 +253,8 @@ exports.exportWalletStatement = async (req, res) => {
 
 exports.payBookingWithWallet = async (req, res) => {
   const bookingId = req.body?.booking_id ? Number(req.body.booking_id) : null;
-  const hotelResId = req.body?.hotel_reservation_id ? Number(req.body.hotel_reservation_id) : null;
+  const hotelResRaw = req.body?.hotel_reservation_id;
+  const hotelResId = hotelResRaw ? (Number.isInteger(Number(hotelResRaw)) ? Number(hotelResRaw) : String(hotelResRaw).trim()) : null;
 
   if (!bookingId && !hotelResId) {
     return res.status(400).json({ message: 'booking_id or hotel_reservation_id is required.' });
@@ -345,7 +347,15 @@ exports.payBookingWithWallet = async (req, res) => {
       });
     }
 
-    const reservation = await HotelReservation.findByPk(hotelResId, { lock: t.LOCK.UPDATE, transaction: t });
+    const rawHotelRef = req.body?.hotel_reservation_id;
+    const isNumericHotelId = Number.isInteger(Number(rawHotelRef)) && Number(rawHotelRef) > 0;
+    const reservation = await HotelReservation.findOne({
+      where: isNumericHotelId
+        ? { id: Number(rawHotelRef) }
+        : { reservation_code: String(rawHotelRef || '').trim() },
+      lock: t.LOCK.UPDATE,
+      transaction: t,
+    });
     if (!reservation || Number(reservation.user_id) !== Number(req.user.id)) {
       await t.rollback();
       return res.status(404).json({ message: 'Hotel reservation not found.' });
@@ -360,7 +370,7 @@ exports.payBookingWithWallet = async (req, res) => {
       return res.status(400).json({ message: 'Hotel reservation is already paid.' });
     }
 
-    const amount = Number(Number(reservation.total_price || 0).toFixed(2));
+    const amount = Number(Number(reservation.grand_total ?? reservation.total_price ?? 0).toFixed(2));
     if (!Number.isFinite(amount) || amount <= 0) {
       await t.rollback();
       return res.status(400).json({ message: 'Invalid authoritative reservation total.' });
@@ -382,6 +392,7 @@ exports.payBookingWithWallet = async (req, res) => {
       {
         status: 'CONFIRMED',
         payment_status: 'PAID',
+        payment_method: 'TRAVEL_WALLET',
       },
       { transaction: t }
     );
@@ -396,6 +407,21 @@ exports.payBookingWithWallet = async (req, res) => {
         reference: generateReference('AVW-HT'),
         description: `Stay ${reservation.hotel_name || `#${reservation.id}`} (${reservation.city || 'India'})`,
         method: 'TRAVEL_WALLET',
+      },
+      { transaction: t }
+    );
+
+    await PaymentLog.create(
+      {
+        user_id: req.user.id,
+        event_type: 'WALLET_HOTEL_DEBIT',
+        payment_method: 'TRAVEL_WALLET',
+        details: JSON.stringify({
+          hotel_reservation_id: reservation.id,
+          reservation_code: reservation.reservation_code,
+          amount,
+          reference: tx.reference,
+        }),
       },
       { transaction: t }
     );
@@ -797,6 +823,21 @@ exports.verifyTopUpOrder = async (req, res) => {
         reference: existingRef || generateReference('AVW-CR'),
         description: `Wallet Top-up (${method}${accountLabel}) [SIMULATED]`,
         method,
+      },
+      { transaction: t }
+    );
+
+    await PaymentLog.create(
+      {
+        user_id: req.user.id,
+        event_type: isMockOrder ? 'MOCK_WALLET_TOPUP_SUCCESS' : 'WALLET_TOPUP_SUCCESS',
+        payment_method: method,
+        details: JSON.stringify({
+          order_id: existingRef,
+          amount: authoritativeAmount,
+          balance_after: nextBalance,
+          simulated: isMockOrder,
+        }),
       },
       { transaction: t }
     );

@@ -179,10 +179,27 @@ export function DashboardPaymentsPage() {
   const [pendingWalletOrder, setPendingWalletOrder] = useState(null);
   const [pageAuthChallenge, setPageAuthChallenge] = useState(null);
   const [pageAuthCode, setPageAuthCode] = useState('');
+  const [pageRemainingAttempts, setPageRemainingAttempts] = useState(null);
+  const [pageOtpCooldown, setPageOtpCooldown] = useState(0);
+  const [pageResendBusy, setPageResendBusy] = useState(false);
   const [paymentRefInput, setPaymentRefInput] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!pageAuthChallenge?.resend_available_at) {
+      setPageOtpCooldown(0);
+      return undefined;
+    }
+    const tick = () => {
+      const rem = Math.max(0, Math.ceil((new Date(pageAuthChallenge.resend_available_at).getTime() - Date.now()) / 1000));
+      setPageOtpCooldown(rem);
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [pageAuthChallenge?.resend_available_at]);
 
   const loadLedger = useCallback(async () => {
     setLoading(true);
@@ -269,12 +286,39 @@ export function DashboardPaymentsPage() {
         method: pendingWalletOrder.method,
         target_label: paymentRefInput.trim(),
       });
-      setPageAuthChallenge(res.data?.challenge || { status: 'AUTHENTICATION_REQUIRED' });
+      const challenge = res.data?.challenge || { status: 'AUTHENTICATION_REQUIRED' };
+      setPageAuthChallenge(challenge);
+      setPageRemainingAttempts(challenge?.remaining_attempts ?? null);
       setPageAuthCode('');
     } catch (err) {
       setError(err?.response?.data?.message || 'Unable to initiate simulated authentication.');
     } finally {
       setTopUpBusy(false);
+    }
+  };
+
+  const handleResendPageTopUpOtp = async () => {
+    if (!pendingWalletOrder || pageOtpCooldown > 0) return;
+    setPageResendBusy(true);
+    setError('');
+    try {
+      const res = await walletApi.resendTopUpAuth({ order_id: pendingWalletOrder.order_id });
+      const challenge = res.data?.challenge || { status: 'AUTHENTICATION_REQUIRED' };
+      setPageAuthChallenge(challenge);
+      setPageRemainingAttempts(challenge?.remaining_attempts ?? null);
+      setPageAuthCode('');
+      setNotice('New simulated OTP/PIN session issued.');
+    } catch (err) {
+      const retry = err?.response?.data?.retry_after_seconds;
+      if (retry) {
+        setPageAuthChallenge((prev) => ({
+          ...(prev || {}),
+          resend_available_at: new Date(Date.now() + Number(retry) * 1000).toISOString(),
+        }));
+      }
+      setError(err?.response?.data?.message || 'Please wait before requesting another demo OTP.');
+    } finally {
+      setPageResendBusy(false);
     }
   };
 
@@ -308,11 +352,14 @@ export function DashboardPaymentsPage() {
       );
       setPendingWalletOrder(null);
       setPageAuthChallenge(null);
+      setPageRemainingAttempts(null);
       setPageAuthCode('');
       setPaymentRefInput('');
       window.dispatchEvent(new CustomEvent('aveora:data-changed'));
       loadLedger();
     } catch (err) {
+      const rem = err?.response?.data?.remaining_attempts;
+      if (rem !== undefined) setPageRemainingAttempts(rem);
       setError(err?.response?.data?.message || 'Payment verification failed.');
     } finally {
       setTopUpBusy(false);
@@ -417,19 +464,25 @@ export function DashboardPaymentsPage() {
               className="pt-3 border-t border-white/10 space-y-2 text-xs"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[#C4A77D]">
+                <span id="page-topup-otp-hint" className="font-mono text-[#C4A77D]">
                   SIMULATED {pendingWalletOrder.method} AUTH: {pendingWalletOrder.method === 'UPI' ? 'Enter Demo UPI PIN (1234)' : 'Your bank requires additional authentication (Demo OTP: 123456)'}
+                  {pageRemainingAttempts !== null ? ` · ${pageRemainingAttempts} attempts left` : ''}
                 </span>
                 <span className="font-mono text-white">₹{Number(pendingWalletOrder.amount).toLocaleString('en-IN')}</span>
               </div>
+              <label htmlFor="page-topup-otp-input" className="sr-only">
+                Simulated Verification Code
+              </label>
               <div className="flex flex-wrap items-center gap-2.5">
                 <input
+                  id="page-topup-otp-input"
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   pattern="\d{4,6}"
                   maxLength={6}
                   required
+                  aria-describedby="page-topup-otp-hint"
                   value={pageAuthCode}
                   onChange={(e) => setPageAuthCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder={pendingWalletOrder.method === 'UPI' ? '1234' : '123456'}
@@ -444,10 +497,19 @@ export function DashboardPaymentsPage() {
                 </button>
                 <button
                   type="button"
+                  disabled={topUpBusy || pageResendBusy || pageOtpCooldown > 0}
+                  onClick={handleResendPageTopUpOtp}
+                  className="atelier-btn-ghost h-10 px-3 cursor-pointer disabled:opacity-50"
+                >
+                  {pageOtpCooldown > 0 ? `Resend (${pageOtpCooldown}s)` : pageResendBusy ? 'Sending...' : 'Resend Demo OTP'}
+                </button>
+                <button
+                  type="button"
                   disabled={topUpBusy}
                   onClick={() => {
                     setPendingWalletOrder(null);
                     setPageAuthChallenge(null);
+                    setPageRemainingAttempts(null);
                   }}
                   className="atelier-btn-ghost h-10 px-3 cursor-pointer"
                 >
