@@ -5,6 +5,7 @@ import { BookingSessionProvider } from '../context/BookingSessionContext';
 import { SOSProvider } from '../context/SOSContext';
 import Navbar from '../components/layout/Navbar';
 import ScrollToTopButton from '../components/layout/ScrollToTopButton';
+import CookieConsentBanner from '../components/compliance/CookieConsentBanner';
 
 const Footer = lazy(() => import('../components/layout/Footer'));
 
@@ -107,6 +108,9 @@ export default function App() {
 
           {/* Floating Return to Top Button (hidden on Admin Command Center to prevent overlapping action buttons) */}
           {!isAdminRoute && <ScrollToTopButton />}
+
+          {/* Zero-dependency GDPR Cookie Consent Banner */}
+          <CookieConsentBanner />
         </div>
         </SOSProvider>
       </BookingSessionProvider>

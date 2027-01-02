@@ -49,6 +49,7 @@ const StoryDetailPage = lazy(() => import('../pages/StoryDetailPage'));
 const UnsubscribePage = lazy(() => import('../pages/UnsubscribePage'));
 const DashboardSosHistoryPage = lazy(() => import('../pages/dashboard/SosHistoryPage'));
 const AboutPage = lazy(() => import('../pages/AboutPage'));
+const PrivacyPolicyPage = lazy(() => import('../pages/PrivacyPolicyPage'));
 const PlaceholderPage = lazy(() => import('../pages/PlaceholderPage'));
 
 const VerifyOtpPage = lazy(() =>
@@ -280,6 +281,10 @@ export const router = createBrowserRouter([
             element: <SessionExpiredPage />,
           },
         ],
+      },
+      {
+        path: 'privacy-policy',
+        element: withSuspense(<PrivacyPolicyPage />),
       },
 
       // ─── Traveler Dashboard (Protected /dashboard/*, 19 Routes inside <DashboardLayout />) ───

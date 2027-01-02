@@ -325,6 +325,7 @@ export default function BookingModal({
                       <input
                         type="text"
                         required
+                        aria-label={`Passenger ${idx + 1} full name`}
                         placeholder="Full name"
                         value={pax.name}
                         onChange={(e) => updatePassenger(idx, 'name', e.target.value)}
@@ -335,6 +336,7 @@ export default function BookingModal({
                         required
                         min={1}
                         max={120}
+                        aria-label={`Passenger ${idx + 1} age`}
                         placeholder="Age"
                         value={pax.age}
                         onChange={(e) => updatePassenger(idx, 'age', e.target.value)}
@@ -344,6 +346,7 @@ export default function BookingModal({
 
                     <div className="grid grid-cols-2 gap-2">
                       <select
+                        aria-label={`Passenger ${idx + 1} gender`}
                         value={pax.gender}
                         onChange={(e) => updatePassenger(idx, 'gender', e.target.value)}
                         className="h-9 px-2.5 rounded-md bg-[#0B111A] border border-white/[0.14] focus:border-[#C7AD85] focus:outline-none text-xs text-white"
@@ -353,6 +356,7 @@ export default function BookingModal({
                         <option value="Other">Other</option>
                       </select>
                       <select
+                        aria-label={`Passenger ${idx + 1} berth preference`}
                         value={pax.berth_preference}
                         onChange={(e) => updatePassenger(idx, 'berth_preference', e.target.value)}
                         className="h-9 px-2.5 rounded-md bg-[#0B111A] border border-white/[0.14] focus:border-[#C7AD85] focus:outline-none text-xs text-white"

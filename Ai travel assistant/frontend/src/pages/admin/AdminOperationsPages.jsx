@@ -1007,9 +1007,9 @@ export function AdminCorridorsPage() {
               }}
               className="flex flex-wrap sm:flex-nowrap gap-2"
             >
-              <input value={trainNum} onChange={(e) => setTrainNum(e.target.value)} required placeholder="#" className="atelier-input w-20 h-8 px-2 font-mono shrink-0" />
-              <input value={trainName} onChange={(e) => setTrainName(e.target.value)} required placeholder="Train name" className="atelier-input flex-1 min-w-0 h-8 px-2" />
-              <button type="submit" className="atelier-btn-brass px-2.5 h-8 cursor-pointer shrink-0"><Plus className="w-3.5 h-3.5" /></button>
+              <input value={trainNum} onChange={(e) => setTrainNum(e.target.value)} required aria-label="Train number" placeholder="#" className="atelier-input w-20 h-8 px-2 font-mono shrink-0" />
+              <input value={trainName} onChange={(e) => setTrainName(e.target.value)} required aria-label="Train name" placeholder="Train name" className="atelier-input flex-1 min-w-0 h-8 px-2" />
+              <button type="submit" aria-label="Add train" className="atelier-btn-brass px-2.5 h-8 cursor-pointer shrink-0"><Plus className="w-3.5 h-3.5" aria-hidden="true" /></button>
             </form>
             <div className="space-y-1.5 max-h-64 overflow-y-auto aveora-scroll">
               {trains.map((t) => (
@@ -1057,9 +1057,9 @@ export function AdminCorridorsPage() {
               }}
               className="flex flex-wrap sm:flex-nowrap gap-2"
             >
-              <input value={stationCode} onChange={(e) => setStationCode(e.target.value)} required placeholder="CODE" className="atelier-input w-20 h-8 px-2 font-mono uppercase shrink-0" />
-              <input value={stationName} onChange={(e) => setStationName(e.target.value)} required placeholder="Station name" className="atelier-input flex-1 min-w-0 h-8 px-2" />
-              <button type="submit" className="atelier-btn-brass px-2.5 h-8 cursor-pointer shrink-0"><Plus className="w-3.5 h-3.5" /></button>
+              <input value={stationCode} onChange={(e) => setStationCode(e.target.value)} required aria-label="Station code" placeholder="CODE" className="atelier-input w-20 h-8 px-2 font-mono uppercase shrink-0" />
+              <input value={stationName} onChange={(e) => setStationName(e.target.value)} required aria-label="Station name" placeholder="Station name" className="atelier-input flex-1 min-w-0 h-8 px-2" />
+              <button type="submit" aria-label="Add station" className="atelier-btn-brass px-2.5 h-8 cursor-pointer shrink-0"><Plus className="w-3.5 h-3.5" aria-hidden="true" /></button>
             </form>
             <div className="space-y-1.5 max-h-64 overflow-y-auto aveora-scroll">
               {stations.map((s) => (
@@ -1107,9 +1107,9 @@ export function AdminCorridorsPage() {
               }}
               className="flex flex-wrap sm:flex-nowrap gap-2"
             >
-              <input value={destName} onChange={(e) => setDestName(e.target.value)} required placeholder="Destination" className="atelier-input flex-1 min-w-0 h-8 px-2" />
-              <input value={destState} onChange={(e) => setDestState(e.target.value)} placeholder="State" className="atelier-input w-24 h-8 px-2 shrink-0" />
-              <button type="submit" className="atelier-btn-brass px-2.5 h-8 cursor-pointer shrink-0"><Plus className="w-3.5 h-3.5" /></button>
+              <input value={destName} onChange={(e) => setDestName(e.target.value)} required aria-label="Destination name" placeholder="Destination" className="atelier-input flex-1 min-w-0 h-8 px-2" />
+              <input value={destState} onChange={(e) => setDestState(e.target.value)} aria-label="Destination state" placeholder="State" className="atelier-input w-24 h-8 px-2 shrink-0" />
+              <button type="submit" aria-label="Add destination" className="atelier-btn-brass px-2.5 h-8 cursor-pointer shrink-0"><Plus className="w-3.5 h-3.5" aria-hidden="true" /></button>
             </form>
             <div className="space-y-1.5 max-h-64 overflow-y-auto aveora-scroll">
               {destinations.map((d) => (

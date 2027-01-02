@@ -347,6 +347,7 @@ export default function HotelCartCheckout({
                 </label>
                 <input
                   type="text"
+                  aria-label="Guest full name"
                   placeholder="Full Name"
                   value={guestName}
                   onChange={(e) => setGuestName(e.target.value)}
@@ -359,6 +360,7 @@ export default function HotelCartCheckout({
                 </label>
                 <input
                   type="email"
+                  aria-label="Guest email address"
                   placeholder="Email Address"
                   value={guestEmail}
                   onChange={(e) => setGuestEmail(e.target.value)}
@@ -371,6 +373,7 @@ export default function HotelCartCheckout({
                 </label>
                 <input
                   type="tel"
+                  aria-label="Guest phone number"
                   placeholder="Phone Number"
                   value={guestPhone}
                   onChange={(e) => setGuestPhone(e.target.value)}
@@ -487,6 +490,7 @@ export default function HotelCartCheckout({
           <div className="flex gap-2">
             <input
               type="text"
+              aria-label="Promo code"
               placeholder="Promo (AEVORA10 / SUPERSTAY20)"
               value={promoCode}
               onChange={(e) => setPromoCode(e.target.value)}

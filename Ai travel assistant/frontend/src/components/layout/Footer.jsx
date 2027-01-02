@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import Container from '../ui/Container';
+import { openCookieSettings } from '../../utils/cookieConsent';
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
@@ -39,9 +40,9 @@ export default function Footer() {
 
           {/* Explore */}
           <div className="col-span-1 md:col-span-2 space-y-3">
-            <h4 className="text-[10px] uppercase tracking-[0.24em] text-white font-semibold">
+            <h2 className="text-[10px] uppercase tracking-[0.24em] text-white font-semibold">
               Explore
-            </h4>
+            </h2>
             <ul className="space-y-2.5 text-xs text-[#B8BEC7]">
               <li>
                 <Link to="/destinations" className="hover:text-[#C7AD85] transition-colors">
@@ -68,9 +69,9 @@ export default function Footer() {
 
           {/* Travel & AI */}
           <div className="col-span-1 md:col-span-2 space-y-3">
-            <h4 className="text-[10px] uppercase tracking-[0.24em] text-white font-semibold">
+            <h2 className="text-[10px] uppercase tracking-[0.24em] text-white font-semibold">
               Travel &amp; AI
-            </h4>
+            </h2>
             <ul className="space-y-2.5 text-xs text-[#B8BEC7]">
               <li>
                 <Link to="/book" className="hover:text-[#C7AD85] transition-colors">
@@ -90,16 +91,30 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* About */}
+          {/* About & Legal */}
           <div className="col-span-1 md:col-span-2 space-y-3">
-            <h4 className="text-[10px] uppercase tracking-[0.24em] text-white font-semibold">
-              About
-            </h4>
+            <h2 className="text-[10px] uppercase tracking-[0.24em] text-white font-semibold">
+              About &amp; Privacy
+            </h2>
             <ul className="space-y-2.5 text-xs text-[#B8BEC7]">
               <li>
                 <Link to="/about" className="hover:text-[#C7AD85] transition-colors">
                   Philosophy
                 </Link>
+              </li>
+              <li>
+                <Link to="/privacy-policy" className="hover:text-[#C7AD85] transition-colors">
+                  Privacy Policy
+                </Link>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={openCookieSettings}
+                  className="hover:text-[#C7AD85] transition-colors cursor-pointer text-left"
+                >
+                  Cookie Settings
+                </button>
               </li>
               <li>
                 <Link to="/login" className="hover:text-[#C7AD85] transition-colors">
@@ -116,9 +131,9 @@ export default function Footer() {
 
           {/* Contact & Social */}
           <div className="col-span-1 md:col-span-2 space-y-3">
-            <h4 className="text-[10px] uppercase tracking-[0.24em] text-white font-semibold">
+            <h2 className="text-[10px] uppercase tracking-[0.24em] text-white font-semibold">
               Contact
-            </h4>
+            </h2>
             <ul className="space-y-2.5 text-xs text-[#B8BEC7]">
               <li>
                 <a

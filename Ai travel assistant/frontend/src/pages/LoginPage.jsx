@@ -100,6 +100,7 @@ export default function LoginPage({ defaultMode } = {}) {
     }
   });
   const [showPassword, setShowPassword] = useState(false);
+  const [privacyConsent, setPrivacyConsent] = useState(false);
 
   // Two-factor inline challenge
   const [twoFactorChallenge, setTwoFactorChallenge] = useState(null);
@@ -124,6 +125,7 @@ export default function LoginPage({ defaultMode } = {}) {
   const nameRef = useRef(null);
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
+  const consentRef = useRef(null);
   const otpRef = useRef(null);
 
   const {
@@ -150,6 +152,7 @@ export default function LoginPage({ defaultMode } = {}) {
     setGoogleNotice('');
     setFieldErrors({});
     setDirty({});
+    setPrivacyConsent(false);
   }, [urlMode]);
 
   const switchMode = (targetRegister) => {
@@ -162,6 +165,7 @@ export default function LoginPage({ defaultMode } = {}) {
     setFieldErrors({});
     setDirty({});
     setShowPassword(false);
+    setPrivacyConsent(false);
 
     if (targetRegister) {
       navigate('/register', { replace: true, state: location.state });
@@ -266,12 +270,17 @@ export default function LoginPage({ defaultMode } = {}) {
     const passErr = validateSingleField('password');
     if (passErr) nextErrors.password = passErr;
 
+    if (!privacyConsent) {
+      nextErrors.privacyConsent = 'Please agree to the Privacy Policy to continue.';
+    }
+
     if (Object.keys(nextErrors).length > 0) {
-      setDirty({ name: true, email: true, password: true });
+      setDirty({ name: true, email: true, password: true, privacyConsent: true });
       setFieldErrors(nextErrors);
       if (nextErrors.name) nameRef.current?.focus();
       else if (nextErrors.email) emailRef.current?.focus();
       else if (nextErrors.password) passwordRef.current?.focus();
+      else if (nextErrors.privacyConsent) consentRef.current?.focus();
       return;
     }
 
@@ -676,6 +685,51 @@ export default function LoginPage({ defaultMode } = {}) {
                 </Link>
               </div>
             )}
+
+            {/* Required DPDP Explicit Data Processing Consent (Unchecked by default) */}
+            <div className="pt-1">
+              <label
+                htmlFor="auth-privacy-consent"
+                className="flex items-start gap-2.5 text-[11.5px] text-[#B8BEC7] cursor-pointer select-none leading-snug"
+              >
+                <input
+                  ref={consentRef}
+                  id="auth-privacy-consent"
+                  type="checkbox"
+                  required
+                  checked={privacyConsent}
+                  aria-invalid={Boolean(dirty.privacyConsent && fieldErrors.privacyConsent)}
+                  aria-describedby={
+                    dirty.privacyConsent && fieldErrors.privacyConsent ? 'auth-consent-error' : undefined
+                  }
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setPrivacyConsent(checked);
+                    if (checked) {
+                      setFieldErrors((prev) => ({ ...prev, privacyConsent: '' }));
+                    }
+                  }}
+                  className="mt-0.5 w-3.5 h-3.5 rounded-[2px] accent-[#C7AD85] [color-scheme:dark] cursor-pointer shrink-0"
+                />
+                <span>
+                  I agree to the{' '}
+                  <Link
+                    to="/privacy-policy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[#C7AD85] hover:underline font-medium"
+                  >
+                    Privacy Policy
+                  </Link>{' '}
+                  and consent to the processing of my personal data.
+                </span>
+              </label>
+              {dirty.privacyConsent && fieldErrors.privacyConsent && (
+                <p id="auth-consent-error" role="alert" className="mt-1 text-[11px] text-[#FCA5A5]">
+                  {fieldErrors.privacyConsent}
+                </p>
+              )}
+            </div>
           </>
         )}
 

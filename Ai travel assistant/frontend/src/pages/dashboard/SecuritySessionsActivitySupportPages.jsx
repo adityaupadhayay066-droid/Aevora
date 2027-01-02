@@ -648,6 +648,7 @@ export function DashboardSupportPage() {
   const [replyText, setReplyText] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [supportConsent, setSupportConsent] = useState(false);
   const [error, setError] = useState('');
 
   const loadTickets = useCallback(async () => {
@@ -679,6 +680,10 @@ export function DashboardSupportPage() {
   const handleCreate = async (e) => {
     e.preventDefault();
     if (!subject.trim() || !message.trim()) return;
+    if (!supportConsent) {
+      setError('Please consent to the Privacy Policy before submitting a support ticket.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -694,6 +699,7 @@ export function DashboardSupportPage() {
       setSubject('');
       setMessage('');
       setFiles([]);
+      setSupportConsent(false);
       await loadTickets();
     } catch (err) {
       setError(err?.response?.data?.message || 'Failed to submit support ticket.');
@@ -749,16 +755,17 @@ export function DashboardSupportPage() {
             value={subject}
             onChange={(e) => setSubject(e.target.value)}
             required
+            aria-label="Support ticket subject"
             placeholder="Ticket subject..."
             className="atelier-input h-10 px-3 sm:col-span-1"
           />
-          <select value={category} onChange={(e) => setCategory(e.target.value)} className="atelier-input h-10 px-3">
+          <select aria-label="Support ticket category" value={category} onChange={(e) => setCategory(e.target.value)} className="atelier-input h-10 px-3">
             <option value="Booking Issue">Booking Issue</option>
             <option value="Payment & Refund">Payment &amp; Refund</option>
             <option value="Hotel Stay">Hotel Stay</option>
             <option value="Account Security">Account Security</option>
           </select>
-          <select value={priority} onChange={(e) => setPriority(e.target.value)} className="atelier-input h-10 px-3">
+          <select aria-label="Support ticket priority" value={priority} onChange={(e) => setPriority(e.target.value)} className="atelier-input h-10 px-3">
             <option value="Low">Low Priority</option>
             <option value="Medium">Medium Priority</option>
             <option value="High">High Priority</option>
@@ -767,11 +774,24 @@ export function DashboardSupportPage() {
         <textarea
           rows={3}
           required
+          aria-label="Support ticket message"
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           placeholder="Describe your issue or PNR/booking reference..."
           className="atelier-input w-full p-3"
         />
+        <label className="flex items-start gap-2 text-[11.5px] text-[#B8BEC7] cursor-pointer select-none">
+          <input
+            type="checkbox"
+            required
+            checked={supportConsent}
+            onChange={(e) => setSupportConsent(e.target.checked)}
+            className="mt-0.5 w-3.5 h-3.5 accent-[#C4A77D] cursor-pointer shrink-0"
+          />
+          <span>
+            I agree to the Privacy Policy and consent to processing my support details and attachments.
+          </span>
+        </label>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <label className="atelier-btn-ghost px-3.5 py-2 inline-flex items-center gap-1.5 cursor-pointer">
             <Paperclip className="w-3.5 h-3.5" />
