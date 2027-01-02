@@ -47,7 +47,7 @@ const getDelayPrediction = async (req, res) => {
                 train_number: req.body.train_number,
                 route: req.body.route,
                 departure_delay_mins: response.expected_departure_delay_mins,
-                arrival_delay_mins: response.expected_arrival_delay_mins,
+                arrival_delay_mins: response.expected_arrival_delay_mins ?? null,
                 delay_probability: response.delay_probability,
                 confidence: response.confidence
             });

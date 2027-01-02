@@ -204,8 +204,13 @@ const sendMessage = async (req, res) => {
                     "• **Dial 139 (Railway Helpline / RPF)** or **112 (National Emergency)** immediately.\n" +
                     "• Use **AEVORA Live SOS** (red SOS button) to dispatch your location and booking details to Railway Protection Force.\n" +
                     "• Move toward a populated coach or contact the Train Ticket Examiner (TTE) / RPF escort.";
+            } else if (/\b(emergency quota|eq quota|tatkal quota|ladies quota|senior citizen quota|railway quota)\b/i.test(lowerPre)) {
+                botReply = "🎫 **Indian Railways Emergency Quota (EQ / HQ)**:\n\n" +
+                    "• **What it is**: A limited set of berths/seats reserved for urgent travel (medical emergencies, official duty, or high-priority requests).\n" +
+                    "• **How it works**: Allocated by Railway Zonal/Divisional Headquarters prior to chart preparation (unlike General or Tatkal quotas, EQ cannot be booked directly online on IRCTC and requires a formal requisition).\n" +
+                    "• **Other online quotas**: General (GN), Tatkal (TQ), Ladies (LD), and Lower Berth / Senior Citizen (SS) can be selected during standard booking.";
             } else if (/\b(cancel|cancellation|refund|reschedule)\b/i.test(lowerPre)) {
-                botReply = "To cancel a ticket or request a refund: 1) Open 'My Trips' in your Aveora Dashboard. 2) Select the confirmed booking and click 'Cancel Booking'. 3) Refunds follow the railway/cancellation tier policy and are credited back to your original payment method or Aveora Wallet.";
+                botReply = "To cancel a booking: 1) Open 'My Trips' in your Aveora Dashboard. 2) Select the booking and click 'Cancel Booking'. 3) Any eligible refund is calculated under the booking's cancellation policy (wallet-paid transport bookings are credited back to your Aveora Wallet; other paid bookings are processed through the payment/refund ledger).";
             }
         }
 

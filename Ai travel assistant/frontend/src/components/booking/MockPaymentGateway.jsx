@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Building2,
@@ -7,7 +7,9 @@ import {
   CreditCard,
   Download,
   FlaskConical,
+  KeyRound,
   Loader2,
+  Lock,
   Mail,
   QrCode,
   RefreshCw,
@@ -89,6 +91,19 @@ function DemoQrMatrix({ seedText }) {
   );
 }
 
+const STATUS_BADGE_MAP = {
+  PENDING: 'PENDING · Awaiting Method',
+  PENDING_PAYMENT: 'PENDING · Awaiting Payment',
+  AUTHENTICATION_REQUIRED: 'AUTHENTICATION REQUIRED',
+  AUTHENTICATION_SUCCESS: 'AUTHENTICATION SUCCESS',
+  PAYMENT_PROCESSING: 'PAYMENT PROCESSING',
+  PAYMENT_SUCCESS: 'PAYMENT SUCCESS · PAID (SIMULATED)',
+  CONFIRMED: 'CONFIRMED · PAID (SIMULATED)',
+  PAYMENT_FAILED: 'PAYMENT FAILED',
+  PAYMENT_CANCELLED: 'PAYMENT CANCELLED',
+  PAYMENT_EXPIRED: 'PAYMENT EXPIRED',
+};
+
 export default function MockPaymentGateway({
   booking,
   route,
@@ -98,19 +113,29 @@ export default function MockPaymentGateway({
   payableAmount,
 }) {
   const { user, isAdmin } = useAuth();
+  const baseId = useId();
   const [selectedMethod, setSelectedMethod] = useState('MOCK_CARD');
-  const [screen, setScreen] = useState('SELECT'); // SELECT | CARD_CHALLENGE | UPI_QR | NETBANKING_AUTH | PROCESSING | SUCCESS | FAILED | CANCELLED | EXPIRED
+  // SELECT | CARD_DETAILS | CARD_OTP | UPI_QR | UPI_AUTH | NETBANKING_DETAILS | NETBANKING_AUTH | PROCESSING | SUCCESS | FAILED | CANCELLED | EXPIRED
+  const [screen, setScreen] = useState('SELECT');
+  const [paymentState, setPaymentState] = useState('PENDING');
   const [session, setSession] = useState(null);
+  const [authChallenge, setAuthChallenge] = useState(null);
   const [resultData, setResultData] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // Card test fields (fictional test tokens only — no real card numbers/CVV)
+  // Card test fields (fictional test tokens only — never real card numbers or CVV)
   const [cardholderName, setCardholderName] = useState(() => user?.name || passengers?.[0]?.name || 'Demo Traveller');
   const [testCardId, setTestCardId] = useState(TEST_CARDS[0].id);
   const [testExpiry, setTestExpiry] = useState('12/29');
 
-  // Net banking test fields
+  // Shared OTP / PIN / Bank Auth input state
+  const [authCodeInput, setAuthCodeInput] = useState('');
+  const [remainingAttempts, setRemainingAttempts] = useState(null);
+  const [cooldownLeft, setCooldownLeft] = useState(0);
+
+  // UPI & Net banking test fields
+  const [demoUpiId, setDemoUpiId] = useState('demo.traveller@aveora');
   const [selectedBank, setSelectedBank] = useState(DEMO_BANKS[0].code);
   const [demoBankUser, setDemoBankUser] = useState('demo_customer_01');
 
@@ -118,7 +143,7 @@ export default function MockPaymentGateway({
   const [walletInfo, setWalletInfo] = useState(null);
   const [walletLoading, setWalletLoading] = useState(false);
 
-  // UPI countdown
+  // Countdown timers
   const [secondsLeft, setSecondsLeft] = useState(300);
 
   // Receipt / Ticket / Email
@@ -142,19 +167,37 @@ export default function MockPaymentGateway({
   useEffect(() => {
     if (booking?.payment_status === 'Paid' && booking?.booking_status === 'Confirmed') {
       setScreen('SUCCESS');
+      setPaymentState('CONFIRMED');
     }
   }, [booking?.payment_status, booking?.booking_status]);
 
   useEffect(() => {
-    if (screen !== 'UPI_QR' || !session?.expires_at) return undefined;
+    const expiryIso = authChallenge?.expires_at || session?.expires_at;
+    if (!expiryIso || !['CARD_OTP', 'UPI_QR', 'UPI_AUTH', 'NETBANKING_AUTH'].includes(screen)) {
+      return undefined;
+    }
     const tick = () => {
-      const rem = Math.max(0, Math.floor((new Date(session.expires_at).getTime() - Date.now()) / 1000));
+      const rem = Math.max(0, Math.floor((new Date(expiryIso).getTime() - Date.now()) / 1000));
       setSecondsLeft(rem);
     };
     tick();
     const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
-  }, [screen, session?.expires_at]);
+  }, [screen, session?.expires_at, authChallenge?.expires_at]);
+
+  useEffect(() => {
+    if (!authChallenge?.resend_available_at) {
+      setCooldownLeft(0);
+      return undefined;
+    }
+    const tick = () => {
+      const rem = Math.max(0, Math.ceil((new Date(authChallenge.resend_available_at).getTime() - Date.now()) / 1000));
+      setCooldownLeft(rem);
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [authChallenge?.resend_available_at]);
 
   const walletBalance = Number(walletInfo?.balance || 0);
   const walletActive = walletInfo?.status === 'ACTIVE';
@@ -169,12 +212,15 @@ export default function MockPaymentGateway({
     });
     const sess = res?.data?.data || res?.data;
     setSession(sess);
+    setPaymentState(sess?.status || 'PENDING');
     return sess;
   };
 
   const handleStartSelectedMethod = async () => {
     if (!bookingId || busy) return;
     setErrorMsg('');
+    setAuthCodeInput('');
+    setRemainingAttempts(null);
 
     if (selectedMethod === 'TRAVEL_WALLET') {
       if (!walletSufficient) {
@@ -183,6 +229,7 @@ export default function MockPaymentGateway({
       }
       setBusy(true);
       setScreen('PROCESSING');
+      setPaymentState('PAYMENT_PROCESSING');
       try {
         const res = await walletApi.payBooking({ booking_id: bookingId });
         setWalletInfo(res.data?.wallet || null);
@@ -194,10 +241,12 @@ export default function MockPaymentGateway({
           mock_status: 'CONFIRMED',
           message: res.data?.message || 'Paid & confirmed via Aveora Wallet.',
         });
+        setPaymentState('CONFIRMED');
         setScreen('SUCCESS');
         window.dispatchEvent(new CustomEvent('aveora:data-changed'));
       } catch (err) {
         setErrorMsg(err?.response?.data?.message || 'Wallet payment failed.');
+        setPaymentState('PAYMENT_FAILED');
         setScreen('FAILED');
       } finally {
         setBusy(false);
@@ -208,12 +257,114 @@ export default function MockPaymentGateway({
     setBusy(true);
     try {
       await ensureMockSession(selectedMethod);
-      if (selectedMethod === 'MOCK_CARD') setScreen('CARD_CHALLENGE');
+      if (selectedMethod === 'MOCK_CARD') setScreen('CARD_DETAILS');
       else if (selectedMethod === 'MOCK_UPI') setScreen('UPI_QR');
-      else if (selectedMethod === 'MOCK_NETBANKING') setScreen('NETBANKING_AUTH');
+      else if (selectedMethod === 'MOCK_NETBANKING') setScreen('NETBANKING_DETAILS');
     } catch (err) {
       setErrorMsg(err?.response?.data?.message || 'Unable to start simulated payment session.');
+      setPaymentState('PAYMENT_FAILED');
       setScreen('FAILED');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleInitiateAuth = async (targetLabel, nextAuthScreen) => {
+    if (busy) return;
+    setBusy(true);
+    setErrorMsg('');
+    setAuthCodeInput('');
+    try {
+      const activeSession = session || (await ensureMockSession(selectedMethod));
+      const res = await mockPaymentApi.initiateAuth(activeSession.payment_id, {
+        payment_method: selectedMethod,
+        test_card_label: selectedMethod === 'MOCK_CARD' ? targetLabel : undefined,
+        upi_id: selectedMethod === 'MOCK_UPI' ? targetLabel : undefined,
+        bank_code: selectedMethod === 'MOCK_NETBANKING' ? targetLabel : undefined,
+      });
+      const payload = res?.data?.data || res?.data;
+      setAuthChallenge(payload?.challenge || null);
+      setRemainingAttempts(payload?.challenge?.remaining_attempts ?? 3);
+      setPaymentState('AUTHENTICATION_REQUIRED');
+      setScreen(nextAuthScreen);
+    } catch (err) {
+      setErrorMsg(err?.response?.data?.message || 'Unable to initiate simulated authentication.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResendAuth = async () => {
+    if (busy || !session?.payment_id || cooldownLeft > 0) return;
+    setBusy(true);
+    setErrorMsg('');
+    try {
+      const res = await mockPaymentApi.resendAuth(session.payment_id);
+      const payload = res?.data?.data || res?.data;
+      setAuthChallenge(payload?.challenge || null);
+      setRemainingAttempts(payload?.challenge?.remaining_attempts ?? 3);
+      setAuthCodeInput('');
+    } catch (err) {
+      const msg = err?.response?.data?.message || 'Unable to resend demo code.';
+      setErrorMsg(msg);
+      if (err?.response?.data?.retry_after_seconds) {
+        setCooldownLeft(err.response.data.retry_after_seconds);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleVerifyAuthAndPay = async (e) => {
+    e.preventDefault();
+    if (busy || !session?.payment_id) return;
+    const cleaned = String(authCodeInput || '').trim();
+    if (!cleaned) {
+      setErrorMsg('Please enter the demo verification code.');
+      return;
+    }
+
+    setBusy(true);
+    setErrorMsg('');
+    try {
+      const verifyRes = await mockPaymentApi.verifyAuth(session.payment_id, {
+        challenge_id: authChallenge?.challenge_id,
+        code: cleaned,
+      });
+      const vData = verifyRes?.data;
+      setPaymentState('AUTHENTICATION_SUCCESS');
+      setScreen('PROCESSING');
+      setPaymentState('PAYMENT_PROCESSING');
+
+      const simRes = await mockPaymentApi.simulate(session.payment_id, {
+        scenario: 'SUCCESS',
+        verification_token: vData?.verification_token,
+        test_card_label: selectedMethod === 'MOCK_CARD' ? testCardId : undefined,
+        bank_code: selectedMethod === 'MOCK_NETBANKING' ? selectedBank : undefined,
+        upi_mode: selectedMethod === 'MOCK_UPI' ? 'DEMO_QR' : undefined,
+      });
+      const data = simRes?.data;
+      setResultData(data);
+      setPaymentState(data?.mock_status || 'CONFIRMED');
+      setScreen('SUCCESS');
+      window.dispatchEvent(new CustomEvent('aveora:data-changed'));
+    } catch (err) {
+      const data = err?.response?.data;
+      const msg = data?.message || 'Simulated authentication failed.';
+      setErrorMsg(msg);
+      if (typeof data?.remaining_attempts === 'number') {
+        setRemainingAttempts(data.remaining_attempts);
+      }
+      if (data?.code === 'OTP_EXPIRED') {
+        setPaymentState('PAYMENT_EXPIRED');
+        setScreen('EXPIRED');
+      } else if (data?.code === 'OTP_MAX_ATTEMPTS') {
+        setPaymentState('PAYMENT_FAILED');
+        setScreen('FAILED');
+      } else {
+        setBusy(false);
+        return;
+      }
     } finally {
       setBusy(false);
     }
@@ -224,6 +375,7 @@ export default function MockPaymentGateway({
     setBusy(true);
     setErrorMsg('');
     setScreen('PROCESSING');
+    setPaymentState('PAYMENT_PROCESSING');
     try {
       const activeSession = session || (await ensureMockSession(selectedMethod));
       const res = await mockPaymentApi.simulate(activeSession.payment_id, {
@@ -234,6 +386,7 @@ export default function MockPaymentGateway({
       });
       const data = res?.data;
       setResultData(data);
+      setPaymentState(data?.mock_status || 'PAYMENT_FAILED');
       if (data?.mock_status === 'CONFIRMED' || data?.success) {
         setScreen('SUCCESS');
         window.dispatchEvent(new CustomEvent('aveora:data-changed'));
@@ -250,6 +403,7 @@ export default function MockPaymentGateway({
     } catch (err) {
       const msg = err?.response?.data?.message || 'Simulated gateway communication error.';
       setErrorMsg(msg);
+      setPaymentState('PAYMENT_FAILED');
       setScreen('FAILED');
     } finally {
       setBusy(false);
@@ -320,17 +474,23 @@ export default function MockPaymentGateway({
 
   const resetForRetry = () => {
     setSession(null);
+    setAuthChallenge(null);
+    setAuthCodeInput('');
+    setRemainingAttempts(null);
     setErrorMsg('');
+    setPaymentState('PENDING');
     setScreen('SELECT');
   };
 
+  const formattedCountdown = `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`;
+
   return (
     <div className="space-y-4">
-      {/* Clear TEST MODE / SIMULATED PAYMENT Banner */}
+      {/* Persistent TEST MODE / SIMULATED PAYMENT Banner */}
       <div className="px-3.5 py-2 rounded-md bg-[#19150B] border border-[#C7AD85]/45 flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono uppercase tracking-wider text-[#E5D3B3]">
         <span className="inline-flex items-center gap-1.5">
           <FlaskConical className="w-3.5 h-3.5 text-[#C7AD85]" />
-          TEST MODE · INTERNAL SIMULATED PAYMENT GATEWAY
+          TEST MODE · SIMULATED PAYMENT GATEWAY
         </span>
         <span className="text-[#C7AD85]">No Real Money Charged</span>
       </div>
@@ -351,17 +511,7 @@ export default function MockPaymentGateway({
               ₹{Number(payableAmount).toLocaleString('en-IN')}
             </span>
             <span className="font-mono text-[10px] uppercase tracking-wider text-[#E5D3B3]">
-              {screen === 'SUCCESS'
-                ? 'CONFIRMED · Payment Status: Paid'
-                : screen === 'FAILED'
-                  ? 'PAYMENT FAILED'
-                  : screen === 'CANCELLED'
-                    ? 'PAYMENT CANCELLED'
-                    : screen === 'EXPIRED'
-                      ? 'PAYMENT EXPIRED'
-                      : screen === 'PROCESSING'
-                        ? 'PAYMENT PROCESSING'
-                        : 'PAYMENT PENDING · Payment Status: Pending'}
+              {STATUS_BADGE_MAP[paymentState] || paymentState}
             </span>
           </div>
         </div>
@@ -389,21 +539,21 @@ export default function MockPaymentGateway({
               {
                 id: 'MOCK_CARD',
                 title: 'Debit / Credit Card',
-                subtitle: 'Test card tokens & simulated 3DS',
+                subtitle: 'Test card tokens + Simulated Bank OTP',
                 icon: CreditCard,
                 disabled: false,
               },
               {
                 id: 'MOCK_UPI',
                 title: 'UPI QR (Demo)',
-                subtitle: 'Simulated QR & session timer',
+                subtitle: 'Demo QR + Simulated UPI PIN',
                 icon: QrCode,
                 disabled: false,
               },
               {
                 id: 'MOCK_NETBANKING',
                 title: 'Net Banking',
-                subtitle: 'Simulated bank portal',
+                subtitle: 'Simulated bank portal & auth',
                 icon: Building2,
                 disabled: false,
               },
@@ -445,12 +595,12 @@ export default function MockPaymentGateway({
 
           {selectedMethod === 'TRAVEL_WALLET' && walletInfo && !walletSufficient && (
             <div className="p-2.5 rounded bg-[#19150B] border border-[#C7AD85]/40 text-[11px] text-[#E5D3B3]">
-              Insufficient wallet balance (need ₹{(payableAmount - walletBalance).toLocaleString('en-IN')} more). Select Card, UPI QR, or Net Banking.
+              Insufficient wallet balance (need ₹{(payableAmount - walletBalance).toLocaleString('en-IN')} more). Choose Card, UPI, or Net Banking.
             </div>
           )}
 
           {errorMsg && (
-            <div className="p-2.5 rounded bg-[#1D0B0E] border border-red-500/40 text-[11px] text-red-200">
+            <div role="status" aria-live="polite" className="p-2.5 rounded bg-[#1D0B0E] border border-red-500/40 text-[11px] text-red-200">
               {errorMsg}
             </div>
           )}
@@ -463,18 +613,25 @@ export default function MockPaymentGateway({
               className="px-5 py-2.5 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Complete Payment</span>
+              <span>Proceed to Payment</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* SCREEN 2: Card Simulation */}
-      {screen === 'CARD_CHALLENGE' && (
-        <div className="p-4 rounded-lg bg-[#060A10] border border-white/[0.12] space-y-3.5 text-xs">
+      {/* SCREEN 2A: Fictional Card Details */}
+      {screen === 'CARD_DETAILS' && (
+        <form
+          method="POST"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleInitiateAuth(testCardId, 'CARD_OTP');
+          }}
+          className="p-4 rounded-lg bg-[#060A10] border border-white/[0.12] space-y-3.5 text-xs"
+        >
           <div className="flex items-center justify-between">
             <span className="font-mono uppercase tracking-[0.16em] text-[#C7AD85]">
-              Simulated Card Checkout (Test Tokens Only)
+              Simulated Card Details (Test Tokens Only)
             </span>
             <button type="button" onClick={resetForRetry} className="text-[#858D99] hover:text-white cursor-pointer">
               Change Method
@@ -483,20 +640,29 @@ export default function MockPaymentGateway({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="sm:col-span-2">
-              <label className="block text-[10px] font-mono uppercase text-[#858D99] mb-1">Cardholder Name</label>
+              <label htmlFor={`${baseId}-card-holder`} className="block text-[10px] font-mono uppercase text-[#858D99] mb-1">
+                Cardholder Name
+              </label>
               <input
+                id={`${baseId}-card-holder`}
+                name="cardholder_name"
                 type="text"
+                required
                 value={cardholderName}
                 onChange={(e) => setCardholderName(e.target.value)}
-                className="w-full h-9 px-3 rounded bg-[#0B111A] border border-white/[0.14] text-white focus:border-[#C7AD85] focus:outline-none"
+                className="w-full h-11 px-3 rounded bg-[#0B111A] border border-white/[0.14] text-white text-base sm:text-xs focus:border-[#C7AD85] focus:outline-none"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-mono uppercase text-[#858D99] mb-1">Test Card Identifier</label>
+              <label htmlFor={`${baseId}-test-card`} className="block text-[10px] font-mono uppercase text-[#858D99] mb-1">
+                Fictional Test Card Token
+              </label>
               <select
+                id={`${baseId}-test-card`}
+                name="test_card_label"
                 value={testCardId}
                 onChange={(e) => setTestCardId(e.target.value)}
-                className="w-full h-9 px-2.5 rounded bg-[#0B111A] border border-white/[0.14] text-white focus:border-[#C7AD85] focus:outline-none font-mono"
+                className="w-full h-11 px-2.5 rounded bg-[#0B111A] border border-white/[0.14] text-white focus:border-[#C7AD85] focus:outline-none font-mono"
               >
                 {TEST_CARDS.map((c) => (
                   <option key={c.id} value={c.id}>{c.label}</option>
@@ -504,19 +670,24 @@ export default function MockPaymentGateway({
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-mono uppercase text-[#858D99] mb-1">Test Expiry</label>
+              <label htmlFor={`${baseId}-test-exp`} className="block text-[10px] font-mono uppercase text-[#858D99] mb-1">
+                Test Expiry
+              </label>
               <input
+                id={`${baseId}-test-exp`}
+                name="test_expiry"
                 type="text"
+                required
                 value={testExpiry}
                 onChange={(e) => setTestExpiry(e.target.value)}
                 placeholder="MM/YY"
-                className="w-full h-9 px-3 rounded bg-[#0B111A] border border-white/[0.14] text-white font-mono focus:border-[#C7AD85] focus:outline-none"
+                className="w-full h-11 px-3 rounded bg-[#0B111A] border border-white/[0.14] text-white font-mono focus:border-[#C7AD85] focus:outline-none"
               />
             </div>
           </div>
 
           <div className="p-2.5 rounded bg-[#0B111A] border border-white/[0.08] text-[11px] text-[#B8BEC7]">
-            Simulated 3D-Secure Bank Challenge: No real card number or CVV is collected, and no email OTP is sent.
+            Simulated Card Gateway: Never enter real card numbers or CVV. Continuing opens simulated bank OTP authentication.
           </div>
 
           <div className="flex flex-wrap justify-end gap-2">
@@ -528,17 +699,115 @@ export default function MockPaymentGateway({
               Cancel Payment
             </button>
             <button
-              type="button"
-              onClick={() => handleRunScenario('SUCCESS')}
-              className="px-5 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] font-semibold uppercase tracking-[0.12em] cursor-pointer"
+              type="submit"
+              disabled={busy}
+              className="px-5 py-2.5 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] font-semibold uppercase tracking-[0.12em] cursor-pointer disabled:opacity-50"
             >
-              Authorize &amp; Pay ₹{Number(payableAmount).toLocaleString('en-IN')}
+              {busy ? 'Starting Bank Auth...' : `Continue to Bank Auth`}
             </button>
           </div>
-        </div>
+        </form>
       )}
 
-      {/* SCREEN 3: UPI QR Simulation */}
+      {/* SCREEN 2B: Simulated Card Bank OTP Authentication */}
+      {screen === 'CARD_OTP' && (
+        <form
+          method="POST"
+          onSubmit={handleVerifyAuthAndPay}
+          className="p-4 rounded-lg bg-[#060A10] border border-[#C7AD85]/40 space-y-3.5 text-xs"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono uppercase tracking-[0.14em] text-[#C7AD85] inline-flex items-center gap-1.5">
+              <KeyRound className="w-3.5 h-3.5" />
+              SIMULATED BANK AUTHENTICATION · DEMO OTP
+            </span>
+            <span className="font-mono text-[11px] text-[#E5D3B3] inline-flex items-center gap-1">
+              <Clock className="w-3.5 h-3.5" />
+              {formattedCountdown}
+            </span>
+          </div>
+
+          <div className="p-3 rounded bg-[#0B111A] border border-white/[0.08] space-y-1">
+            <p className="text-white font-medium">Your bank requires additional authentication.</p>
+            <p className="text-[11px] text-[#B8BEC7]">
+              Card: <span className="font-mono text-[#E5D3B3]">{authChallenge?.masked_target || testCardId}</span> &bull; Amount:{' '}
+              <span className="font-mono text-[#C7AD85]">₹{Number(payableAmount).toLocaleString('en-IN')}</span>
+            </p>
+            <p className="text-[10.5px] font-mono text-[#C7AD85]">
+              DEMO OTP (Test Mode Only): Enter <strong>123456</strong> &bull; Never sent via email or SMS.
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor={`${baseId}-card-otp`} className="block text-[10px] font-mono uppercase text-[#E5D3B3] mb-1">
+              Demo OTP Verification Code
+            </label>
+            <p id={`${baseId}-card-otp-hint`} className="text-[10.5px] text-[#858D99] mb-1.5">
+              Enter the 6-digit simulated bank OTP ({remainingAttempts ?? 3} attempt(s) remaining).
+            </p>
+            <input
+              id={`${baseId}-card-otp`}
+              name="otp"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              enterKeyHint="done"
+              pattern="\d{6}"
+              maxLength={6}
+              required
+              aria-describedby={`${baseId}-card-otp-hint`}
+              aria-invalid={Boolean(errorMsg)}
+              value={authCodeInput}
+              onChange={(e) => {
+                setAuthCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                if (errorMsg) setErrorMsg('');
+              }}
+              placeholder="123456"
+              className="w-full h-12 px-3.5 rounded bg-[#0B111A] border border-[#C7AD85]/45 text-white font-mono text-base tracking-[0.35em] focus:border-[#C7AD85] focus:outline-none"
+            />
+          </div>
+
+          {errorMsg && (
+            <div role="status" aria-live="polite" className="p-2.5 rounded bg-[#1D0B0E] border border-red-500/40 text-[11px] text-red-200">
+              {errorMsg}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <button
+              type="button"
+              disabled={busy || cooldownLeft > 0}
+              onClick={handleResendAuth}
+              className="text-[11px] font-mono text-[#C7AD85] hover:text-white disabled:opacity-45 cursor-pointer"
+            >
+              {cooldownLeft > 0 ? `Resend Demo OTP in ${cooldownLeft}s` : 'Resend Demo OTP'}
+            </button>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleRunScenario('CANCELLED')}
+                className="px-3.5 py-2 rounded-full bg-[#0B111A] border border-white/[0.16] text-[#B8BEC7] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="px-5 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] font-semibold uppercase tracking-[0.12em] cursor-pointer disabled:opacity-50"
+              >
+                Verify OTP &amp; Pay ₹{Number(payableAmount).toLocaleString('en-IN')}
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
+
+      {/* SCREEN 3A: UPI QR Simulation */}
       {screen === 'UPI_QR' && (
         <div className="p-4 rounded-lg bg-[#060A10] border border-white/[0.12] space-y-3.5 text-xs text-center">
           <div className="flex items-center justify-between text-left">
@@ -547,7 +816,7 @@ export default function MockPaymentGateway({
             </span>
             <span className="font-mono text-[11px] text-[#E5D3B3] inline-flex items-center gap-1">
               <Clock className="w-3.5 h-3.5" />
-              {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')}
+              {formattedCountdown}
             </span>
           </div>
 
@@ -558,11 +827,116 @@ export default function MockPaymentGateway({
               Amount: ₹{Number(payableAmount).toLocaleString('en-IN')} &bull; Ref: {session?.payment_id}
             </p>
             <p className="text-[11px] text-[#858D99]">
-              Waiting for simulated UPI confirmation. This demo QR cannot transfer real funds.
+              SIMULATED QR — Never scan or pay with real money. Proceed below to enter the fictional Demo UPI PIN.
             </p>
           </div>
 
-          <div className="flex flex-wrap justify-center gap-2 pt-1">
+          <div className="text-left">
+            <label htmlFor={`${baseId}-upi-id`} className="block text-[10px] font-mono uppercase text-[#858D99] mb-1">
+              Demo UPI Handle
+            </label>
+            <input
+              id={`${baseId}-upi-id`}
+              name="demo_upi_id"
+              type="text"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={demoUpiId}
+              onChange={(e) => setDemoUpiId(e.target.value)}
+              className="w-full h-11 px-3 rounded bg-[#0B111A] border border-white/[0.14] text-white font-mono focus:border-[#C7AD85] focus:outline-none"
+            />
+          </div>
+
+          <div className="flex flex-wrap justify-between items-center gap-2 pt-1">
+            <button type="button" onClick={resetForRetry} className="text-[#858D99] hover:text-white cursor-pointer">
+              Change Method
+            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => handleRunScenario('CANCELLED')}
+                className="px-3.5 py-2 rounded-full bg-[#0B111A] border border-white/[0.16] text-[#B8BEC7] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleInitiateAuth(demoUpiId, 'UPI_AUTH')}
+                className="px-5 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] font-semibold uppercase tracking-[0.12em] cursor-pointer"
+              >
+                Proceed to Simulated UPI PIN
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SCREEN 3B: Simulated UPI Authentication (Demo PIN) */}
+      {screen === 'UPI_AUTH' && (
+        <form
+          method="POST"
+          onSubmit={handleVerifyAuthAndPay}
+          className="p-4 rounded-lg bg-[#060A10] border border-[#C7AD85]/40 space-y-3.5 text-xs"
+        >
+          <div className="flex items-center justify-between">
+            <span className="font-mono uppercase tracking-[0.14em] text-[#C7AD85] inline-flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5" />
+              SIMULATED UPI AUTHENTICATION
+            </span>
+            <span className="font-mono text-[11px] text-[#E5D3B3]">{formattedCountdown}</span>
+          </div>
+
+          <div className="p-3 rounded bg-[#0B111A] border border-white/[0.08] space-y-1">
+            <p className="text-white font-medium">Enter your fictional Demo UPI PIN to authorize.</p>
+            <p className="text-[11px] text-[#B8BEC7]">
+              UPI Handle: <span className="font-mono text-[#E5D3B3]">{authChallenge?.masked_target || demoUpiId}</span> &bull; ₹{Number(payableAmount).toLocaleString('en-IN')}
+            </p>
+            <p className="text-[10.5px] font-mono text-[#C7AD85]">
+              DEMO UPI PIN: <strong>1234</strong> &bull; Never enter your real bank UPI PIN.
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor={`${baseId}-upi-pin`} className="block text-[10px] font-mono uppercase text-[#E5D3B3] mb-1">
+              Demo UPI PIN
+            </label>
+            <p id={`${baseId}-upi-pin-hint`} className="text-[10.5px] text-[#858D99] mb-1.5">
+              Fictional 4-digit test PIN ({remainingAttempts ?? 3} attempt(s) remaining).
+            </p>
+            <input
+              id={`${baseId}-upi-pin`}
+              name="pin"
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              enterKeyHint="done"
+              pattern="\d{4,6}"
+              maxLength={6}
+              required
+              aria-describedby={`${baseId}-upi-pin-hint`}
+              aria-invalid={Boolean(errorMsg)}
+              value={authCodeInput}
+              onChange={(e) => {
+                setAuthCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                if (errorMsg) setErrorMsg('');
+              }}
+              placeholder="1234"
+              className="w-full h-12 px-3.5 rounded bg-[#0B111A] border border-[#C7AD85]/45 text-white font-mono text-base tracking-[0.4em] focus:border-[#C7AD85] focus:outline-none"
+            />
+          </div>
+
+          {errorMsg && (
+            <div role="status" aria-live="polite" className="p-2.5 rounded bg-[#1D0B0E] border border-red-500/40 text-[11px] text-red-200">
+              {errorMsg}
+            </div>
+          )}
+
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={() => handleRunScenario('CANCELLED')}
@@ -578,22 +952,29 @@ export default function MockPaymentGateway({
               Simulate Decline
             </button>
             <button
-              type="button"
-              onClick={() => handleRunScenario('SUCCESS')}
-              className="px-5 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] font-semibold uppercase tracking-[0.12em] cursor-pointer"
+              type="submit"
+              disabled={busy}
+              className="px-5 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] font-semibold uppercase tracking-[0.12em] cursor-pointer disabled:opacity-50"
             >
-              Simulate Paid
+              Authorize Simulated UPI
             </button>
           </div>
-        </div>
+        </form>
       )}
 
-      {/* SCREEN 4: Net Banking Simulation */}
-      {screen === 'NETBANKING_AUTH' && (
-        <div className="p-4 rounded-lg bg-[#060A10] border border-white/[0.12] space-y-3.5 text-xs">
+      {/* SCREEN 4A: Net Banking Bank Selection */}
+      {screen === 'NETBANKING_DETAILS' && (
+        <form
+          method="POST"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleInitiateAuth(selectedBank, 'NETBANKING_AUTH');
+          }}
+          className="p-4 rounded-lg bg-[#060A10] border border-white/[0.12] space-y-3.5 text-xs"
+        >
           <div className="flex items-center justify-between">
             <span className="font-mono uppercase tracking-[0.16em] text-[#C7AD85]">
-              Simulated Net Banking Portal
+              Simulated Net Banking Selection
             </span>
             <button type="button" onClick={resetForRetry} className="text-[#858D99] hover:text-white cursor-pointer">
               Change Method
@@ -621,48 +1002,141 @@ export default function MockPaymentGateway({
           </div>
 
           <div>
-            <label className="block text-[10px] font-mono uppercase text-[#858D99] mb-1">
-              Simulated Demo User ID (Do not enter real banking credentials)
+            <label htmlFor={`${baseId}-nb-user`} className="block text-[10px] font-mono uppercase text-[#858D99] mb-1">
+              Simulated Demo Customer Reference (Do not enter real banking credentials)
             </label>
             <input
+              id={`${baseId}-nb-user`}
+              name="demo_bank_user"
               type="text"
+              required
               value={demoBankUser}
               onChange={(e) => setDemoBankUser(e.target.value)}
-              className="w-full h-9 px-3 rounded bg-[#0B111A] border border-white/[0.14] text-white font-mono focus:border-[#C7AD85] focus:outline-none"
+              className="w-full h-11 px-3 rounded bg-[#0B111A] border border-white/[0.14] text-white font-mono focus:border-[#C7AD85] focus:outline-none"
             />
           </div>
 
           <div className="flex flex-wrap justify-end gap-2">
             <button
               type="button"
-              onClick={() => handleRunScenario('FAILURE')}
-              className="px-4 py-2 rounded-full bg-[#1D0B0E] border border-red-500/45 text-red-200 cursor-pointer"
+              onClick={() => handleRunScenario('CANCELLED')}
+              className="px-4 py-2 rounded-full bg-[#0B111A] border border-white/[0.16] text-[#B8BEC7] cursor-pointer"
             >
-              Simulate Bank Failure
+              Cancel
             </button>
             <button
-              type="button"
-              onClick={() => handleRunScenario('SUCCESS')}
+              type="submit"
+              disabled={busy}
               className="px-5 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] font-semibold uppercase tracking-[0.12em] cursor-pointer"
             >
-              Approve Demo Debit
+              Proceed to Bank Auth
             </button>
           </div>
-        </div>
+        </form>
       )}
 
-      {/* SCREEN 6: Processing */}
+      {/* SCREEN 4B: Simulated Net Banking Portal Authentication */}
+      {screen === 'NETBANKING_AUTH' && (
+        <form
+          method="POST"
+          onSubmit={handleVerifyAuthAndPay}
+          className="p-4 rounded-lg bg-[#060A10] border border-[#C7AD85]/40 space-y-3.5 text-xs"
+        >
+          <div className="flex items-center justify-between">
+            <span className="font-mono uppercase tracking-[0.14em] text-[#C7AD85] inline-flex items-center gap-1.5">
+              <Building2 className="w-3.5 h-3.5" />
+              SIMULATED BANK PORTAL AUTHENTICATION
+            </span>
+            <span className="font-mono text-[11px] text-[#E5D3B3]">{formattedCountdown}</span>
+          </div>
+
+          <div className="p-3 rounded bg-[#0B111A] border border-white/[0.08] space-y-1">
+            <p className="text-white font-medium">
+              {DEMO_BANKS.find((b) => b.code === selectedBank)?.name || selectedBank} — Simulated Authorization
+            </p>
+            <p className="text-[11px] text-[#B8BEC7]">
+              Demo Customer: <span className="font-mono text-[#E5D3B3]">{demoBankUser}</span> &bull; ₹{Number(payableAmount).toLocaleString('en-IN')}
+            </p>
+            <p className="text-[10.5px] font-mono text-[#C7AD85]">
+              DEMO BANK AUTH CODE: <strong>123456</strong> &bull; Never enter real internet banking credentials.
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor={`${baseId}-nb-otp`} className="block text-[10px] font-mono uppercase text-[#E5D3B3] mb-1">
+              Demo Bank Authorization Code
+            </label>
+            <p id={`${baseId}-nb-otp-hint`} className="text-[10.5px] text-[#858D99] mb-1.5">
+              Enter 6-digit simulated bank code ({remainingAttempts ?? 3} attempt(s) remaining).
+            </p>
+            <input
+              id={`${baseId}-nb-otp`}
+              name="otp"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="\d{6}"
+              maxLength={6}
+              required
+              aria-describedby={`${baseId}-nb-otp-hint`}
+              aria-invalid={Boolean(errorMsg)}
+              value={authCodeInput}
+              onChange={(e) => {
+                setAuthCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                if (errorMsg) setErrorMsg('');
+              }}
+              placeholder="123456"
+              className="w-full h-12 px-3.5 rounded bg-[#0B111A] border border-[#C7AD85]/45 text-white font-mono text-base tracking-[0.35em] focus:border-[#C7AD85] focus:outline-none"
+            />
+          </div>
+
+          {errorMsg && (
+            <div role="status" aria-live="polite" className="p-2.5 rounded bg-[#1D0B0E] border border-red-500/40 text-[11px] text-red-200">
+              {errorMsg}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <button
+              type="button"
+              disabled={busy || cooldownLeft > 0}
+              onClick={handleResendAuth}
+              className="text-[11px] font-mono text-[#C7AD85] hover:text-white disabled:opacity-45 cursor-pointer"
+            >
+              {cooldownLeft > 0 ? `Resend Code in ${cooldownLeft}s` : 'Resend Code'}
+            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => handleRunScenario('FAILURE')}
+                className="px-4 py-2 rounded-full bg-[#1D0B0E] border border-red-500/45 text-red-200 cursor-pointer"
+              >
+                Simulate Bank Failure
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="px-5 py-2 rounded-full bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] font-semibold uppercase tracking-[0.12em] cursor-pointer disabled:opacity-50"
+              >
+                Approve Demo Debit
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
+
+      {/* SCREEN 5: Processing */}
       {screen === 'PROCESSING' && (
         <div className="p-6 rounded-lg bg-[#060A10] border border-white/[0.12] text-center space-y-2.5">
           <Loader2 className="w-8 h-8 animate-spin text-[#C7AD85] mx-auto" />
           <h4 className="font-atelier text-2xl text-white">Payment Processing</h4>
           <p className="text-xs text-[#B8BEC7]">
-            Verifying simulated transaction with Aveora backend ledger...
+            Verifying simulated authentication &amp; settling with Aveora backend ledger...
           </p>
         </div>
       )}
 
-      {/* SCREEN 7 & 10: Payment Successful & Confirmed + Receipt */}
+      {/* SCREEN 6: Payment Successful & Confirmed + Receipt */}
       {screen === 'SUCCESS' && (
         <div className="p-5 rounded-lg bg-[#060A10] border border-[#4E8B63]/45 space-y-4 text-xs">
           <div className="text-center space-y-1.5">
@@ -675,7 +1149,7 @@ export default function MockPaymentGateway({
 
           <div className="p-3 rounded bg-[#0B111A] border border-white/[0.08] grid grid-cols-2 gap-2 text-[11px]">
             <span className="text-[#858D99]">Payment Status:</span>
-            <span className="font-mono text-[#6EE7B7] text-right">PAID (SIMULATED)</span>
+            <span className="font-mono text-[#6EE7B7] text-right">PAYMENT_SUCCESS (SIMULATED)</span>
             <span className="text-[#858D99]">Booking Status:</span>
             <span className="font-mono text-[#C7AD85] text-right">CONFIRMED</span>
             <span className="text-[#858D99]">Method:</span>
@@ -695,7 +1169,7 @@ export default function MockPaymentGateway({
           )}
 
           {errorMsg && (
-            <div className="p-2.5 rounded bg-[#1D0B0E] border border-red-500/40 text-[11px] text-red-200">
+            <div role="status" aria-live="polite" className="p-2.5 rounded bg-[#1D0B0E] border border-red-500/40 text-[11px] text-red-200">
               {errorMsg}
             </div>
           )}
@@ -736,7 +1210,7 @@ export default function MockPaymentGateway({
         </div>
       )}
 
-      {/* SCREEN 8 & 9: Failed / Cancelled / Expired */}
+      {/* SCREEN 7: Failed / Cancelled / Expired */}
       {(screen === 'FAILED' || screen === 'CANCELLED' || screen === 'EXPIRED') && (
         <div className="p-5 rounded-lg bg-[#1D0B0E]/60 border border-red-500/40 text-center space-y-3 text-xs">
           <AlertCircle className="w-8 h-8 text-red-400 mx-auto" />
@@ -763,16 +1237,14 @@ export default function MockPaymentGateway({
         </div>
       )}
 
-      {/* Developer Test Scenarios Panel (dev/admin only, never in production for ordinary users) */}
+      {/* Developer Test Scenarios Panel (dev/admin only, never bypasses backend rules) */}
       {showDevControls && screen !== 'SUCCESS' && screen !== 'PROCESSING' && (
         <div className="p-3 rounded-md bg-[#0B111A] border border-white/[0.1] space-y-2 text-[10.5px]">
           <span className="font-mono uppercase tracking-wider text-[#858D99] block">
-            Developer Test Simulator (Deterministic Scenarios)
+            Developer Test Simulator (Failure / Edge Scenarios)
           </span>
           <div className="flex flex-wrap gap-1.5">
             {[
-              { label: 'Success', scenario: 'SUCCESS' },
-              { label: 'Delayed', scenario: 'DELAYED_SUCCESS' },
               { label: 'Fail', scenario: 'FAILURE' },
               { label: 'Cancel', scenario: 'CANCELLED' },
               { label: 'Expired', scenario: 'EXPIRED' },

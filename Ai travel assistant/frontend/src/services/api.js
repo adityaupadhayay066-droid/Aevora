@@ -315,6 +315,12 @@ export const mockPaymentApi = {
     ),
   getStatus: async (paymentId) =>
     api.get(`/payments/mock/${encodeURIComponent(paymentId)}/status`),
+  initiateAuth: async (paymentId, payload) =>
+    api.post(`/payments/mock/${encodeURIComponent(paymentId)}/auth/initiate`, payload),
+  resendAuth: async (paymentId) =>
+    api.post(`/payments/mock/${encodeURIComponent(paymentId)}/auth/resend`),
+  verifyAuth: async (paymentId, payload) =>
+    api.post(`/payments/mock/${encodeURIComponent(paymentId)}/auth/verify`, payload),
   simulate: async (paymentId, payload) =>
     api.post(`/payments/mock/${encodeURIComponent(paymentId)}/simulate`, payload),
   downloadReceiptPdf: async (paymentId) =>
@@ -331,8 +337,14 @@ export const walletApi = {
   getWallet: async () => api.get('/wallet'),
   topUp: async ({ amount, method = 'INSTANT_TOPUP', description }) =>
     api.post('/wallet/topup', { amount, method, description }),
-  createTopUpOrder: async ({ amount, method = 'UPI' }) =>
-    api.post('/wallet/topup/order', { amount, method }),
+  createTopUpOrder: async ({ amount, method = 'UPI', simulated = true }) =>
+    api.post('/wallet/topup/order', { amount, method, simulated }),
+  initiateTopUpAuth: async (payload) =>
+    api.post('/wallet/topup/auth/initiate', payload),
+  resendTopUpAuth: async (payload) =>
+    api.post('/wallet/topup/auth/resend', payload),
+  verifyTopUpAuth: async (payload) =>
+    api.post('/wallet/topup/auth/verify', payload),
   verifyTopUpOrder: async (payload) =>
     api.post('/wallet/topup/verify', payload),
   pay: async ({ amount, description }) =>

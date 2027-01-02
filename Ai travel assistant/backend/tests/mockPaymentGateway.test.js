@@ -13,6 +13,7 @@ const {
 const { paymentsRouter, reservationsRouter } = require('../routes/mockPaymentRoutes');
 const paymentRoutes = require('../routes/paymentRoutes');
 const walletRoutes = require('../routes/walletRoutes');
+const MockAuthOtpService = require('../services/payment/MockAuthOtpService');
 const { up: runMig005 } = require('../migrations/005_mock_payment_indexes');
 const { generateBookingReference } = require('../services/bookingLifecycleService');
 
@@ -248,14 +249,74 @@ async function run() {
       assert.strictEqual(expRes.body.mock_status, 'PAYMENT_EXPIRED');
     });
 
-    await test('6. Card payment SUCCESS confirms booking, generates receipt PDF & ticket PDF, blocks duplicate (409)', async () => {
+    await test('6. Unauthenticated simulate SUCCESS is blocked (403); Card OTP 123456 confirms booking, generates PDFs, blocks duplicate & reuse', async () => {
       const sess = (await reqJson(server, 'POST', '/api/payments/mock/create', {
         body: { booking_id: b1.id, payment_method: 'MOCK_CARD' },
         headers: authA,
       })).body.data;
 
-      const okRes = await reqJson(server, 'POST', `/api/payments/mock/${sess.payment_id}/simulate`, {
+      // Direct bypass attempt without backend OTP auth MUST fail (403)
+      const bypassRes = await reqJson(server, 'POST', `/api/payments/mock/${sess.payment_id}/simulate`, {
         body: { scenario: 'SUCCESS', test_card_label: 'TEST-VISA-4242' },
+        headers: authA,
+      });
+      assert.strictEqual(bypassRes.status, 403);
+
+      // Initiate simulated card OTP
+      const initRes = await reqJson(server, 'POST', `/api/payments/mock/${sess.payment_id}/auth/initiate`, {
+        body: { payment_method: 'MOCK_CARD', test_card_label: 'TEST-VISA-4242' },
+        headers: authA,
+      });
+      assert.strictEqual(initRes.status, 200);
+      assert.strictEqual(initRes.body.data.mock_status, 'AUTHENTICATION_REQUIRED');
+      assert.strictEqual(initRes.body.data.challenge.auth_message, 'Your bank requires additional authentication.');
+      assert.strictEqual(initRes.body.data.challenge.otp, undefined, 'Must never expose plaintext OTP in API response');
+
+      // Resend immediately during cooldown must return 429
+      const cooldownRes = await reqJson(server, 'POST', `/api/payments/mock/${sess.payment_id}/auth/resend`, {
+        headers: authA,
+      });
+      assert.strictEqual(cooldownRes.status, 429);
+
+      // Incorrect OTP fails (400 OTP_INVALID)
+      const wrongRes = await reqJson(server, 'POST', `/api/payments/mock/${sess.payment_id}/auth/verify`, {
+        body: { challenge_id: initRes.body.data.challenge.challenge_id, code: '000000' },
+        headers: authA,
+      });
+      assert.strictEqual(wrongRes.status, 400);
+      assert.strictEqual(wrongRes.body.code, 'OTP_INVALID');
+      assert.strictEqual(wrongRes.body.remaining_attempts, 2);
+
+      // User B cannot verify User A session (403)
+      const unauthVerify = await reqJson(server, 'POST', `/api/payments/mock/${sess.payment_id}/auth/verify`, {
+        body: { code: '123456' },
+        headers: authB,
+      });
+      assert.strictEqual(unauthVerify.status, 403);
+
+      // Correct demo OTP (123456) succeeds
+      const verifyRes = await reqJson(server, 'POST', `/api/payments/mock/${sess.payment_id}/auth/verify`, {
+        body: { challenge_id: initRes.body.data.challenge.challenge_id, code: '123456' },
+        headers: authA,
+      });
+      assert.strictEqual(verifyRes.status, 200);
+      assert.strictEqual(verifyRes.body.mock_status, 'AUTHENTICATION_SUCCESS');
+      assert.ok(verifyRes.body.verification_token);
+
+      // Reused OTP attempt on the same challenge must fail (409)
+      const reuseRes = await reqJson(server, 'POST', `/api/payments/mock/${sess.payment_id}/auth/verify`, {
+        body: { challenge_id: initRes.body.data.challenge.challenge_id, code: '123456' },
+        headers: authA,
+      });
+      assert.strictEqual(reuseRes.status, 409);
+
+      // Capture simulated payment with valid verification token
+      const okRes = await reqJson(server, 'POST', `/api/payments/mock/${sess.payment_id}/simulate`, {
+        body: {
+          scenario: 'SUCCESS',
+          test_card_label: 'TEST-VISA-4242',
+          verification_token: verifyRes.body.verification_token,
+        },
         headers: authA,
       });
       assert.strictEqual(okRes.status, 200);
@@ -264,36 +325,149 @@ async function run() {
 
       // Duplicate payment attempt must be rejected (409)
       const dupRes = await reqJson(server, 'POST', `/api/payments/mock/${sess.payment_id}/simulate`, {
-        body: { scenario: 'SUCCESS' },
+        body: { scenario: 'SUCCESS', verification_token: verifyRes.body.verification_token },
         headers: authA,
       });
       assert.strictEqual(dupRes.status, 409);
 
-      // Receipt PDF
+      // Ensure no plaintext OTP stored in Transaction or PaymentLog
+      const txRow = await Transaction.findOne({ where: { transaction_id: sess.payment_id } });
+      assert.ok(!JSON.stringify(txRow.toJSON()).includes('123456'), 'Transaction row must never store plaintext OTP');
+
+      // Receipt & Final Ticket PDFs
       const rcpt = await reqJson(server, 'GET', `/api/payments/${sess.payment_id}/receipt`, { headers: authA });
       assert.strictEqual(rcpt.status, 200);
       assert.ok(rcpt.raw.slice(0, 4).toString('utf8') === '%PDF', 'Receipt must be a valid PDF');
 
-      // Final Ticket PDF
       const tkt = await reqJson(server, 'GET', `/api/payment/ticket/${b1.id}/pdf`, { headers: authA });
       assert.strictEqual(tkt.status, 200);
       assert.ok(tkt.raw.slice(0, 4).toString('utf8') === '%PDF', 'Ticket must be a valid PDF');
     });
 
-    await test('7. Net Banking simulation & Wallet insufficient/sufficient atomic deduction', async () => {
+    await test('7. Expired OTP & Maximum incorrect OTP attempts are enforced', async () => {
+      // Direct service test for short TTL expiry
+      const expChallenge = MockAuthOtpService.initiateChallenge({
+        sessionId: `EXP-${ts}`,
+        userId: userA.id,
+        method: 'MOCK_CARD',
+        amount: 500,
+        ttlMs: 15,
+      });
+      await new Promise((r) => setTimeout(r, 40));
+      assert.throws(
+        () => MockAuthOtpService.verifyChallenge({
+          sessionId: `EXP-${ts}`,
+          challengeId: expChallenge.challenge_id,
+          userId: userA.id,
+          code: '123456',
+        }),
+        (e) => e.code === 'OTP_EXPIRED'
+      );
+
+      // Endpoint test for max wrong attempts (3 strikes)
+      const bMax = await newBooking(890);
+      const sessMax = (await reqJson(server, 'POST', '/api/payments/mock/create', {
+        body: { booking_id: bMax.id, payment_method: 'MOCK_CARD' },
+        headers: authA,
+      })).body.data;
+      await reqJson(server, 'POST', `/api/payments/mock/${sessMax.payment_id}/auth/initiate`, {
+        body: { payment_method: 'MOCK_CARD', test_card_label: 'TEST-MC-5555' },
+        headers: authA,
+      });
+      for (let i = 0; i < 2; i += 1) {
+        const w = await reqJson(server, 'POST', `/api/payments/mock/${sessMax.payment_id}/auth/verify`, {
+          body: { code: '999999' },
+          headers: authA,
+        });
+        assert.strictEqual(w.status, 400);
+      }
+      const strike3 = await reqJson(server, 'POST', `/api/payments/mock/${sessMax.payment_id}/auth/verify`, {
+        body: { code: '999999' },
+        headers: authA,
+      });
+      assert.strictEqual(strike3.status, 429);
+      assert.strictEqual(strike3.body.code, 'OTP_MAX_ATTEMPTS');
+
+      // Even correct OTP after lock is rejected
+      const afterLock = await reqJson(server, 'POST', `/api/payments/mock/${sessMax.payment_id}/auth/verify`, {
+        body: { code: '123456' },
+        headers: authA,
+      });
+      assert.strictEqual(afterLock.status, 429);
+
+      // Real card_number / cvv rejection
+      const panReject = await reqJson(server, 'POST', `/api/payments/mock/${sessMax.payment_id}/auth/initiate`, {
+        body: { card_number: '4111111111111111', cvv: '123' },
+        headers: authA,
+      });
+      assert.strictEqual(panReject.status, 400);
+    });
+
+    await test('8. UPI simulated authentication (PIN 1234) SUCCESS & FAILURE + Net Banking auth SUCCESS', async () => {
+      // UPI Failure
+      const bUpiFail = await newBooking(950);
+      const upiFailSess = (await reqJson(server, 'POST', '/api/payments/mock/create', {
+        body: { booking_id: bUpiFail.id, payment_method: 'MOCK_UPI' },
+        headers: authA,
+      })).body.data;
+      await reqJson(server, 'POST', `/api/payments/mock/${upiFailSess.payment_id}/auth/initiate`, {
+        body: { payment_method: 'MOCK_UPI', upi_id: 'demo@aveora' },
+        headers: authA,
+      });
+      const upiDecline = await reqJson(server, 'POST', `/api/payments/mock/${upiFailSess.payment_id}/simulate`, {
+        body: { scenario: 'FAILURE', upi_mode: 'DEMO_QR' },
+        headers: authA,
+      });
+      assert.strictEqual(upiDecline.status, 200);
+      assert.strictEqual(upiDecline.body.mock_status, 'PAYMENT_FAILED');
+
+      // UPI Success with Demo PIN 1234
+      const bUpiOk = await newBooking(1100);
+      const upiSess = (await reqJson(server, 'POST', '/api/payments/mock/create', {
+        body: { booking_id: bUpiOk.id, payment_method: 'MOCK_UPI' },
+        headers: authA,
+      })).body.data;
+      await reqJson(server, 'POST', `/api/payments/mock/${upiSess.payment_id}/auth/initiate`, {
+        body: { payment_method: 'MOCK_UPI', upi_id: 'demo@aveora' },
+        headers: authA,
+      });
+      const upiVerify = await reqJson(server, 'POST', `/api/payments/mock/${upiSess.payment_id}/auth/verify`, {
+        body: { pin: '1234' },
+        headers: authA,
+      });
+      assert.strictEqual(upiVerify.status, 200);
+      const upiOkRes = await reqJson(server, 'POST', `/api/payments/mock/${upiSess.payment_id}/simulate`, {
+        body: { scenario: 'SUCCESS', verification_token: upiVerify.body.verification_token },
+        headers: authA,
+      });
+      assert.strictEqual(upiOkRes.status, 200);
+      assert.strictEqual(upiOkRes.body.mock_status, 'CONFIRMED');
+
+      // Net Banking Success
       const b2 = await newBooking(1200);
       const nbSess = (await reqJson(server, 'POST', '/api/payments/mock/create', {
         body: { booking_id: b2.id, payment_method: 'MOCK_NETBANKING' },
         headers: authA,
       })).body.data;
+      await reqJson(server, 'POST', `/api/payments/mock/${nbSess.payment_id}/auth/initiate`, {
+        body: { payment_method: 'MOCK_NETBANKING', bank_code: 'HDFC_DEMO' },
+        headers: authA,
+      });
+      const nbVerify = await reqJson(server, 'POST', `/api/payments/mock/${nbSess.payment_id}/auth/verify`, {
+        body: { code: '123456' },
+        headers: authA,
+      });
+      assert.strictEqual(nbVerify.status, 200);
       const nbRes = await reqJson(server, 'POST', `/api/payments/mock/${nbSess.payment_id}/simulate`, {
-        body: { scenario: 'SUCCESS', bank_code: 'HDFC_DEMO' },
+        body: { scenario: 'SUCCESS', bank_code: 'HDFC_DEMO', verification_token: nbVerify.body.verification_token },
         headers: authA,
       });
       assert.strictEqual(nbRes.status, 200);
       assert.strictEqual(nbRes.body.mock_status, 'CONFIRMED');
+    });
 
-      // Wallet test
+    await test('9. Wallet insufficient/sufficient payment & Wallet top-up via simulated Card OTP auth', async () => {
+      // Wallet insufficient then sufficient payment (no bank OTP forced)
       const b3 = await newBooking(1000);
       await Wallet.create({ user_id: userA.id, balance: 200, status: 'ACTIVE' });
       const wFail = await reqJson(server, 'POST', '/api/wallet/pay-booking', {
@@ -302,13 +476,76 @@ async function run() {
       });
       assert.strictEqual(wFail.status, 400);
 
-      await Wallet.update({ balance: 1500 }, { where: { user_id: userA.id } });
+      // Top up wallet using simulated Card OTP authentication
+      const ordRes = await reqJson(server, 'POST', '/api/wallet/topup/order', {
+        body: { amount: 1500, method: 'CARD', simulated: true },
+        headers: authA,
+      });
+      assert.strictEqual(ordRes.status, 201);
+      const orderId = ordRes.body.order_id;
+
+      // Top-up verify without simulated OTP must fail (403)
+      const unauthTopup = await reqJson(server, 'POST', '/api/wallet/topup/verify', {
+        body: { order_id: orderId, amount: 1500, method: 'CARD', simulated: true },
+        headers: authA,
+      });
+      assert.strictEqual(unauthTopup.status, 403);
+
+      // User B cannot initiate auth on User A's top-up order (403)
+      const bTopupAuth = await reqJson(server, 'POST', '/api/wallet/topup/auth/initiate', {
+        body: { order_id: orderId, method: 'CARD', target_label: 'TEST-VISA-4242' },
+        headers: authB,
+      });
+      assert.strictEqual(bTopupAuth.status, 403);
+
+      const topAuthInit = await reqJson(server, 'POST', '/api/wallet/topup/auth/initiate', {
+        body: { order_id: orderId, method: 'CARD', target_label: 'TEST-VISA-4242' },
+        headers: authA,
+      });
+      assert.strictEqual(topAuthInit.status, 200);
+      assert.strictEqual(topAuthInit.body.status, 'AUTHENTICATION_REQUIRED');
+
+      const topAuthVerify = await reqJson(server, 'POST', '/api/wallet/topup/auth/verify', {
+        body: { order_id: orderId, challenge_id: topAuthInit.body.challenge.challenge_id, code: '123456' },
+        headers: authA,
+      });
+      assert.strictEqual(topAuthVerify.status, 200);
+      assert.strictEqual(topAuthVerify.body.status, 'AUTHENTICATION_SUCCESS');
+
+      const topCredit = await reqJson(server, 'POST', '/api/wallet/topup/verify', {
+        body: {
+          order_id: orderId,
+          amount: 1500,
+          method: 'CARD',
+          payment_account: 'TEST-VISA-4242',
+          verification_token: topAuthVerify.body.verification_token,
+          simulated: true,
+        },
+        headers: authA,
+      });
+      assert.strictEqual(topCredit.status, 201);
+      assert.strictEqual(topCredit.body.wallet.balance, 1700);
+
+      // Duplicate top-up request must not double credit (404/409)
+      const dupCredit = await reqJson(server, 'POST', '/api/wallet/topup/verify', {
+        body: {
+          order_id: orderId,
+          amount: 1500,
+          method: 'CARD',
+          verification_token: topAuthVerify.body.verification_token,
+          simulated: true,
+        },
+        headers: authA,
+      });
+      assert.ok(dupCredit.status === 404 || dupCredit.status === 409);
+
+      // Now wallet has 1700, pay 1000 booking without bank OTP -> remaining balance 700
       const wOk = await reqJson(server, 'POST', '/api/wallet/pay-booking', {
         body: { booking_id: b3.id },
         headers: authA,
       });
       assert.strictEqual(wOk.status, 200);
-      assert.strictEqual(wOk.body.wallet.balance, 500);
+      assert.strictEqual(wOk.body.wallet.balance, 700);
     });
   } finally {
     server.close();

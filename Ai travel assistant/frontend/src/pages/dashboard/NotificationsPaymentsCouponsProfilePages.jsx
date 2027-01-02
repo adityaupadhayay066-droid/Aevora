@@ -19,7 +19,6 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { dashboardApi } from '../../services/api/dashboardApi';
 import { resolveMediaUrl, walletApi } from '../../services/api';
-import { loadRazorpayScript } from '../../utils/razorpayCheckout';
 import {
   CapabilityNotice,
   DashboardLoadingState,
@@ -178,6 +177,8 @@ export function DashboardPaymentsPage() {
   const [topUpMethod, setTopUpMethod] = useState('UPI');
   const [topUpBusy, setTopUpBusy] = useState(false);
   const [pendingWalletOrder, setPendingWalletOrder] = useState(null);
+  const [pageAuthChallenge, setPageAuthChallenge] = useState(null);
+  const [pageAuthCode, setPageAuthCode] = useState('');
   const [paymentRefInput, setPaymentRefInput] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
@@ -238,47 +239,14 @@ export function DashboardPaymentsPage() {
     setError('');
     setNotice('');
     try {
-      const orderRes = await walletApi.createTopUpOrder({ amount: parsed, method: topUpMethod });
+      const orderRes = await walletApi.createTopUpOrder({ amount: parsed, method: topUpMethod, simulated: true });
       const order = orderRes.data;
-      if (order?.is_live) {
-        const RazorpayCtor = await loadRazorpayScript();
-        await new Promise((resolve, reject) => {
-          const rzp = new RazorpayCtor({
-            key: order.key_id,
-            amount: order.amount_in_paise,
-            currency: order.currency || 'INR',
-            order_id: order.order_id,
-            name: 'Aveora Wallet',
-            description: `Wallet Top-up (${topUpMethod})`,
-            theme: { color: '#C4A77D' },
-            modal: { ondismiss: () => reject(new Error('Payment cancelled before completion.')) },
-            handler: async (response) => {
-              try {
-                const verifyRes = await walletApi.verifyTopUpOrder({
-                  order_id: order.order_id,
-                  amount: order.amount,
-                  method: topUpMethod,
-                  razorpay_order_id: response.razorpay_order_id,
-                  razorpay_payment_id: response.razorpay_payment_id,
-                  razorpay_signature: response.razorpay_signature,
-                });
-                setNotice(verifyRes.data?.message || `Added ₹${parsed.toLocaleString('en-IN')} to Aveora Wallet.`);
-                window.dispatchEvent(new CustomEvent('aveora:data-changed'));
-                loadLedger();
-                resolve();
-              } catch (err) {
-                reject(err);
-              }
-            },
-          });
-          rzp.open();
-        });
-      } else {
-        setPaymentRefInput(
-          topUpMethod === 'UPI' ? 'traveler@upi' : topUpMethod === 'CARD' ? '•••• 4242' : 'HDFC NetBanking'
-        );
-        setPendingWalletOrder(order);
-      }
+      setPaymentRefInput(
+        topUpMethod === 'UPI' ? 'demo.traveller@aveora' : topUpMethod === 'CARD' ? 'TEST-VISA-4242' : 'HDFC_DEMO'
+      );
+      setPageAuthChallenge(null);
+      setPageAuthCode('');
+      setPendingWalletOrder(order);
     } catch (err) {
       setError(err?.response?.data?.message || err?.message || 'Unable to start payment checkout.');
     } finally {
@@ -286,29 +254,61 @@ export function DashboardPaymentsPage() {
     }
   };
 
-  const handleConfirmPageTopUp = async (e) => {
+  const handleInitiatePageTopUpAuth = async (e) => {
     e.preventDefault();
     if (!pendingWalletOrder) return;
     if (!paymentRefInput.trim()) {
-      setError(`Enter your ${pendingWalletOrder.method} details to complete payment.`);
+      setError(`Enter your fictional ${pendingWalletOrder.method} reference.`);
+      return;
+    }
+    setTopUpBusy(true);
+    setError('');
+    try {
+      const res = await walletApi.initiateTopUpAuth({
+        order_id: pendingWalletOrder.order_id,
+        method: pendingWalletOrder.method,
+        target_label: paymentRefInput.trim(),
+      });
+      setPageAuthChallenge(res.data?.challenge || { status: 'AUTHENTICATION_REQUIRED' });
+      setPageAuthCode('');
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Unable to initiate simulated authentication.');
+    } finally {
+      setTopUpBusy(false);
+    }
+  };
+
+  const handleConfirmPageTopUp = async (e) => {
+    e.preventDefault();
+    if (!pendingWalletOrder || !pageAuthChallenge) return;
+    if (!pageAuthCode.trim()) {
+      setError('Enter the demo verification code to complete top-up.');
       return;
     }
     setTopUpBusy(true);
     setError('');
     setNotice('');
     try {
+      const vRes = await walletApi.verifyTopUpAuth({
+        order_id: pendingWalletOrder.order_id,
+        challenge_id: pageAuthChallenge.challenge_id,
+        code: pageAuthCode.trim(),
+      });
       const verifyRes = await walletApi.verifyTopUpOrder({
         order_id: pendingWalletOrder.order_id,
         amount: pendingWalletOrder.amount,
         method: pendingWalletOrder.method,
         payment_account: paymentRefInput.trim(),
-        payment_confirmed: true,
+        verification_token: vRes.data?.verification_token,
+        simulated: true,
       });
       setNotice(
         verifyRes.data?.message ||
           `Added ₹${Number(pendingWalletOrder.amount).toLocaleString('en-IN')} to Aveora Wallet.`
       );
       setPendingWalletOrder(null);
+      setPageAuthChallenge(null);
+      setPageAuthCode('');
       setPaymentRefInput('');
       window.dispatchEvent(new CustomEvent('aveora:data-changed'));
       loadLedger();
@@ -409,34 +409,80 @@ export function DashboardPaymentsPage() {
             </div>
           </div>
 
-          {/* Inline Add Funds Form or Step 2 Payment Confirmation */}
-          {pendingWalletOrder ? (
+          {/* Inline Add Funds Form or Simulated 2-Step Auth */}
+          {pendingWalletOrder && pageAuthChallenge ? (
             <form
+              method="POST"
               onSubmit={handleConfirmPageTopUp}
+              className="pt-3 border-t border-white/10 space-y-2 text-xs"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[#C4A77D]">
+                  SIMULATED {pendingWalletOrder.method} AUTH: {pendingWalletOrder.method === 'UPI' ? 'Enter Demo UPI PIN (1234)' : 'Your bank requires additional authentication (Demo OTP: 123456)'}
+                </span>
+                <span className="font-mono text-white">₹{Number(pendingWalletOrder.amount).toLocaleString('en-IN')}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="\d{4,6}"
+                  maxLength={6}
+                  required
+                  value={pageAuthCode}
+                  onChange={(e) => setPageAuthCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder={pendingWalletOrder.method === 'UPI' ? '1234' : '123456'}
+                  className="atelier-input w-40 h-10 px-3 font-mono tracking-[0.3em]"
+                />
+                <button
+                  type="submit"
+                  disabled={topUpBusy}
+                  className="atelier-btn-brass h-10 px-4 cursor-pointer disabled:opacity-50"
+                >
+                  {topUpBusy ? 'Verifying...' : 'Verify & Add Funds'}
+                </button>
+                <button
+                  type="button"
+                  disabled={topUpBusy}
+                  onClick={() => {
+                    setPendingWalletOrder(null);
+                    setPageAuthChallenge(null);
+                  }}
+                  className="atelier-btn-ghost h-10 px-3 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : pendingWalletOrder ? (
+            <form
+              method="POST"
+              onSubmit={handleInitiatePageTopUpAuth}
               className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-2.5 text-xs"
             >
               <span className="font-mono text-[#C4A77D]">
-                Pay ₹{Number(pendingWalletOrder.amount).toLocaleString('en-IN')} via {pendingWalletOrder.method} ({pendingWalletOrder.order_id}):
+                TEST MODE: Top-up ₹{Number(pendingWalletOrder.amount).toLocaleString('en-IN')} via {pendingWalletOrder.method} ({pendingWalletOrder.order_id}):
               </span>
               <input
                 type="text"
                 value={paymentRefInput}
                 onChange={(e) => setPaymentRefInput(e.target.value)}
-                placeholder={pendingWalletOrder.method === 'UPI' ? 'name@okaxis' : 'Payment reference'}
-                className="atelier-input w-48 h-9 px-3 font-mono"
+                placeholder={pendingWalletOrder.method === 'UPI' ? 'demo.traveller@aveora' : 'TEST-VISA-4242'}
+                className="atelier-input w-48 h-10 px-3 font-mono"
               />
               <button
                 type="submit"
                 disabled={topUpBusy}
-                className="atelier-btn-brass h-9 px-4 cursor-pointer disabled:opacity-50"
+                className="atelier-btn-brass h-10 px-4 cursor-pointer disabled:opacity-50"
               >
-                {topUpBusy ? 'Verifying...' : 'Confirm & Complete Payment'}
+                {topUpBusy ? 'Initiating Auth...' : 'Continue to Simulated Auth'}
               </button>
               <button
                 type="button"
                 disabled={topUpBusy}
                 onClick={() => setPendingWalletOrder(null)}
-                className="atelier-btn-ghost h-9 px-3 cursor-pointer"
+                className="atelier-btn-ghost h-10 px-3 cursor-pointer"
               >
                 Cancel
               </button>

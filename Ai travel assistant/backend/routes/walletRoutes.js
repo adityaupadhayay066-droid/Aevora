@@ -6,6 +6,9 @@ const { paymentLimiter } = require('../middleware/rateLimiter');
 
 router.get('/', protect, walletController.getWallet);
 router.post('/topup/order', protect, paymentLimiter, walletController.createTopUpOrder);
+router.post('/topup/auth/initiate', protect, paymentLimiter, walletController.initiateTopUpAuth);
+router.post('/topup/auth/resend', protect, paymentLimiter, walletController.resendTopUpAuth);
+router.post('/topup/auth/verify', protect, paymentLimiter, walletController.verifyTopUpAuth);
 router.post('/topup/verify', protect, paymentLimiter, walletController.verifyTopUpOrder);
 router.post('/pay', protect, paymentLimiter, walletController.payWithWallet);
 router.put('/status', protect, walletController.toggleWalletStatus);

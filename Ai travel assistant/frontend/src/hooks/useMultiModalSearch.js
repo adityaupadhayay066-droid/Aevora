@@ -526,7 +526,7 @@ export function useMultiModalSearch(initialParams = {}) {
             ? {
                 riskLevel: (dData.delay_probability ?? 20) > 35 ? 'High' : (dData.delay_probability ?? 20) > 20 ? 'Moderate' : 'Low',
                 probability: Math.round(dData.delay_probability ?? heuristic.delay.probability),
-                expectedArrivalDelayMins: Math.round(dData.expected_arrival_delay_mins ?? heuristic.delay.expectedArrivalDelayMins),
+                expectedArrivalDelayMins: dData.expected_arrival_delay_mins != null ? Math.round(dData.expected_arrival_delay_mins) : null,
                 expectedDepartureDelayMins: Math.round(dData.expected_departure_delay_mins ?? heuristic.delay.expectedDepartureDelayMins),
                 confidence: dData.confidence != null
                   ? (Number(dData.confidence) <= 1 ? Math.round(Number(dData.confidence) * 100) : Math.round(Number(dData.confidence)))

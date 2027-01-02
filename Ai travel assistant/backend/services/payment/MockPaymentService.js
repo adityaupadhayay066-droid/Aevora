@@ -22,6 +22,7 @@ const {
 } = require('./PaymentValidationService');
 const { MOCK_STATUSES, deriveMockStatus } = require('./PaymentStateService');
 const { executeScenario } = require('./PaymentSimulator');
+const MockAuthOtpService = require('./MockAuthOtpService');
 
 const SESSION_TTL_MS = 5 * 60 * 1000; // 5-minute simulated checkout window
 
@@ -70,7 +71,7 @@ async function createMockPaymentSession({ bookingId, user, paymentMethod, idempo
       where: {
         booking_id: booking.id,
         user_id: user.id,
-        status: 'Pending',
+        status: ['Pending', 'Authentication Required', 'Authenticated'],
       },
       order: [['created_at', 'DESC']],
       lock: t.LOCK.UPDATE,
@@ -79,12 +80,14 @@ async function createMockPaymentSession({ bookingId, user, paymentMethod, idempo
 
     if (existingPending && !isSessionExpired(existingPending)) {
       if (existingPending.payment_method !== normalizedMethod) {
-        await existingPending.update({ payment_method: normalizedMethod }, { transaction: t });
+        MockAuthOtpService.consumeChallenge(existingPending.transaction_id);
+        await existingPending.update({ payment_method: normalizedMethod, status: 'Pending', signature: null }, { transaction: t });
       }
       return { booking, transaction: existingPending, reused: true };
     }
 
     if (existingPending && isSessionExpired(existingPending)) {
+      MockAuthOtpService.consumeChallenge(existingPending.transaction_id);
       await existingPending.update({ status: 'Expired' }, { transaction: t });
     }
 
@@ -159,7 +162,8 @@ async function getMockPaymentStatus({ paymentId, user }) {
     throw err;
   }
 
-  if (txn.status === 'Pending' && isSessionExpired(txn)) {
+  if (['Pending', 'Authentication Required', 'Authenticated'].includes(txn.status) && isSessionExpired(txn)) {
+    MockAuthOtpService.consumeChallenge(txn.transaction_id);
     await txn.update({ status: 'Expired' });
   }
 
@@ -183,10 +187,246 @@ async function getMockPaymentStatus({ paymentId, user }) {
 }
 
 /**
+ * Initiate simulated bank/UPI authentication (Card OTP, UPI Demo PIN, or Bank Auth) for a payment session.
+ */
+async function initiateMockPaymentAuth({
+  paymentId,
+  user,
+  paymentMethod = null,
+  targetLabel = null,
+  ttlMs,
+  cooldownMs,
+  maxAttempts,
+  customTestCode,
+}) {
+  assertMockGatewayAllowed();
+
+  const txn = await Transaction.findOne({ where: { transaction_id: String(paymentId) } });
+  if (!txn) {
+    const err = new Error('Mock payment session not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const isAdmin = user?.role === 'admin' || user?.admin_role === 'super_admin';
+  if (!isAdmin && Number(txn.user_id) !== Number(user?.id)) {
+    const err = new Error('Forbidden: You do not own this payment session.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  const booking = await Booking.findByPk(txn.booking_id);
+  if (!booking) {
+    const err = new Error('Associated reservation not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  if (txn.status === 'Success' || booking.payment_status === 'Paid') {
+    const err = new Error('This reservation has already been paid.');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  if (isSessionExpired(txn) || txn.status === 'Expired') {
+    await txn.update({ status: 'Expired' });
+    const err = new Error('Payment session expired. Please start a new payment attempt.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const nextMethod = paymentMethod ? validateMockMethod(paymentMethod) : txn.payment_method;
+  if (nextMethod === 'TRAVEL_WALLET') {
+    const err = new Error('Internal Aveora Wallet spending does not require bank OTP authentication.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  await txn.update({ payment_method: nextMethod, status: 'Authentication Required', signature: null });
+
+  const challenge = MockAuthOtpService.initiateChallenge({
+    sessionId: txn.transaction_id,
+    userId: txn.user_id,
+    method: nextMethod,
+    amount: Number(txn.amount),
+    targetLabel,
+    ttlMs,
+    cooldownMs,
+    maxAttempts,
+    customTestCode,
+  });
+
+  await PaymentLog.create({
+    booking_id: booking.id,
+    user_id: user.id,
+    event_type: 'MOCK_AUTH_INITIATED',
+    status: 'Authentication Required',
+    amount: txn.amount,
+    gateway_ref: txn.transaction_id,
+    details: { mode: 'DEMO_SIMULATION', payment_method: nextMethod, challenge_id: challenge.challenge_id },
+  }).catch(() => {});
+
+  return {
+    payment_id: txn.transaction_id,
+    order_id: txn.order_id,
+    booking_id: booking.id,
+    mock_status: MOCK_STATUSES.AUTHENTICATION_REQUIRED,
+    challenge,
+  };
+}
+
+/**
+ * Resend simulated OTP/challenge respecting cooldown and invalidating prior code.
+ */
+async function resendMockPaymentAuth({ paymentId, user, ttlMs, cooldownMs, maxAttempts, customTestCode }) {
+  assertMockGatewayAllowed();
+
+  const txn = await Transaction.findOne({ where: { transaction_id: String(paymentId) } });
+  if (!txn) {
+    const err = new Error('Mock payment session not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const isAdmin = user?.role === 'admin' || user?.admin_role === 'super_admin';
+  if (!isAdmin && Number(txn.user_id) !== Number(user?.id)) {
+    const err = new Error('Forbidden: You do not own this payment session.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (txn.status === 'Success') {
+    const err = new Error('This payment has already completed.');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  if (isSessionExpired(txn) || txn.status === 'Expired') {
+    await txn.update({ status: 'Expired' });
+    const err = new Error('Payment session expired. Please start a new payment attempt.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const challenge = MockAuthOtpService.resendChallenge({
+    sessionId: txn.transaction_id,
+    userId: txn.user_id,
+    ttlMs,
+    cooldownMs,
+    maxAttempts,
+    customTestCode,
+  });
+
+  await txn.update({ status: 'Authentication Required', signature: null });
+
+  return {
+    payment_id: txn.transaction_id,
+    mock_status: MOCK_STATUSES.AUTHENTICATION_REQUIRED,
+    challenge,
+  };
+}
+
+/**
+ * Verify submitted demo OTP / PIN / bank code on the backend before payment capture is unlocked.
+ */
+async function verifyMockPaymentAuth({ paymentId, user, challengeId = null, code }) {
+  assertMockGatewayAllowed();
+
+  const txn = await Transaction.findOne({ where: { transaction_id: String(paymentId) } });
+  if (!txn) {
+    const err = new Error('Mock payment session not found.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const isAdmin = user?.role === 'admin' || user?.admin_role === 'super_admin';
+  if (!isAdmin && Number(txn.user_id) !== Number(user?.id)) {
+    const err = new Error('Forbidden: You do not own this payment session.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  if (txn.status === 'Success') {
+    const err = new Error('Payment session has already been settled.');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  if (isSessionExpired(txn) || txn.status === 'Expired') {
+    await txn.update({ status: 'Expired' });
+    const err = new Error('Payment session expired. Please start a new payment attempt.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  let authResult;
+  try {
+    authResult = MockAuthOtpService.verifyChallenge({
+      sessionId: txn.transaction_id,
+      challengeId,
+      userId: txn.user_id,
+      code,
+    });
+  } catch (err) {
+    if (err.code === 'OTP_EXPIRED') {
+      await txn.update({ status: 'Expired' }).catch(() => {});
+    } else if (err.code === 'OTP_MAX_ATTEMPTS') {
+      await txn.update({ status: 'Failed' }).catch(() => {});
+    }
+    throw err;
+  }
+
+  const tokenDigest = crypto.createHash('sha256').update(authResult.verification_token).digest('hex');
+  await txn.update({
+    status: 'Authenticated',
+    signature: tokenDigest,
+  });
+
+  await PaymentLog.create({
+    booking_id: txn.booking_id,
+    user_id: user.id,
+    event_type: 'MOCK_AUTH_SUCCESS',
+    status: 'Authenticated',
+    amount: txn.amount,
+    gateway_ref: txn.transaction_id,
+    details: { mode: 'DEMO_SIMULATION', challenge_id: authResult.challenge_id },
+  }).catch(() => {});
+
+  return {
+    success: true,
+    payment_id: txn.transaction_id,
+    mock_status: MOCK_STATUSES.AUTHENTICATION_SUCCESS,
+    challenge_id: authResult.challenge_id,
+    verification_token: authResult.verification_token,
+    demo_mode: true,
+  };
+}
+
+/**
  * Simulate a deterministic payment outcome on the backend inside an atomic DB transaction.
  */
-async function simulateMockPaymentOutcome({ paymentId, user, scenario, methodMeta = {} }) {
+async function simulateMockPaymentOutcome({ paymentId, user, scenario, methodMeta = {}, verificationToken = null }) {
   assertMockGatewayAllowed();
+
+  const scenarioUpper = String(scenario || 'SUCCESS').trim().toUpperCase();
+  const isSuccessScenario = scenarioUpper === 'SUCCESS' || scenarioUpper === 'DELAYED_SUCCESS';
+
+  const preCheckTxn = await Transaction.findOne({ where: { transaction_id: String(paymentId) } });
+  if (preCheckTxn && Number(preCheckTxn.user_id) === Number(user?.id) && preCheckTxn.status !== 'Success') {
+    const canProceedProcessing =
+      !isSuccessScenario ||
+      preCheckTxn.payment_method === 'TRAVEL_WALLET' ||
+      (preCheckTxn.status === 'Authenticated' &&
+        Boolean(preCheckTxn.signature) &&
+        MockAuthOtpService.hasVerifiedChallenge({
+          sessionId: preCheckTxn.transaction_id,
+          userId: preCheckTxn.user_id,
+          verificationToken,
+        }));
+    if (canProceedProcessing && preCheckTxn.status !== 'Expired') {
+      await preCheckTxn.update({ status: 'Processing' }).catch(() => {});
+    }
+  }
 
   const simResult = await executeScenario(scenario);
 
@@ -228,11 +468,34 @@ async function simulateMockPaymentOutcome({ paymentId, user, scenario, methodMet
       throw err;
     }
 
-    if (txn.status === 'Pending' && isSessionExpired(txn)) {
+    if (isSessionExpired(txn) || txn.status === 'Expired') {
+      MockAuthOtpService.consumeChallenge(txn.transaction_id);
       await txn.update({ status: 'Expired' }, { transaction: t });
       const err = new Error('Payment session expired. Please start a new payment attempt.');
       err.statusCode = 400;
       throw err;
+    }
+
+    // Strict backend enforcement: frontend cannot directly mark a payment successful without completed backend auth
+    if (isSuccessScenario && txn.payment_method !== 'TRAVEL_WALLET') {
+      const isAuthed = MockAuthOtpService.hasVerifiedChallenge({
+        sessionId: txn.transaction_id,
+        userId: txn.user_id,
+        verificationToken,
+      });
+      if (!isAuthed || !txn.signature) {
+        const err = new Error('Authentication required before payment capture. Complete simulated OTP/PIN verification first.');
+        err.statusCode = 403;
+        throw err;
+      }
+      if (verificationToken) {
+        const digest = crypto.createHash('sha256').update(String(verificationToken)).digest('hex');
+        if (digest !== txn.signature) {
+          const err = new Error('Invalid authentication verification token for this payment session.');
+          err.statusCode = 403;
+          throw err;
+        }
+      }
     }
 
     if (simResult.outcome === 'SUCCESS') {
@@ -275,10 +538,12 @@ async function simulateMockPaymentOutcome({ paymentId, user, scenario, methodMet
       ).catch(() => {});
 
       const refreshedBooking = await Booking.findByPk(booking.id, { transaction: t });
+      MockAuthOtpService.consumeChallenge(txn.transaction_id);
       return { booking: refreshedBooking, txn, mockStatus: MOCK_STATUSES.CONFIRMED };
     }
 
     // Non-success outcome (FAILURE, CANCELLED, EXPIRED) — never overwrite a paid booking
+    MockAuthOtpService.consumeChallenge(txn.transaction_id);
     await txn.update({ status: simResult.txStatus }, { transaction: t });
     if (booking.payment_status !== 'Paid') {
       await transitionBookingState({
@@ -448,6 +713,9 @@ async function generateMockReceiptPdfBuffer({ paymentId, user }) {
 module.exports = {
   createMockPaymentSession,
   getMockPaymentStatus,
+  initiateMockPaymentAuth,
+  resendMockPaymentAuth,
+  verifyMockPaymentAuth,
   simulateMockPaymentOutcome,
   getReservationPayments,
   generateMockReceiptPdfBuffer,

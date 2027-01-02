@@ -735,13 +735,14 @@ def predict_delay(req: DelayRequest):
             prob = min(1.0, max(0.0, float(preds[0][2].item())))
 
         return {
-            "expected_arrival_delay_mins": arr_delay,
+            "expected_arrival_delay_mins": None,
+            "arrival_delay_hidden": True,
             "expected_departure_delay_mins": dep_delay,
             "delay_probability": round(prob * 100, 2),
             "route_unspecified": route_unspecified,
             "is_estimate": True,
             "dataset_provenance": "synthetic_simulation",
-            "disclaimer": "Estimate trained on synthetic data; verify live railway status.",
+            "disclaimer": "Departure delay is a synthetic-data estimate; arrival delay is hidden until retrained on real railway data.",
         }
     except HTTPException:
         raise
@@ -1256,14 +1257,27 @@ def generate_expert_traveliq_response(message: str) -> dict:
     """Intelligently processes user queries across all TravelIQ product domains."""
     clean = message.lower().strip()
 
-    # 0. Ticket Cancellation & Refunds
+    # 0. Ticket Quota Inquiries (e.g., Emergency Quota / Tatkal Quota)
+    if any(k in clean for k in ["emergency quota", "eq quota", "tatkal quota", "ladies quota", "senior citizen quota", "railway quota"]):
+        return {
+            "response": (
+                "🎫 **Indian Railways Emergency Quota (EQ / HQ)**:\n\n"
+                "• **What it is**: A limited set of berths/seats reserved for urgent travel (medical emergencies, official duty, or high-priority requests).\n"
+                "• **How it works**: Allocated by Railway Zonal/Divisional Headquarters before chart preparation (unlike General or Tatkal quotas, EQ is not directly bookable online and requires a formal requisition).\n"
+                "• **Online Quotas**: General (GN), Tatkal (TQ), Ladies (LD), and Senior Citizen / Lower Berth (SS) are available during standard booking."
+            ),
+            "intent": "ticket_quota_info",
+            "confidence": 96.0
+        }
+
+    # 0b. Ticket Cancellation & Refunds
     if any(k in clean for k in ["cancel", "cancellation", "refund", "reschedule"]):
         return {
             "response": (
                 "🎫 **Ticket Cancellation & Refund Guide**:\n\n"
                 "1) Open **My Trips** in your Aveora Dashboard.\n"
                 "2) Select your confirmed booking and click **Cancel Booking**.\n"
-                "3) Refunds follow the railway/carrier cancellation policy and are credited back to your original payment method or Aveora Wallet."
+                "3) Eligible refunds are calculated under the booking's cancellation policy (wallet-paid transport bookings are credited back to your Aveora Wallet; other paid bookings are processed through the payment/refund ledger)."
             ),
             "intent": "cancellation_refund",
             "confidence": 96.0
@@ -1540,7 +1554,19 @@ def detect_priority_safety_or_hindi_intent(message: str):
     clean = raw.lower()
 
     # Do not treat railway booking/quota queries as SOS emergencies
-    if any(ex in clean for ex in ["emergency quota", "eq quota", "help me book", "help me find", "help me plan", "help me check"]):
+    if any(k in clean for k in ["emergency quota", "eq quota", "tatkal quota", "ladies quota", "senior citizen quota", "railway quota"]):
+        return {
+            "response": (
+                "🎫 **Indian Railways Emergency Quota (EQ / HQ)**:\n\n"
+                "• **What it is**: A limited set of berths/seats reserved for urgent travel (medical emergencies, official duty, or high-priority requests).\n"
+                "• **How it works**: Allocated by Railway Zonal/Divisional Headquarters before chart preparation (unlike General or Tatkal quotas, EQ is not directly bookable online and requires a formal requisition).\n"
+                "• **Online Quotas**: General (GN), Tatkal (TQ), Ladies (LD), and Senior Citizen / Lower Berth (SS) are available during standard booking."
+            ),
+            "suggestion": "Select General, Tatkal, Ladies, or Senior Citizen quota during booking.",
+            "confidence": 96.0,
+            "intent": "ticket_quota_info",
+        }
+    if any(ex in clean for ex in ["help me book", "help me find", "help me plan", "help me check"]):
         return None
 
     safety_phrases = [

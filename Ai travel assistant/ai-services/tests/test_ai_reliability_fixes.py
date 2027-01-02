@@ -34,6 +34,15 @@ def test_non_emergency_queries_do_not_trigger_sos(message):
     assert resp.json()["intent"] != "safety_sos_emergency"
 
 
+def test_emergency_quota_question_returns_quota_info(monkeypatch):
+    monkeypatch.setattr("main.generate_gemini_response", lambda *args, **kwargs: None)
+    resp = client.post("/chat", json={"message": "What is the emergency quota"}, headers=AUTH_HEADERS)
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["intent"] == "ticket_quota_info"
+    assert "quota" in data["response"].lower()
+
+
 def test_cancel_ticket_question_returns_cancellation_reply(monkeypatch):
     monkeypatch.setattr("main.generate_gemini_response", lambda *args, **kwargs: None)
     resp = client.post("/chat", json={"message": "How do I cancel my ticket?"}, headers=AUTH_HEADERS)
@@ -87,7 +96,8 @@ def test_predict_delay_accepts_backend_default_all_route_and_clear_weather():
     assert data["is_estimate"] is True
     assert data["route_unspecified"] is True
     assert data["dataset_provenance"] == "synthetic_simulation"
-    assert "expected_arrival_delay_mins" in data
+    assert data["expected_arrival_delay_mins"] is None
+    assert data["arrival_delay_hidden"] is True
     assert "expected_departure_delay_mins" in data
 
 

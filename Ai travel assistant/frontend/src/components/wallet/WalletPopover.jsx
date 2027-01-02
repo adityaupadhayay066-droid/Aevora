@@ -15,7 +15,6 @@ import {
   X,
 } from 'lucide-react';
 import { walletApi } from '../../services/api';
-import { loadRazorpayScript } from '../../utils/razorpayCheckout';
 
 const QUICK_AMOUNTS = [500, 1000, 5000];
 const TOPUP_METHODS = [
@@ -65,6 +64,8 @@ export default function WalletPopover({
   const [exportingCsv, setExportingCsv] = useState(false);
   const [txFilter, setTxFilter] = useState('ALL');
   const [pendingOrder, setPendingOrder] = useState(null);
+  const [topUpAuthChallenge, setTopUpAuthChallenge] = useState(null);
+  const [topUpAuthCode, setTopUpAuthCode] = useState('');
   const [paymentAccount, setPaymentAccount] = useState('');
   const [actionError, setActionError] = useState('');
   const [actionSuccess, setActionSuccess] = useState('');
@@ -128,52 +129,14 @@ export default function WalletPopover({
 
     setSubmitting(true);
     try {
-      const orderRes = await walletApi.createTopUpOrder({ amount: parsed, method });
+      const orderRes = await walletApi.createTopUpOrder({ amount: parsed, method, simulated: true });
       const order = orderRes.data;
-
-      if (order?.is_live) {
-        const RazorpayCtor = await loadRazorpayScript();
-        await new Promise((resolve, reject) => {
-          const rzp = new RazorpayCtor({
-            key: order.key_id,
-            amount: order.amount_in_paise,
-            currency: order.currency || 'INR',
-            order_id: order.order_id,
-            name: 'Aveora Wallet',
-            description: `Wallet Top-up (${method})`,
-            theme: { color: '#C7AD85' },
-            modal: {
-              ondismiss: () => reject(new Error('Payment cancelled before completion.')),
-            },
-            handler: async (response) => {
-              try {
-                const verifyRes = await walletApi.verifyTopUpOrder({
-                  order_id: order.order_id,
-                  amount: order.amount,
-                  method,
-                  razorpay_order_id: response.razorpay_order_id,
-                  razorpay_payment_id: response.razorpay_payment_id,
-                  razorpay_signature: response.razorpay_signature,
-                });
-                const updatedWallet = verifyRes.data?.wallet;
-                const newTx = verifyRes.data?.transaction;
-                if (updatedWallet && onWalletUpdated) onWalletUpdated(updatedWallet, newTx);
-                window.dispatchEvent(new CustomEvent('aveora:data-changed'));
-                setActionSuccess(verifyRes.data?.message || `Added ${formatINR(parsed)} to wallet.`);
-                resolve();
-              } catch (err) {
-                reject(err);
-              }
-            },
-          });
-          rzp.open();
-        });
-      } else {
-        setPaymentAccount(
-          method === 'UPI' ? 'traveler@upi' : method === 'CARD' ? '•••• 4242' : 'HDFC NetBanking'
-        );
-        setPendingOrder(order);
-      }
+      setPaymentAccount(
+        method === 'UPI' ? 'demo.traveller@aveora' : method === 'CARD' ? 'TEST-VISA-4242' : 'HDFC_DEMO'
+      );
+      setTopUpAuthChallenge(null);
+      setTopUpAuthCode('');
+      setPendingOrder(order);
     } catch (err) {
       setActionError(err.response?.data?.message || err.message || 'Unable to initiate payment.');
     } finally {
@@ -181,23 +144,53 @@ export default function WalletPopover({
     }
   };
 
-  const handleConfirmPendingPayment = async (e) => {
+  const handleInitiateTopUpAuth = async (e) => {
     e.preventDefault();
     if (!pendingOrder) return;
     if (!paymentAccount.trim()) {
-      setActionError(`Please enter your ${pendingOrder.method} payment details.`);
+      setActionError(`Please enter your fictional ${pendingOrder.method} test reference.`);
+      return;
+    }
+    setSubmitting(true);
+    setActionError('');
+    try {
+      const authRes = await walletApi.initiateTopUpAuth({
+        order_id: pendingOrder.order_id,
+        method: pendingOrder.method,
+        target_label: paymentAccount.trim(),
+      });
+      setTopUpAuthChallenge(authRes.data?.challenge || { status: 'AUTHENTICATION_REQUIRED' });
+      setTopUpAuthCode('');
+    } catch (err) {
+      setActionError(err.response?.data?.message || 'Unable to start simulated authentication.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmPendingPayment = async (e) => {
+    e.preventDefault();
+    if (!pendingOrder || !topUpAuthChallenge) return;
+    if (!topUpAuthCode.trim()) {
+      setActionError('Enter the demo verification code to complete top-up.');
       return;
     }
     setSubmitting(true);
     setActionError('');
     setActionSuccess('');
     try {
+      const vRes = await walletApi.verifyTopUpAuth({
+        order_id: pendingOrder.order_id,
+        challenge_id: topUpAuthChallenge.challenge_id,
+        code: topUpAuthCode.trim(),
+      });
       const verifyRes = await walletApi.verifyTopUpOrder({
         order_id: pendingOrder.order_id,
         amount: pendingOrder.amount,
         method: pendingOrder.method,
         payment_account: paymentAccount.trim(),
-        payment_confirmed: true,
+        verification_token: vRes.data?.verification_token,
+        simulated: true,
       });
       const updatedWallet = verifyRes.data?.wallet;
       const newTx = verifyRes.data?.transaction;
@@ -205,9 +198,11 @@ export default function WalletPopover({
       window.dispatchEvent(new CustomEvent('aveora:data-changed'));
       setActionSuccess(verifyRes.data?.message || `Added ${formatINR(pendingOrder.amount)} to wallet.`);
       setPendingOrder(null);
+      setTopUpAuthChallenge(null);
+      setTopUpAuthCode('');
       setPaymentAccount('');
     } catch (err) {
-      setActionError(err.response?.data?.message || 'Payment confirmation failed.');
+      setActionError(err.response?.data?.message || 'Simulated top-up verification failed.');
     } finally {
       setSubmitting(false);
     }
@@ -325,33 +320,90 @@ export default function WalletPopover({
             </div>
           )}
 
-          {/* Add Funds Form or Step 2 Payment Confirmation */}
-          {pendingOrder ? (
-            <form onSubmit={handleConfirmPendingPayment} className="rounded-xl bg-[#0C121B] border border-[#C7AD85]/40 p-3.5 space-y-3">
+          {/* Add Funds Form or Simulated 2-Step Auth Top-Up */}
+          {pendingOrder && topUpAuthChallenge ? (
+            <form method="POST" onSubmit={handleConfirmPendingPayment} className="rounded-xl bg-[#0C121B] border border-[#C7AD85]/45 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[9.5px] font-mono uppercase tracking-[0.14em] text-[#C7AD85]">
+                  SIMULATED {pendingOrder.method} AUTH
+                </span>
+                <span className="font-mono text-xs text-white font-semibold">
+                  {formatINR(pendingOrder.amount)}
+                </span>
+              </div>
+              <p className="text-[11px] text-white">
+                {pendingOrder.method === 'UPI'
+                  ? 'Enter your simulated Demo UPI PIN.'
+                  : 'Your bank requires additional authentication.'}
+              </p>
+              <p id="popover-topup-otp-hint" className="text-[10px] font-mono text-[#C7AD85]">
+                TEST MODE: Demo {pendingOrder.method === 'UPI' ? 'PIN 1234' : 'OTP 123456'} (never emailed/SMS)
+              </p>
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="\d{4,6}"
+                maxLength={6}
+                required
+                aria-describedby="popover-topup-otp-hint"
+                value={topUpAuthCode}
+                onChange={(e) => {
+                  setTopUpAuthCode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                  if (actionError) setActionError('');
+                }}
+                placeholder={pendingOrder.method === 'UPI' ? '1234' : '123456'}
+                className="w-full px-3 py-2 rounded-lg bg-[#070B11] border border-[#C7AD85]/45 focus:border-[#C7AD85] focus:outline-none text-sm font-mono tracking-[0.35em] text-white"
+              />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setPendingOrder(null);
+                    setTopUpAuthChallenge(null);
+                    setActionError('');
+                  }}
+                  className="px-3 py-2 rounded-lg border border-white/15 text-[10.5px] font-mono text-[#A4A6AA] hover:text-white cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex-1 py-2 rounded-lg bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.14em] cursor-pointer disabled:opacity-50"
+                >
+                  {submitting ? 'Verifying...' : `Verify & Add ${formatINR(pendingOrder.amount)}`}
+                </button>
+              </div>
+              {actionError && <p role="status" aria-live="polite" className="text-[11px] text-[#FCA5A5]">{actionError}</p>}
+            </form>
+          ) : pendingOrder ? (
+            <form method="POST" onSubmit={handleInitiateTopUpAuth} className="rounded-xl bg-[#0C121B] border border-[#C7AD85]/40 p-3.5 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#C7AD85]">
-                  Complete {pendingOrder.method} Payment
+                  Simulated {pendingOrder.method} Details
                 </span>
                 <span className="font-mono text-xs text-white font-semibold">
                   {formatINR(pendingOrder.amount)}
                 </span>
               </div>
               <p className="text-[10.5px] font-mono text-[#858D99]">
-                Order: {pendingOrder.order_id}
+                Order: {pendingOrder.order_id} &bull; TEST MODE
               </p>
               <div>
                 <label className="block text-[10px] uppercase tracking-[0.14em] text-[#B8BEC7] mb-1">
                   {pendingOrder.method === 'UPI'
-                    ? 'UPI ID / VPA'
+                    ? 'Demo UPI Handle'
                     : pendingOrder.method === 'CARD'
-                    ? 'Card Ending / Holder Reference'
-                    : 'Bank Name'}
+                    ? 'Fictional Test Card Token (No real PAN/CVV)'
+                    : 'Demo Bank Reference'}
                 </label>
                 <input
                   type="text"
                   value={paymentAccount}
                   onChange={(e) => setPaymentAccount(e.target.value)}
-                  placeholder={pendingOrder.method === 'UPI' ? 'name@okaxis' : 'Reference'}
+                  placeholder={pendingOrder.method === 'UPI' ? 'demo.traveller@aveora' : 'TEST-VISA-4242'}
                   className="w-full px-3 py-2 rounded-lg bg-[#070B11] border border-white/[0.14] focus:border-[#C7AD85] focus:outline-none text-xs font-mono text-white"
                 />
               </div>
@@ -370,12 +422,12 @@ export default function WalletPopover({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex-1 py-2 rounded-lg bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.16em] cursor-pointer disabled:opacity-50"
+                  className="flex-1 py-2 rounded-lg bg-[#C7AD85] hover:bg-[#d6be96] text-[#05080D] text-[10.5px] font-semibold uppercase tracking-[0.14em] cursor-pointer disabled:opacity-50"
                 >
-                  {submitting ? 'Verifying...' : `Confirm & Pay ${formatINR(pendingOrder.amount)}`}
+                  {submitting ? 'Initiating Auth...' : 'Continue to Simulated Auth'}
                 </button>
               </div>
-              {actionError && <p className="text-[11px] text-[#FCA5A5]">{actionError}</p>}
+              {actionError && <p role="status" aria-live="polite" className="text-[11px] text-[#FCA5A5]">{actionError}</p>}
             </form>
           ) : (
             <form onSubmit={handleTopUp} className="space-y-2.5">
